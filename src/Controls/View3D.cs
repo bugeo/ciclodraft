@@ -17,7 +17,7 @@ namespace CicloDraft.Controls;
 /// l'algoritmo del pittore. Gli edifici che coprono gli elementi disegnati si nascondono da soli (resta l'impronta a terra).
 /// Trascina = ruota attorno al centro, tasto destro o centrale = sposta, rotella = avvicina/allontana.
 /// </summary>
-public class View3D : Control
+public partial class View3D : Control
 {
     // ── scena: triangoli in coordinate locali (X = Est, Y = Nord, Z = quota) ──
     sealed class Mesh
@@ -58,6 +58,9 @@ public class View3D : Control
     public double Tx, Ty, Dist = 120, Yaw, Pitch = 40;
     const double Fov = 50;
     public int HiddenCount => _hidden.Count(h => h);
+    bool _autoHide = true;
+    /// <summary>Nasconde da solo gli edifici che coprono gli elementi disegnati (pulsante in alto nella vista 3D).</summary>
+    public bool AutoHide { get => _autoHide; set { _autoHide = value; InvalidateVisual(); } }
     public int TriangleCount => _proj.Count + _bldMesh.Count;
 
     public View3D() { ClipToBounds = true; Focusable = true; }
@@ -116,7 +119,7 @@ public class View3D : Control
         _building = true;
         try
         {
-            var o = new Export3DOptions { Textures = false, Ground = false, BikeSymbols = false, Sun = false, Trees = true, StreetLights = true, Buildings = false };
+            var o = new Export3DOptions { Textures = false, Ground = false, BikeSymbols = false, Sun = false, Trees = true, StreetLights = false, Buildings = false };
             // il progetto si legge qui (thread dell'interfaccia): la scena si calcola su una copia
             var copy = ProjectFile.ToProject(ProjectFile.FromJson(ProjectFile.ToJson("vista3d.ciclo", proj, data)), data?.Origin ?? new V2(0, 0));
             copy.Regenerate();
@@ -139,6 +142,7 @@ public class View3D : Control
                 _bldMesh = bm; _foot = foot; _blds = blds; _hidden = new bool[blds.Count]; _sceneData = data;
                 BuildGrid();
             }
+            _users = BuildUsers(copy, out var uc); UserCount = uc;
             _proj = pm; _samples = samples; _projSig = sig;
         }
         finally { _building = false; }
@@ -324,7 +328,7 @@ public class View3D : Control
     {
         if (_hidden.Length != _blds.Count) _hidden = new bool[_blds.Count];
         Array.Clear(_hidden);
-        if (_blds.Count == 0 || _samples.Count == 0) return;
+        if (!AutoHide || _blds.Count == 0 || _samples.Count == 0) return;
         double hmax = _blds.Max(b => b.H);
         var seen = new HashSet<int>();
         foreach (var (sx, sy, sz) in _samples)
@@ -440,6 +444,7 @@ public class View3D : Control
         }
         Add(_foot, true);
         Add(_proj, false);
+        if (_showUsers) Add(_users, false);
         Add(_bldMesh, false);
 
         // prima le superfici a terra, dal basso verso l'alto (a parità di quota gli elementi più piccoli sopra i più grandi,

@@ -431,10 +431,12 @@ public class MapCanvas : Control
             }
 
             // bordo colorato degli elementi che stanno in un blocco (più spesso per il blocco a cui si stanno aggiungendo)
-            if ((ShowGroups || ed.AssignGroup != 0) && !Print)
+            // gruppo scelto nell'elenco (o in modifica): solo i suoi bordi, più spessi
+            int only = ed.AssignGroup != 0 ? ed.AssignGroup : ed.CurrentGroup;
+            if ((ShowGroups || only != 0) && !Print)
             foreach (var e in ed.Project.Shown)
-                if (e.Group != 0 && e.Polygon.Count >= 3 && ed.FindGroup(e.Group) is { } grp)
-                    ctx.DrawGeometry(null, P(GroupBrush(grp.Color), grp.Id == ed.AssignGroup ? 4 : 2.6), Line(e.Polygon, true));
+                if (e.Group != 0 && e.Polygon.Count >= 3 && (only == 0 || e.Group == only) && ed.FindGroup(e.Group) is { } grp)
+                    ctx.DrawGeometry(null, P(GroupBrush(grp.Color), only != 0 ? 4 : 2.6), Line(e.Polygon, true));
 
             if (!Print && ed.Preview is { Error: null, Polygon.Count: >= 3 } pv)
             {
@@ -635,7 +637,9 @@ public class MapCanvas : Control
         if (sizePx < 14 || (e.Mode != ElementMode.Polygon && e.Metrics.Length * _s < 80)) return;
         if (e.LabelCache == null || !ReferenceEquals(e.LabelKey, e.Polygon)) { e.LabelCache = DxfWriter.LabelPoint(e); e.LabelKey = e.Polygon; }
         var p = ToScreen(e.LabelCache.Value);
-        var ft = Text(e.Name, 11, TextBrush, true);
+        // parcheggi: anche il numero dei posti auto, es. «Parcheggio 3 (P17)»
+        var label = e.Type == ElementType.Parcheggio && e.StallCount > 0 ? $"{e.Name} (P{e.StallCount})" : e.Name;
+        var ft = Text(label, 11, TextBrush, true);
         var o = new Point(p.X - ft.Width / 2, p.Y - ft.Height / 2);
         ctx.FillRectangle(LabelBg, new Rect(o.X - 4, o.Y - 1, ft.Width + 8, ft.Height + 2), 3);
         ctx.DrawText(ft, o);

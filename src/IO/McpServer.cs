@@ -16,9 +16,23 @@ namespace CicloDraft.IO;
 /// </summary>
 public static class McpServer
 {
-    const string Version = "1.0.0";
-    static readonly Editor Ed = new();
-    static string? _projectPath;
+    const string Version = "1.1.0";
+    static readonly Editor OwnEd = new();
+    static string? _ownPath;
+
+    /// <summary>
+    /// Programma aperto che ospita il server (modalità «dal vivo»): gli strumenti lavorano sul progetto
+    /// aperto nella finestra, non su una copia letta dal disco. Null = modalità a sé stante (--mcp-solo).
+    /// </summary>
+    public static ILiveHost? Live;
+    public static bool LiveInstructions;
+
+    static Editor Ed => Live?.Editor ?? OwnEd;
+    static string? _projectPath
+    {
+        get => Live != null ? Live.ProjectPath : _ownPath;
+        set { if (Live != null) { if (value != null) Live.Saved(value); } else _ownPath = value; }
+    }
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     public static int Run()
@@ -48,6 +62,82 @@ public static class McpServer
 
     static void Send(StreamWriter w, JsonNode n) => w.WriteLine(n.ToJsonString());
 
+    /// <summary>Un messaggio JSON-RPC (o un lotto) ricevuto via HTTP; null se non c'è niente da rispondere.</summary>
+    public static async Task<string?> HandleTextAsync(string text)
+    {
+        JsonNode? msg;
+        try { msg = JsonNode.Parse(text); }
+        catch { return Error(null, -32700, "JSON non valido").ToJsonString(); }
+        if (msg is JsonArray batch)
+        {
+            var replies = new JsonArray();
+            foreach (var m in batch) if (await HandleAsync(m) is { } r) replies.Add(r);
+            return replies.Count > 0 ? replies.ToJsonString() : null;
+        }
+        return (await HandleAsync(msg))?.ToJsonString();
+    }
+
+    /// <summary>Risposte a initialize, ping e tools/list quando il programma non è aperto (usato dal ponte).</summary>
+    public static JsonNode? HandleOffline(JsonObject msg) => Handle(msg);
+
+    static readonly HashSet<string> OpenTools = new() { "apri_progetto", "apri_geopackage", "apri_cicloz" };
+
+    /// <summary>Come Handle, ma le aperture di file passano dalla finestra del programma (che è asincrona).</summary>
+    static async Task<JsonNode?> HandleAsync(JsonNode? msg)
+    {
+        if (Live == null || msg is not JsonObject o || o["method"]?.GetValue<string>() != "tools/call") return AfterCall(msg, Handle(msg));
+        string name = o["params"]?["name"]?.GetValue<string>() ?? "";
+        if (!OpenTools.Contains(name)) return AfterCall(msg, Handle(msg));
+        var id = o["id"]?.DeepClone();
+        var args = o["params"]?["arguments"] as JsonObject ?? new JsonObject();
+        JsonObject content;
+        try { content = ToolResult(await LiveOpen(name, args), false); }
+        catch (ToolError te) { content = ToolResult(te.Message, true); }
+        catch (Exception ex) { content = ToolResult("Errore: " + ex.Message, true); }
+        return Result(id, content);
+    }
+
+    static readonly HashSet<string> ReadOnlyTools = new() { "progetti_recenti", "elenco_note", "elenco_livelli", "elenco_elementi", "dettaglio_elemento", "totali", "esporta_dxf", "esporta_csv", "esporta_3d", "condividi_progetto", "salva_progetto", "elenco_gruppi" };
+
+    /// <summary>Dopo una modifica, la finestra si aggiorna e registra il passo nella cronologia (Annulla funziona).</summary>
+    static JsonNode? AfterCall(JsonNode? msg, JsonNode? reply)
+    {
+        if (Live != null && msg?["method"]?.GetValue<string>() == "tools/call"
+            && !ReadOnlyTools.Contains(msg["params"]?["name"]?.GetValue<string>() ?? "")) Live.Changed();
+        return reply;
+    }
+
+    static async Task<object> LiveOpen(string name, JsonObject a)
+    {
+        var host = Live!;
+        if (host.HasUnsavedChanges)
+            throw new ToolError("Nel programma ci sono modifiche non salvate: chiedi all'utente di salvarle (o salvale con salva_progetto) prima di aprire un altro file.");
+        string path = Str(a, "percorso");
+        if (!File.Exists(path)) throw new ToolError("File non trovato: " + path);
+        if (name == "apri_geopackage")
+        {
+            host.OpenGeoPackage(path);
+            if (Ed.Data == null) throw new ToolError(Ed.Message);
+            return new { aperto = path, sistema_di_riferimento = Ed.Data.Crs, livelli = Layers() };
+        }
+        if (name == "apri_cicloz")
+        {
+            var info = ProjectPackage.ReadInfo(path);
+            var pname = info?.Nome is { Length: > 0 } n ? n : Path.GetFileNameWithoutExtension(path);
+            var dest = ProjectPackage.FreeFolder(OptStr(a, "cartella") ?? Path.GetDirectoryName(Path.GetFullPath(path))!, pname);
+            path = await Task.Run(() => ProjectPackage.Extract(path, dest));
+        }
+        await host.OpenProject(path);
+        if (!string.Equals(host.ProjectPath, path, StringComparison.OrdinalIgnoreCase)) throw new ToolError(Ed.Message);
+        return new
+        {
+            progetto = path, sistema_di_riferimento = Ed.Data!.Crs,
+            elementi = Ed.Project.Elements.Count, fotoinserimenti = Ed.Project.Photos.Count,
+            estensione = Extent(),
+            elenco = Ed.Project.Elements.Select(Summary).ToList()
+        };
+    }
+
     static JsonNode? Handle(JsonNode? msg)
     {
         if (msg is not JsonObject o) return Error(null, -32600, "Richiesta non valida");
@@ -68,7 +158,9 @@ public static class McpServer
                         ["serverInfo"] = new JsonObject { ["name"] = "ciclodraft", ["title"] = "CicloDraft", ["version"] = Version },
                         ["instructions"] =
                             "CicloDraft disegna piste ciclabili, marciapiedi e carreggiate su un GeoPackage. " +
-                            "Prima apri un progetto (.ciclo) con apri_progetto, oppure un GeoPackage con apri_geopackage. " +
+                            (Live != null || LiveInstructions
+                                ? "Lavori sul progetto aperto in questo momento nella finestra di CicloDraft: l'utente vede subito ogni modifica e può annullarla. Se non c'è niente di aperto, apri un progetto con apri_progetto o un GeoPackage con apri_geopackage. "
+                                : "Prima apri un progetto (.ciclo) con apri_progetto, oppure un GeoPackage con apri_geopackage. ") +
                             "Le coordinate sono in metri nel sistema di riferimento del GeoPackage. " +
                             "Le modifiche restano in memoria finché non chiami salva_progetto."
                     });
@@ -113,6 +205,20 @@ public static class McpServer
 
     sealed class ToolError(string message) : Exception(message);
 
+    /// <summary>La finestra del programma, vista dal server MCP.</summary>
+    public interface ILiveHost
+    {
+        Editor Editor { get; }
+        string? ProjectPath { get; }
+        bool HasUnsavedChanges { get; }
+        Task OpenProject(string path);
+        void OpenGeoPackage(string path);
+        /// <summary>Il progetto è stato salvato dal server in questo file.</summary>
+        void Saved(string path);
+        /// <summary>Il progetto è stato modificato dal server.</summary>
+        void Changed();
+    }
+
     // ───────────────────────── strumenti ─────────────────────────
 
     static JsonObject Prop(string type, string description, JsonArray? enumValues = null)
@@ -132,6 +238,8 @@ public static class McpServer
             ["annotations"] = new JsonObject { ["readOnlyHint"] = readOnly, ["destructiveHint"] = destructive }
         };
     }
+
+    static JsonObject IdArray(string d) => new() { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "integer" }, ["description"] = d };
 
     static JsonArray TypeEnum() => new(Element.Choosable.Select(t => (JsonNode)t.ToString()).ToArray());
 
@@ -231,6 +339,33 @@ public static class McpServer
             }, new[] { "id", "lato" }),
         Tool("elimina_elemento", "Elimina elemento", "Elimina un elemento dal progetto.",
             new JsonObject { ["id"] = Prop("integer", "Id dell'elemento") }, new[] { "id" }, destructive: true),
+        Tool("elenco_gruppi", "Elenco gruppi", "I gruppi del progetto (versioni o tratti): id, nome, colore, visibilità, se è il gruppo corrente, elementi, posti auto e superfici per tipo. Gli elementi senza gruppo hanno gruppo 0.",
+            new JsonObject(), Array.Empty<string>(), readOnly: true),
+        Tool("crea_gruppo", "Crea gruppo", "Nuovo gruppo, con un colore diverso dagli altri; facoltativamente ci mette subito degli elementi. Diventa il gruppo corrente: i nuovi elementi disegnati entrano lì.",
+            new JsonObject
+            {
+                ["nome"] = Prop("string", "Nome del gruppo (facoltativo: «Gruppo N»)"),
+                ["elementi"] = IdArray("Id degli elementi da mettere nel gruppo (facoltativo)")
+            }, Array.Empty<string>()),
+        Tool("modifica_gruppo", "Modifica gruppo", "Rinomina un gruppo, lo mostra o lo nasconde (un gruppo nascosto non si vede, non conta nei totali e non va nelle esportazioni), lo rende corrente o mostra solo quello.",
+            new JsonObject
+            {
+                ["id"] = Prop("integer", "Id del gruppo"),
+                ["nome"] = Prop("string", "Nuovo nome"),
+                ["visibile"] = Prop("boolean", "Mostra (true) o nasconde (false) il gruppo"),
+                ["corrente"] = Prop("boolean", "true: i nuovi elementi entrano in questo gruppo; false: in nessun gruppo"),
+                ["solo"] = Prop("boolean", "true: mostra solo questo gruppo e nasconde tutti gli altri")
+            }, new[] { "id" }),
+        Tool("assegna_gruppo", "Assegna a gruppo", "Sposta degli elementi in un gruppo (ogni elemento sta in un solo gruppo); gruppo 0 li toglie da tutti i gruppi.",
+            new JsonObject
+            {
+                ["gruppo"] = Prop("integer", "Id del gruppo, 0 = nessun gruppo"),
+                ["elementi"] = IdArray("Id degli elementi")
+            }, new[] { "gruppo", "elementi" }),
+        Tool("nuova_versione_gruppo", "Nuova versione del gruppo", "Copia tutti gli elementi del gruppo (con le loro linee e gli agganci interni) in un nuovo gruppo «Nome – versione N», visibile e corrente; l'originale viene nascosto. Serve per confrontare soluzioni diverse.",
+            new JsonObject { ["id"] = Prop("integer", "Id del gruppo") }, new[] { "id" }),
+        Tool("elimina_gruppo", "Elimina gruppo", "Elimina il gruppo; i suoi elementi restano, senza gruppo.",
+            new JsonObject { ["id"] = Prop("integer", "Id del gruppo") }, new[] { "id" }, destructive: true),
         Tool("salva_progetto", "Salva progetto", "Salva il progetto (.ciclo). Senza percorso sovrascrive il file aperto.",
             new JsonObject { ["percorso"] = Prop("string", "Percorso del file .ciclo (facoltativo)") }, Array.Empty<string>()),
         Tool("esporta_dxf", "Esporta DXF", "Esporta il progetto in DXF (R12, metri, coordinate del GeoPackage).",
@@ -374,6 +509,53 @@ public static class McpServer
                 var dest = ProjectPackage.FreeFolder(OptStr(a, "cartella") ?? Path.GetDirectoryName(Path.GetFullPath(path))!, pname);
                 var ciclo = ProjectPackage.Extract(path, dest);
                 return OpenProject(ciclo, null);
+            }
+            case "elenco_gruppi": Need(); return Groups();
+            case "crea_gruppo":
+            {
+                Need();
+                var els = OptIds(a, "elementi").Select(ElById).ToList();
+                var g = Ed.NewGroupEmpty();
+                if (OptStr(a, "nome") is { } nm) Ed.RenameGroup(g, nm);
+                foreach (var e in els) e.Group = g.Id;
+                Ed.Project.Regenerate(); Ed.NotifyAll();
+                return GroupInfo(g);
+            }
+            case "modifica_gruppo":
+            {
+                Need(); var g = Grp(a);
+                if (OptStr(a, "nome") is { } nm) Ed.RenameGroup(g, nm);
+                if (OptBool(a, "visibile") is { } v) Ed.SetGroupVisible(g, v);
+                if (OptBool(a, "solo") == true) Ed.SoloGroup(g);
+                if (OptBool(a, "corrente") is { } c) Ed.CurrentGroup = c ? g.Id : (Ed.CurrentGroup == g.Id ? 0 : Ed.CurrentGroup);
+                return GroupInfo(g);
+            }
+            case "assegna_gruppo":
+            {
+                Need();
+                int gid = (int)Num(a, "gruppo");
+                var g = gid == 0 ? null : Ed.FindGroup(gid) ?? throw new ToolError($"Gruppo {gid} inesistente.");
+                var els = OptIds(a, "elementi").Select(ElById).ToList();
+                if (els.Count == 0) throw new ToolError("Indica almeno un elemento.");
+                foreach (var e in els) e.Group = gid;
+                if (g is { Visible: false }) g.Visible = true;
+                if (Ed.Selected is { } s && !Ed.Project.IsShown(s)) Ed.Selected = null;
+                Ed.Project.Regenerate(); Ed.NotifyAll();
+                return new { gruppo = g?.Name ?? "nessuno", spostati = els.Select(e => e.Name).ToList() };
+            }
+            case "nuova_versione_gruppo":
+            {
+                Need(); var g = Grp(a);
+                if (!Ed.Project.Elements.Any(e => e.Group == g.Id)) throw new ToolError($"«{g.Name}» non ha elementi da copiare.");
+                var ng = Ed.DuplicateGroup(g);
+                return new { originale_nascosto = g.Name, nuova_versione = GroupInfo(ng) };
+            }
+            case "elimina_gruppo":
+            {
+                Need(); var g = Grp(a);
+                int n = Ed.Project.Elements.Count(e => e.Group == g.Id);
+                Ed.DeleteGroup(g);
+                return new { eliminato = g.Name, elementi_rimasti_senza_gruppo = n };
             }
             case "salva_progetto":
             {
@@ -596,9 +778,39 @@ public static class McpServer
         return new { min_e = R(b.MinX + o.X), min_n = R(b.MinY + o.Y), max_e = R(b.MaxX + o.X), max_n = R(b.MaxY + o.Y) };
     }
 
+    static ElementGroup Grp(JsonObject a)
+    {
+        int id = (int)Num(a, "id");
+        return Ed.FindGroup(id) ?? throw new ToolError($"Gruppo {id} inesistente: gli id sono in elenco_gruppi.");
+    }
+
+    static Element ElById(int id) => Ed.Project.Find(id) ?? throw new ToolError($"Elemento {id} inesistente.");
+
+    static List<int> OptIds(JsonObject a, string k) =>
+        a[k] is JsonArray arr ? arr.Select(n => n is JsonValue v && v.TryGetValue<double>(out var d) ? (int)d : throw new ToolError($"«{k}» deve contenere id numerici.")).ToList() : new();
+
+    static object GroupInfo(ElementGroup g)
+    {
+        var els = Ed.Project.Elements.Where(e => e.Group == g.Id).ToList();
+        return new
+        {
+            id = g.Id, nome = g.Name, colore = g.Color, visibile = g.Visible, corrente = Ed.CurrentGroup == g.Id,
+            elementi = els.Select(e => new { id = e.Id, nome = e.Name, tipo = e.Type.ToString() }).ToList(),
+            posti_auto = els.Where(e => e.Type == ElementType.Parcheggio && e.Error == null).Sum(e => e.StallCount),
+            superfici_m2 = els.Where(e => e.Error == null).GroupBy(e => e.Type.ToString()).ToDictionary(x => x.Key, x => R(x.Sum(e => e.Metrics.Area)))
+        };
+    }
+
+    static object Groups() => new
+    {
+        gruppi = Ed.Project.Groups.Select(GroupInfo).ToList(),
+        senza_gruppo = Ed.Project.Elements.Where(e => e.Group == 0).Select(e => new { id = e.Id, nome = e.Name, tipo = e.Type.ToString() }).ToList()
+    };
+
     static object Summary(Element e) => new
     {
         id = e.Id, nome = e.Name, tipo = e.Type.ToString(), modalita = ModeName(e),
+        gruppo = e.Group, nome_gruppo = Ed.FindGroup(e.Group)?.Name,
         larghezza_m = e.Mode == ElementMode.Offset ? R(e.Width) : (double?)null,
         estensione_m = R(e.Metrics.Length), superficie_m2 = R(e.Metrics.Area),
         larghezza_min_m = R(e.Metrics.WMin), larghezza_max_m = R(e.Metrics.WMax), larghezza_media_m = R(e.Metrics.WMean),

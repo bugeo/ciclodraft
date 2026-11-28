@@ -686,15 +686,7 @@ public static class Export3D
                     // striscia bianca continua verso la carreggiata (in Fill su entrambi i lati non serve: la delimitano gli altri elementi)
                     Stripe(mk, PL.OffsetProfile(e.Guide, t => Math.Max(0.1, e.WidthAt(t) - W / 2), e.Side, e.WidthBreaks, 5), W, hm);
                     break;
-                case ElementType.CorsiaDoppia:
-                {
-                    if (e.Mode == ElementMode.Offset && !e.Centered)
-                        Dashed(mk, PL.OffsetProfile(e.Guide, t => Math.Max(0.1, e.WidthAt(t) - W / 2), e.Side, e.WidthBreaks, 5), W, 4.5, 7.5, hm);
-                    break;
-                }
-                case ElementType.Corsia when e.Mode == ElementMode.Offset && !e.Centered:
-                    Dashed(mk, PL.OffsetProfile(e.Guide, t => Math.Max(0.1, e.WidthAt(t) - W / 2), e.Side, e.WidthBreaks, 5), W, 4.5, 7.5, hm);
-                    break;
+                // corsie: nessuna striscia sul bordo; le strisce si scelgono nella scheda Opzioni (come sulla mappa 2D)
                 case ElementType.Parcheggio when e.HasStalls:
                     foreach (var line in e.StallMarkings()) if (line.Count >= 2) Stripe(mk, line, W, hm);
                     break;

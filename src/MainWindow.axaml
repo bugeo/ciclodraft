@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:CicloDraft.Controls"
         xmlns:io="using:CicloDraft.IO"
@@ -49,6 +49,13 @@
             <Separator />
             <MenuItem x:Name="DxfLabelsOnMenu" Header="DXF con etichette" ToggleType="Radio" GroupName="dxflab" IsChecked="True" />
             <MenuItem x:Name="DxfLabelsOffMenu" Header="DXF senza etichette" ToggleType="Radio" GroupName="dxflab" />
+          </MenuItem>
+          <MenuItem Header="_Assistente AI">
+            <MenuItem x:Name="McpOnMenu" Header="Server MCP attivo" ToggleType="CheckBox" IsChecked="True" />
+            <Separator />
+            <MenuItem x:Name="McpClaudeMenu" Header="Collega a Claude Desktop…" />
+            <MenuItem x:Name="McpCopyMenu" Header="Copia indirizzo del server" />
+            <MenuItem x:Name="McpHelpMenu" Header="Come collegare altri assistenti…" />
           </MenuItem>
         </Menu>
       </DockPanel>
@@ -278,6 +285,21 @@
             <TextBlock Text="Crea elemento" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
+      </StackPanel>
+      <!-- vista 3D: in alto al centro -->
+      <StackPanel x:Name="Top3DBtns" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14,0,0" IsVisible="False">
+        <ToggleButton x:Name="AutoHideBtn" Classes="maptool" IsChecked="True" Padding="14,8" ToolTip.Tip="Nasconde gli edifici che coprono gli elementi disegnati mentre ti sposti e ruoti la vista">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon x:Name="AutoHideIcon" Data="{StaticResource IconEyeOff}" Width="15" Height="15" />
+            <TextBlock Text="Nascondi automaticamente edifici" VerticalAlignment="Center" FontSize="13" />
+          </StackPanel>
+        </ToggleButton>
+        <ToggleButton x:Name="UsersBtn" Classes="maptool" IsChecked="False" Padding="14,8" ToolTip.Tip="Mette nella scena pedoni, ciclisti, moto, auto, camion e corriere (fermi)">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Data="M12,4A2,2 0 0,1 14,6A2,2 0 0,1 12,8A2,2 0 0,1 10,6A2,2 0 0,1 12,4M10.5,9H13.5A1.5,1.5 0 0,1 15,10.5V15H13.5V21H10.5V15H9V10.5A1.5,1.5 0 0,1 10.5,9Z" Width="15" Height="15" />
+            <TextBlock Text="Persone e veicoli" VerticalAlignment="Center" FontSize="13" />
+          </StackPanel>
+        </ToggleButton>
       </StackPanel>
       <!-- all'avvio, al centro: da dove partire -->
       <Border x:Name="StartCard" Classes="card active" Background="#FF262B33" HorizontalAlignment="Center" VerticalAlignment="Center" Width="460" Padding="26,22" BoxShadow="0 8 30 0 #40000000">

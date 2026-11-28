@@ -95,6 +95,15 @@ public partial class Editor
         return g;
     }
 
+    /// <summary>Nuovo gruppo vuoto (senza spostarci la selezione), che diventa il gruppo corrente.</summary>
+    public ElementGroup NewGroupEmpty()
+    {
+        var g = new ElementGroup { Id = NextGroupId(), Name = Project.NewGroupName(), Color = NextGroupColor() };
+        Project.Groups.Add(g);
+        CurrentGroup = g.Id;
+        return g;
+    }
+
     IEnumerable<Element> SelectedElements() => MultiSel.Count > 0 ? MultiSel.ToList() : Selected != null ? new[] { Selected } : Array.Empty<Element>();
 
     public void RenameGroup(ElementGroup g, string name)

@@ -7,8 +7,10 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        // server MCP su stdin/stdout, senza interfaccia grafica
-        if (args.Length > 0 && args[0] == "--mcp") return CicloDraft.IO.McpServer.Run();
+        // collegamento MCP su stdin/stdout verso il programma aperto (gli strumenti lavorano sulla finestra)
+        if (args.Length > 0 && args[0] == "--mcp") return CicloDraft.IO.McpBridge.Run();
+        // server MCP a sé stante, senza interfaccia grafica: lavora sui file
+        if (args.Length > 0 && args[0] == "--mcp-solo") return CicloDraft.IO.McpServer.Run();
         if (args.Length > 0 && args[0] == "--photo-test") return SelfTest.RunPhoto(args.Skip(1).ToArray());
         if (args.Length > 0 && args[0] == "--project-polys")
         {

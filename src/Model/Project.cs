@@ -153,10 +153,35 @@ public class Element
             var P = PL.PointAt(Guide, s); var n = PL.TangentAt(Guide, s).LeftNormal; double w = WidthAt(s);
             res.Add(Centered ? new List<V2> { P + n * (w / 2), P - n * (w / 2) } : new List<V2> { P + n * (Side * 0.05), P + n * (Side * w) });
         }
-        // linea continua lungo il lato esterno (verso la carreggiata), appena dentro al bordo
-        if (!Centered) res.Add(PL.OffsetProfile(Guide, t => Math.Max(0.1, WidthAt(t) - 0.06), Side, WidthBreaks, 5));
+        // linee continue lungo i due lati lunghi, appena dentro ai bordi
+        if (!Centered)
+        {
+            res.Add(PL.OffsetProfile(Guide, t => Math.Max(0.1, WidthAt(t) - 0.06), Side, WidthBreaks, 5));   // verso la carreggiata
+            res.Add(PL.OffsetProfile(Guide, _ => 0.06, Side, WidthBreaks, 5));                               // verso il marciapiede
+        }
+        else
+        {
+            res.Add(PL.OffsetProfile(Guide, t => Math.Max(0.05, WidthAt(t) / 2 - 0.06), 1, WidthBreaks, 5));
+            res.Add(PL.OffsetProfile(Guide, t => Math.Max(0.05, WidthAt(t) / 2 - 0.06), -1, WidthBreaks, 5));
+        }
         return res;
     }
+    /// <summary>
+    /// Posti auto del parcheggio: gli stalli interi lungo la linea (lunghezza dello stallo, 5 m se non indicata);
+    /// per un parcheggio disegnato come poligono, la superficie divisa per quella di uno stallo in linea (2,0 × lunghezza).
+    /// </summary>
+    public int StallCount
+    {
+        get
+        {
+            if (Type != ElementType.Parcheggio || Error != null || Polygon.Count < 3) return 0;
+            double step = Math.Max(0.5, StallLength);
+            var line = Guide.Count >= 2 ? Guide : Inner;
+            if (Mode != ElementMode.Polygon && line.Count >= 2) return (int)Math.Floor((PL.Length(line) + 0.25) / step);
+            return (int)Math.Floor(Metrics.Area / (2.0 * step));
+        }
+    }
+
     public DividerStyle DividerStyle { get; set; } = DividerStyle.Tratteggiata;
 
     /// <summary>Tipi che possono avere strisce di mezzeria.</summary>

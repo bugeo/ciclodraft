@@ -143,8 +143,9 @@ numero) e **Info** (estensione, superficie e larghezze).
   *Automatico* torna alla regola predefinita (una mezzeria sulla carreggiata da 5,5 m in su, sulla
   pista ciclabile bidirezionale da 2,5 m). Compaiono sulla mappa, nel 3D, nel
   fotoinserimento e nel DXF (layer `CD_SEGNALETICA`).
+- Sulla mappa l'etichetta di un parcheggio porta anche il numero dei **posti auto**, per esempio «Parcheggio 3 (P17)».
 - **Opzioni → Parcheggio**: la casella *Linee bianche degli stalli di sosta* (attiva in modo predefinito) mostra o
-  nasconde le linee degli stalli e la linea lungo il lato verso la strada; *Lunghezza degli stalli* (5,00 m
+  nasconde le linee degli stalli e le due linee continue lungo i lati lunghi; *Lunghezza degli stalli* (5,00 m
   in modo predefinito) cambia la distanza tra le linee. Valgono sulla mappa, nel 3D, nel fotoinserimento
   e nel DXF (layer `CD_SEGNALETICA`) e si salvano nel progetto.
 - **Opzioni → Mista / Separata** (ciclopedonale): percorso misto, oppure separato da una striscia bianca
@@ -233,9 +234,14 @@ strada, e a tenerne **più versioni** nello stesso progetto, da accendere e speg
 - Ogni scheda della colonna di sinistra (Gruppi, Foto ins., Sezioni, Elementi) ha un riquadro **Cerca…**
   a sinistra di *+ Nuovo*: filtra l'elenco per nome (per gli elementi anche per tipo).
 - **+ Nuovo** crea un gruppo vuoto con un nome predefinito (*Gruppo 1*, *Gruppo 2*…); l'elemento selezionato, se
-  c'è, ci entra subito. Il nome si cambia scrivendo direttamente nella riga (Invio per confermare).
+  c'è, ci entra subito, e il nome è subito pronto da scrivere. Per cambiarlo dopo c'è la **matita** accanto al nome
+  (Invio conferma, Esc annulla).
 - **Gruppi** (in alto sulla mappa, accanto ad *Aggiungi elemento*, con l'occhio aperto o chiuso): mostra o nasconde i
   bordi colorati degli elementi dei gruppi; con l'occhio chiuso la mappa appare come se i gruppi non ci fossero.
+- Accanto al numero di elementi, **P** con il numero dei **posti auto** dei parcheggi del gruppo (es. *P1* = 1 posto,
+  *P10* = 10 posti). Per un parcheggio disegnato come tracciato sono gli stalli interi lungo la linea (lunghezza dello
+  stallo, 5 m se non indicata); per uno disegnato come poligono, la superficie divisa per quella di uno stallo (2 m × la
+  lunghezza). Se il gruppo non ha parcheggi la colonna resta vuota.
 - Ogni gruppo riceve in automatico un **colore** diverso dagli altri (il pallino nella riga). Gli elementi del
   gruppo hanno sulla mappa il **bordo di quel colore**.
 - **(+)** nella riga attiva la **modifica del gruppo**: clicca sulla mappa gli elementi da mettere nel gruppo (un
@@ -244,8 +250,9 @@ strada, e a tenerne **più versioni** nello stesso progetto, da accendere e speg
 - I pulsanti in alto sulla mappa cambiano con la modalità: normale → *Aggiungi elemento*; modifica di un gruppo →
   *Salva gruppo*; elementi scelti con Maiusc/Ctrl+clic → *Crea gruppo* e *Aggiungi a gruppo*; aree della mappa
   scelte → *Crea elemento*.
-- **Clic sulla riga** = gruppo corrente (evidenziato): i nuovi elementi disegnati entrano in quel gruppo. Un
-  secondo clic lo toglie.
+- **Clic sul gruppo** (sul nome o sulla riga): la mappa lo **inquadra per intero** e mostra **solo i bordi dei suoi
+  elementi**, più spessi; se era nascosto torna visibile. Diventa anche il gruppo corrente (riga evidenziata): i nuovi
+  elementi disegnati entrano lì. Un secondo clic lo toglie e tornano i bordi di tutti i gruppi.
 - **Occhio**: mostra o nasconde il gruppo. Gli elementi di un gruppo nascosto non si vedono sulla mappa, non
   compaiono nell'elenco degli elementi, non si selezionano, non contano nei totali e nelle sezioni e non
   vanno nelle esportazioni (DXF, CSV, 3D, fotoinserimento). Restano però nel progetto e si salvano: gli
@@ -337,7 +344,7 @@ striscia gialla di separazione in vernice gialla;
 marciapiedi e aiuole rialzati (predefinito 15 cm) con cordolo sul bordo esterno; pista
 ciclabile a quota strada (o rialzata) con striscia continua verso la carreggiata e mezzeria
 tratteggiata se larga almeno 2,5 m; carreggiata con mezzeria discontinua 4,5 / 7,5 m se larga almeno
-5,5 m; corsie con striscia tratteggiata; parcheggi con linea esterna e stalli in linea (lunghezza scelta per ogni parcheggio, 5 m se non indicata; si possono nascondere).
+5,5 m; corsie con le sole strisce scelte nella scheda *Opzioni* (come sulla mappa); parcheggi con linea continua su entrambi i lati e stalli in linea (lunghezza scelta per ogni parcheggio, 5 m se non indicata; si possono nascondere).
 
 **Edifici**: estrusi con l'altezza reale se nei dati c'è una colonna di altezza (DBGT: livello
 `UN_VOL`, colonna `UN_VOL_AV`, ruolo **Edifici 3D**), altrimenti con l'altezza scelta nella finestra.
@@ -468,14 +475,19 @@ un terzo pulsante con l'angolo (es. «+30° · N ↑»): premilo per tornare con
 cambia solo la vista (coordinate, DXF, 3D ed esportazioni non cambiano) e si salva nel progetto.
 
 **Vista 3D**: il pulsante **3D** in basso a destra, accanto ad *Adatta vista*, mostra la mappa in tre dimensioni: edifici
-con le altezze dei dati, elementi del progetto rialzati con i cordoli, segnaletica, alberi e lampioni (gli stessi dell'esportazione 3D,
+con le altezze dei dati, elementi del progetto rialzati con i cordoli, segnaletica e alberi (gli stessi dell'esportazione 3D,
 senza texture). Si guarda e basta: per disegnare e modificare si torna al 2D (pulsante **2D**, oppure *Aggiungi elemento*).
 - **trascina** con il tasto sinistro per ruotare attorno al centro e inclinare la vista;
 - **trascina** con il tasto destro o centrale per spostarti; **rotella** per avvicinarti o allontanarti;
 - *Adatta vista* inquadra il progetto, **⟲ +5°** e **⟳ −5°** ruotano la vista.
 
 Mentre ti sposti e ruoti, **gli edifici che coprono gli elementi disegnati si nascondono da soli**: al loro posto resta
-l'impronta grigia a terra, e ricompaiono appena non coprono più il progetto. La scena si aggiorna da sola quando il progetto cambia.
+l'impronta grigia a terra, e ricompaiono appena non coprono più il progetto. Il pulsante in alto **Nascondi automaticamente
+edifici** (acceso in modo predefinito) attiva o spegne questo comportamento: spento, si vedono sempre tutti gli edifici.
+Il pulsante **Persone e veicoli** mette nella scena gli utenti della strada, fermi: auto, moto, camion e corriere sulle
+carreggiate e sulle corsie (nei due versi se ci sono più corsie), ciclisti sulle piste e sulle corsie ciclabili, pedoni sui
+marciapiedi, pedoni e ciclisti sui ciclopedonali, auto in sosta in circa due stalli su tre dei parcheggi. Sono figure
+semplici a blocchi e, per lo stesso progetto, stanno sempre negli stessi posti; si aggiornano quando cambi il progetto. La scena si aggiorna da sola quando il progetto cambia.
 
 Durante lo zoom e lo spostamento lo sfondo (edifici, marciapiedi esistenti, livelli di sfondo, alberi)
 viene ingrandito come un'immagine già pronta, così la mappa resta fluida anche con molti edifici;

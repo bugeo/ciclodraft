@@ -85,9 +85,9 @@ public partial class MainWindow : Window
         LTabPhotos.Click += (_, _) => SetLeftTab(1);
         LTabSections.Click += (_, _) => SetLeftTab(2);
         LTabElements.Click += (_, _) => SetLeftTab(3);
-        NewGroupBtn.Click += (_, _) => { _ed.NewGroup(); _groupSig = ""; _focusGroup = true; };
+        NewGroupBtn.Click += (_, _) => { _editGroupId = _ed.NewGroup().Id; _groupSig = ""; };
         SaveGroupBtn.Click += (_, _) => { if (_ed.FindGroup(_ed.AssignGroup) is { } sg) _ed.ToggleAssign(sg); Map.Focus(); };
-        NewGroupFromSelBtn.Click += (_, _) => { _leftTab = 0; _ed.GroupFromSelection(); _groupSig = ""; _focusGroup = true; };
+        NewGroupFromSelBtn.Click += (_, _) => { _leftTab = 0; _editGroupId = _ed.GroupFromSelection().Id; _groupSig = ""; };
         AddToGroupBtn.Click += (_, _) =>
         {
             var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
@@ -181,6 +181,7 @@ public partial class MainWindow : Window
         SectionNameBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { RenameSection(); Map.Focus(); } };
         SectionNameBox.LostFocus += (_, _) => RenameSection();
         Closing += async (_, e) => await OnClosingAsk(e);
+        InitMcp();
         Map.PhotoClicked += r => _ = OpenPhotoRef(r);
         Export3DMenu.Click += (_, _) =>
         {
@@ -204,6 +205,13 @@ public partial class MainWindow : Window
         };
         ZoomBtn.Click += (_, _) => { if (Map3D.IsVisible) Map3D.Fit(); else FitView(); };
         View3DBtn.Click += (_, _) => Toggle3D();
+        UsersBtn.IsCheckedChanged += (_, _) => { Map3D.ShowUsers = UsersBtn.IsChecked == true; Map3D.Focus(); };
+        AutoHideBtn.IsCheckedChanged += (_, _) =>
+        {
+            Map3D.AutoHide = AutoHideBtn.IsChecked == true;
+            AutoHideIcon.Data = (Avalonia.Media.Geometry)this.FindResource(Map3D.AutoHide ? "IconEyeOff" : "IconEye")!;
+            Map3D.Focus();
+        };
         RotPlusBtn.Click += (_, _) => { if (Map3D.IsVisible) Map3D.RotateBy(-5); else Map.Rotate(5); };
         AddVarBtn.Click += (_, _) => { _ed.StartVariator(); Map.Focus(); };
         TabDatiBtn.Click += (_, _) => SetSelTab(0);
@@ -516,6 +524,7 @@ public partial class MainWindow : Window
             ViewBtns.IsVisible = hasData;
             if (!hasData && Map3D.IsVisible) Toggle3D();
             TopBtns.IsVisible = !Map3D.IsVisible;
+            Top3DBtns.IsVisible = Map3D.IsVisible;
             UpdateRotationLabel();
             LayersCard.IsVisible = hasData;
             SetActive(LayersCard, hasData && !_layersConfirmed);
@@ -1417,12 +1426,31 @@ public partial class MainWindow : Window
         q.Length == 0 || System.Globalization.CultureInfo.GetCultureInfo("it-IT").CompareInfo.IndexOf(name ?? "", q,
             System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
 
-    int _leftTab = 3;
+    int _leftTab = 0;   // all'avvio si apre il tab Gruppi
     int? _lastSecTab;
-    void SetLeftTab(int t) { _leftTab = t; UpdatePanels(); }
+    public void SetLeftTab(int t) { _leftTab = t; UpdatePanels(); }
 
     string _groupSig = "";
-    bool _focusGroup;
+    /// <summary>Gruppo di cui si sta scrivendo il nome (0 = nessuno).</summary>
+    int _editGroupId;
+
+    /// <summary>
+    /// Clic sul gruppo nell'elenco: diventa il gruppo corrente, sulla mappa si vedono solo i bordi dei suoi elementi e la
+    /// vista lo inquadra per intero. Un secondo clic lo toglie (tornano i bordi di tutti i gruppi).
+    /// </summary>
+    public void SelectGroup(ElementGroup g)
+    {
+        if (_ed.CurrentGroup == g.Id) { _ed.CurrentGroup = 0; _groupSig = ""; UpdateGroups(); Map.InvalidateVisual(); return; }
+        _ed.CurrentGroup = g.Id;
+        if (!g.Visible) _ed.SetGroupVisible(g, true);
+        var pts = _ed.Project.Elements.Where(e => e.Group == g.Id && e.Polygon.Count >= 3).SelectMany(e => e.Polygon).ToList();
+        if (pts.Count > 0)
+        {
+            double right = RightPanel.IsVisible ? RightPanel.Bounds.Width + 24 : 16;
+            Map.FitPoints(pts, new Avalonia.Thickness(40, 80, right + 24, 80));
+        }
+        _groupSig = ""; UpdateGroups(); Map.InvalidateVisual();
+    }
 
     /// <summary>Elenco dei blocchi: occhio (mostra/nascondi), nome modificabile, numero di elementi, nuova versione, elimina.
     /// Clic sulla riga = blocco corrente (i nuovi elementi ci entrano).</summary>
@@ -1431,7 +1459,7 @@ public partial class MainWindow : Window
         var p = _ed.Project;
         if (_ed.FindGroup(_ed.CurrentGroup) == null) _ed.CurrentGroup = 0;
         var gq = (GroupSearch.Text ?? "").Trim();
-        var sig = gq + "§" + _ed.CurrentGroup + "/" + _ed.AssignGroup + "#" + string.Join("|", p.Groups.Select(g => $"{g.Id},{g.Name},{g.Visible},{g.Color},{p.Elements.Count(e => e.Group == g.Id)}"));
+        var sig = gq + "§" + _ed.CurrentGroup + "/" + _ed.AssignGroup + "#" + string.Join("|", p.Groups.Select(g => $"{g.Id},{g.Name},{g.Visible},{g.Color},{p.Elements.Count(e => e.Group == g.Id)},{p.Elements.Where(e => e.Group == g.Id).Sum(e => e.StallCount)}"));
         if (sig == _groupSig) return;
         if (GroupList.Children.OfType<Border>().Select(b => b.Child).OfType<Grid>().SelectMany(x => x.Children).OfType<TextBox>().Any(t => t.IsFocused)) return;
         _groupSig = sig;
@@ -1451,13 +1479,13 @@ public partial class MainWindow : Window
         {
             var gg = g;
             bool cur = g.Id == _ed.CurrentGroup;
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto,Auto"), ColumnSpacing = 2 };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto,Auto,Auto,Auto"), ColumnSpacing = 2 };
             var border = new Border { CornerRadius = new Avalonia.CornerRadius(6), Padding = new Avalonia.Thickness(2), Child = row,
                 Background = cur ? Res("SelectedBackground") : Brushes.Transparent, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) };
             border.PointerPressed += (_, e) =>
             {
                 if (e.Source is TextBox || (e.Source is Avalonia.Visual sv && (sv is Button || Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<Button>(sv) != null))) return;
-                _ed.CurrentGroup = _ed.CurrentGroup == gg.Id ? 0 : gg.Id; _groupSig = ""; UpdateGroups();
+                SelectGroup(gg);
             };
             row.Children.Add(IconBtn(g.Visible ? "IconEye" : "IconEyeOff", g.Visible ? "Nascondi il gruppo" : "Mostra il gruppo",
                 g.Visible ? Res("AccentBrush") : Res("TextTertiary"), () => _ed.SetGroupVisible(gg, !gg.Visible)));
@@ -1465,34 +1493,65 @@ public partial class MainWindow : Window
                 Background = new SolidColorBrush(Color.Parse(g.Color)), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
             ToolTip.SetTip(dot, "Colore del gruppo: il bordo dei suoi elementi sulla mappa");
             Grid.SetColumn(dot, 1); row.Children.Add(dot);
-            var name = new TextBox { Text = g.Name, FontSize = 12, BorderThickness = new Avalonia.Thickness(0), Background = Brushes.Transparent,
-                Padding = new Avalonia.Thickness(4, 3), MinHeight = 0, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                Foreground = g.Visible ? Res("TextPrimary") : Res("TextTertiary"), FontWeight = cur ? FontWeight.SemiBold : FontWeight.Normal };
-            void Commit() { if (!string.IsNullOrWhiteSpace(name.Text)) _ed.RenameGroup(gg, name.Text!); else name.Text = gg.Name; }
-            name.LostFocus += (_, _) => Commit();
-            name.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { Commit(); Map.Focus(); e.Handled = true; } else if (e.Key == Avalonia.Input.Key.Escape) { name.Text = gg.Name; Map.Focus(); e.Handled = true; } };
-            Grid.SetColumn(name, 2); row.Children.Add(name);
+            // nome: si legge e basta; la matita accanto lo rende modificabile
+            var nameCell = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 0, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+            if (_editGroupId == g.Id)
+            {
+                var name = new TextBox { Text = g.Name, FontSize = 12, Padding = new Avalonia.Thickness(4, 3), MinHeight = 0, MinWidth = 120,
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontWeight = FontWeight.SemiBold };
+                bool done = false;
+                void Commit(bool keep)
+                {
+                    if (done) return; done = true;
+                    if (keep && !string.IsNullOrWhiteSpace(name.Text)) _ed.RenameGroup(gg, name.Text!);
+                    _editGroupId = 0; _groupSig = ""; UpdateGroups();
+                }
+                name.LostFocus += (_, _) => Commit(true);
+                name.KeyDown += (_, e) =>
+                {
+                    if (e.Key == Avalonia.Input.Key.Enter) { Commit(true); Map.Focus(); e.Handled = true; }
+                    else if (e.Key == Avalonia.Input.Key.Escape) { Commit(false); Map.Focus(); e.Handled = true; }
+                };
+                nameCell.Children.Add(name);
+                last = name;
+            }
+            else
+            {
+                nameCell.Children.Add(new TextBlock { Text = g.Name, FontSize = 12, Padding = new Avalonia.Thickness(4, 3), TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Foreground = g.Visible ? Res("TextPrimary") : Res("TextTertiary"),
+                    FontWeight = cur ? FontWeight.SemiBold : FontWeight.Normal });
+                var pen = IconBtn("IconPencil", "Rinomina il gruppo", Res("TextTertiary"), () => { _editGroupId = gg.Id; _groupSig = ""; UpdateGroups(); });
+                pen.Padding = new Avalonia.Thickness(3, 2);
+                ((PathIcon)pen.Content!).Width = 12; ((PathIcon)pen.Content!).Height = 12;
+                nameCell.Children.Add(pen);
+            }
+            Grid.SetColumn(nameCell, 2); row.Children.Add(nameCell);
             var cnt = new TextBlock { Text = p.Elements.Count(e => e.Group == g.Id).ToString(), FontSize = 11.5, Foreground = Res("TextSecondary"),
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Avalonia.Thickness(4, 0) };
             ToolTip.SetTip(cnt, "Elementi nel gruppo");
             Grid.SetColumn(cnt, 3); row.Children.Add(cnt);
+            // posti auto dei parcheggi del gruppo: P1, P10…
+            int stalls = p.Elements.Where(e => e.Group == g.Id).Sum(e => e.StallCount);
+            var park = new Border { CornerRadius = new Avalonia.CornerRadius(4), Padding = new Avalonia.Thickness(4, 1), MinWidth = 30,
+                Background = stalls > 0 ? new SolidColorBrush(Color.Parse("#336E9BC9")) : Brushes.Transparent, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Child = new TextBlock { Text = stalls > 0 ? $"P{stalls}" : "", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Res("TextPrimary"), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center } };
+            ToolTip.SetTip(park, stalls == 1 ? "1 posto auto nei parcheggi del gruppo" : $"{stalls} posti auto nei parcheggi del gruppo");
+            Grid.SetColumn(park, 4); row.Children.Add(park);
             bool assigning = _ed.AssignGroup == g.Id;
             // «+» attiva soltanto la modifica del gruppo; si esce con «Salva gruppo» in alto (o Esc)
             var add = new Button { Classes = { "transparent" }, Padding = new Avalonia.Thickness(7, 2), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
                 Content = new TextBlock { Text = "+", FontSize = 15, FontWeight = FontWeight.Bold }, IsEnabled = !assigning };
             ToolTip.SetTip(add, "Modifica il gruppo: clic sugli elementi della mappa per aggiungerli o toglierli");
             add.Click += (_, _) => { if (_ed.AssignGroup != gg.Id) _ed.ToggleAssign(gg); Map.Focus(); };
-            Grid.SetColumn(add, 4); row.Children.Add(add);
+            Grid.SetColumn(add, 5); row.Children.Add(add);
             var dup = IconBtn("IconCopy", "Nuova versione: copia il gruppo e nasconde questo", Res("TextSecondary"), () => _ed.DuplicateGroup(gg));
-            Grid.SetColumn(dup, 5); row.Children.Add(dup);
+            Grid.SetColumn(dup, 6); row.Children.Add(dup);
             var del = IconBtn("IconTrash", "Elimina il gruppo (gli elementi restano, senza gruppo)", Res("TextTertiary"), () => _ed.DeleteGroup(gg));
-            Grid.SetColumn(del, 6); row.Children.Add(del);
+            Grid.SetColumn(del, 7); row.Children.Add(del);
             GroupList.Children.Add(border);
-            last = name;
         }
-        if (_focusGroup && last != null)
+        if (last != null)
         {
-            _focusGroup = false;
             var t = last;
             Avalonia.Threading.Dispatcher.UIThread.Post(() => { t.Focus(); t.SelectAll(); }, Avalonia.Threading.DispatcherPriority.Background);
         }
