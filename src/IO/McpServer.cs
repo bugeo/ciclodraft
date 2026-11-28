@@ -347,14 +347,15 @@ public static class McpServer
                 ["nome"] = Prop("string", "Nome del gruppo (facoltativo: «Gruppo N»)"),
                 ["elementi"] = IdArray("Id degli elementi da mettere nel gruppo (facoltativo)")
             }, Array.Empty<string>()),
-        Tool("modifica_gruppo", "Modifica gruppo", "Rinomina un gruppo, lo mostra o lo nasconde (un gruppo nascosto non si vede, non conta nei totali e non va nelle esportazioni), lo rende corrente o mostra solo quello.",
+        Tool("modifica_gruppo", "Modifica gruppo", "Rinomina un gruppo, lo sposta in un'altra posizione dell'elenco, lo mostra o lo nasconde (un gruppo nascosto non si vede, non conta nei totali e non va nelle esportazioni), lo rende corrente o mostra solo quello.",
             new JsonObject
             {
                 ["id"] = Prop("integer", "Id del gruppo"),
                 ["nome"] = Prop("string", "Nuovo nome"),
                 ["visibile"] = Prop("boolean", "Mostra (true) o nasconde (false) il gruppo"),
                 ["corrente"] = Prop("boolean", "true: i nuovi elementi entrano in questo gruppo; false: in nessun gruppo"),
-                ["solo"] = Prop("boolean", "true: mostra solo questo gruppo e nasconde tutti gli altri")
+                ["solo"] = Prop("boolean", "true: mostra solo questo gruppo e nasconde tutti gli altri"),
+                ["posizione"] = Prop("integer", "Nuova posizione nell'elenco dei gruppi (1 = in cima)")
             }, new[] { "id" }),
         Tool("assegna_gruppo", "Assegna a gruppo", "Sposta degli elementi in un gruppo (ogni elemento sta in un solo gruppo); gruppo 0 li toglie da tutti i gruppi.",
             new JsonObject
@@ -527,6 +528,7 @@ public static class McpServer
                 if (OptStr(a, "nome") is { } nm) Ed.RenameGroup(g, nm);
                 if (OptBool(a, "visibile") is { } v) Ed.SetGroupVisible(g, v);
                 if (OptBool(a, "solo") == true) Ed.SoloGroup(g);
+                if (OptNum(a, "posizione") is { } pos) Ed.MoveGroup(g, (int)pos - 1);
                 if (OptBool(a, "corrente") is { } c) Ed.CurrentGroup = c ? g.Id : (Ed.CurrentGroup == g.Id ? 0 : Ed.CurrentGroup);
                 return GroupInfo(g);
             }

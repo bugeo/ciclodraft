@@ -95,6 +95,19 @@ public partial class Editor
         return g;
     }
 
+    /// <summary>Sposta il gruppo nella posizione indicata dell'elenco (0 = in cima).</summary>
+    public void MoveGroup(ElementGroup g, int index)
+    {
+        int from = Project.Groups.IndexOf(g);
+        if (from < 0) return;
+        index = Math.Clamp(index, 0, Project.Groups.Count - 1);
+        if (index == from) return;
+        Project.Groups.RemoveAt(from);
+        Project.Groups.Insert(index, g);
+        Message = $"«{g.Name}» spostato in posizione {index + 1}.";
+        NotifyAll();
+    }
+
     /// <summary>Nuovo gruppo vuoto (senza spostarci la selezione), che diventa il gruppo corrente.</summary>
     public ElementGroup NewGroupEmpty()
     {
