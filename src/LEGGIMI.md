@@ -21,7 +21,7 @@ partendo da un GeoPackage con i muri delle abitazioni, ed esportare il progetto 
 - **Da sorgente** (Windows, macOS, Linux): installa .NET 8 SDK, poi nella cartella `src` del repository
   esegui `dotnet run -c Release`.
   Con **Visual Studio 2022** (17.8 o successivo, carico di lavoro *Sviluppo di applicazioni desktop .NET*) apri
-  `CicloDraft.sln` (nella cartella principale del repository, sopra `src`) e premi F5; con Rider o VS Code basta aprire la stessa soluzione o la cartella.
+  `src/CicloDraft.sln` e premi F5; con Rider o VS Code basta aprire la stessa soluzione o la cartella.
 - Per provare subito ci sono due GeoPackage in `samples`:
   - `esempio_via.gpkg`: via dritta di 200 m con edifici sui due lati (EPSG:3003);
   - `esempio_curve.gpkg`: via di circa 265 m con curve leggere, un restringimento graduale

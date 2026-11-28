@@ -7,15 +7,14 @@ carreggiate a partire da un GeoPackage, con esportazione DXF, 3D (glTF/GLB), CSV
 
 | Cartella | Contenuto |
 |---|---|
-| `src/` | il programma: progetto `CicloDraft.csproj`, codice, temi, esempi (`src/samples`) e script per l'app Mac (`src/packaging`) |
+| `src/` | il programma: soluzione `CicloDraft.sln`, progetto `CicloDraft.csproj`, codice, temi, esempi (`src/samples`) e script per l'app Mac (`src/packaging`) |
 | `docs/` | il sito web, pubblicato con GitHub Pages su <https://bugeo.github.io/ciclodraft/> |
-| `CicloDraft.sln` | la soluzione per Visual Studio 2022 o Rider |
 
 La guida d'uso è nel [wiki](https://github.com/bugeo/ciclodraft/wiki) e in [src/LEGGIMI.md](src/LEGGIMI.md).
 
 ## Compilare
 
-Serve il .NET 8 SDK. Con Visual Studio 2022 (17.8 o successivo) apri `CicloDraft.sln` e premi F5; da riga di comando:
+Serve il .NET 8 SDK. Con Visual Studio 2022 (17.8 o successivo) apri `src/CicloDraft.sln` e premi F5; da riga di comando:
 
 ```
 cd src
@@ -37,6 +36,15 @@ python3 packaging/make_mac_app.py pub CicloDraft-mac.zip
 
 I modelli per la rimozione delle auto nel fotoinserimento (circa 335 MB) non sono nel repository: stanno nella release
 `modelli-v1` e il programma li scarica da solo la prima volta che servono.
+
+## Compilazione automatica
+
+Su GitHub la compilazione è automatica (`.github/workflows/compila.yml`):
+
+- a ogni push che cambia `src/` GitHub esegue la prova automatica e compila `CicloDraft.exe` e le due app per Mac;
+  i file si scaricano dalla scheda **Actions**, nella compilazione, sotto *Artifacts* (per 30 giorni);
+- con un tag `v1.2.3` (script `pubblica_versione`) crea anche la release **CicloDraft 1.2.3** con i tre file, che
+  diventa l'ultima versione: è quella del pulsante *Scarica* del sito.
 
 ## Server MCP
 

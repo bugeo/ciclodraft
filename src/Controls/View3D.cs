@@ -156,6 +156,21 @@ public class View3D : Control
         return new SKColor((byte)Math.Min(255, c.Red * k), (byte)Math.Min(255, c.Green * k), (byte)Math.Min(255, c.Blue * k));
     }
 
+    /// <summary>
+    /// Ogni edificio ha una sfumatura sua: luminosità ±9 % e una leggera dominante calda o fredda, sempre la stessa
+    /// per lo stesso edificio, così edifici vicini dello stesso colore si distinguono.
+    /// </summary>
+    static SKColor Tint(SKColor c, int building)
+    {
+        if (building < 0) return c;
+        uint h = (uint)building * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+        double r1 = (h & 0xFF) / 255.0, r2 = ((h >> 8) & 0xFF) / 255.0;
+        double k = 0.91 + 0.18 * r1;          // più chiaro o più scuro
+        double w = (r2 - 0.5) * 0.10;         // più caldo (+) o più freddo (−)
+        byte B(double v) => (byte)Math.Clamp(Math.Round(v), 0, 255);
+        return new SKColor(B(c.Red * k * (1 + w)), B(c.Green * k), B(c.Blue * k * (1 - w)));
+    }
+
     /// <summary>Dalla scena glTF (Y in alto, −Z = Nord) ai triangoli della vista.</summary>
     static Mesh ToMesh(Export3D.Node root, int building)
     {
@@ -177,7 +192,7 @@ public class View3D : Control
             foreach (var (mat, part) in n.Parts)
             {
                 if (mat.AlphaMask) continue;
-                var col = SKColor.Parse(mat.Hex);
+                var col = Tint(SKColor.Parse(mat.Hex), building);
                 var pos = part.Pos; var nrm = part.Nrm; var idx = part.Idx;
                 for (int t = 0; t + 2 < idx.Count; t += 3)
                 {
