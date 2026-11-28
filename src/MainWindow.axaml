@@ -26,6 +26,8 @@
             <Separator />
             <MenuItem x:Name="SaveProjMenu" Header="Salva" InputGesture="Ctrl+S" />
             <MenuItem x:Name="SaveAsProjMenu" Header="Salva con nome…" />
+            <Separator />
+            <MenuItem x:Name="ShareProjMenu" Header="Condividi progetto (.cicloz)…" />
           </MenuItem>
           <MenuItem Header="_Modifica">
             <MenuItem x:Name="UndoMenu" Header="Annulla" InputGesture="Ctrl+Z" />

@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CicloDraft.ModelDownloadWindow"
+        Title="CicloDraft · Rimuovi auto"
+        Width="440" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel>
+    <Border Background="{StaticResource RailBackground}" Padding="16,12">
+      <StackPanel Spacing="2">
+        <TextBlock Text="Servono i modelli per riconoscere le auto" FontWeight="SemiBold" FontSize="15" />
+        <TextBlock x:Name="SubText" Foreground="{StaticResource TextSecondary}" FontSize="12" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <Border Classes="section">
+      <StackPanel Spacing="8">
+        <TextBlock x:Name="InfoText" FontSize="12" TextWrapping="Wrap" />
+        <ProgressBar x:Name="Bar" Minimum="0" Maximum="1" Height="8" IsVisible="False" />
+        <TextBlock x:Name="StatusText" Classes="note" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <Border Padding="14,12">
+      <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+        <Button x:Name="CancelBtn" Content="Annulla" />
+        <Button x:Name="DownloadBtn" Content="Scarica" Classes="accent" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</Window>

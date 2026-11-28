@@ -240,6 +240,21 @@ public static class McpServer
                 ["contesto"] = Prop("boolean", "Includi muri e livelli di sfondo (predefinito: sì)"),
                 ["etichette"] = Prop("boolean", "Includi i testi con nome e misure (predefinito: sì)")
             }, new[] { "percorso" }),
+        Tool("condividi_progetto", "Condividi progetto (.cicloz)",
+            "Crea un pacchetto .cicloz (zip) con il progetto, il suo GeoPackage e i fotoinserimenti, da mandare a un'altra persona.",
+            new JsonObject
+            {
+                ["percorso"] = Prop("string", "File .cicloz da scrivere"),
+                ["fotoinserimenti"] = Prop("boolean", "Includi le foto dei fotoinserimenti con i loro file (predefinito: sì)"),
+                ["foto_senza_auto"] = Prop("boolean", "Includi le foto ripulite dalle auto (predefinito: sì)")
+            }, new[] { "percorso" }),
+        Tool("apri_cicloz", "Apri pacchetto (.cicloz)",
+            "Estrae un pacchetto .cicloz in una cartella nuova (con il nome del progetto) e apre il progetto che contiene.",
+            new JsonObject
+            {
+                ["percorso"] = Prop("string", "File .cicloz"),
+                ["cartella"] = Prop("string", "Cartella in cui creare la cartella del progetto (predefinita: quella del pacchetto)")
+            }, new[] { "percorso" }),
         Tool("esporta_csv", "Esporta CSV", "Esporta le misure di tutti gli elementi in CSV.",
             new JsonObject { ["percorso"] = Prop("string", "File .csv da scrivere") }, new[] { "percorso" }),
         Tool("esporta_3d", "Esporta 3D", "Esporta la scena 3D (glTF binario .glb) con edifici, progetto, segnaletica e alberi.",
@@ -340,6 +355,26 @@ public static class McpServer
                 if (Ed.Project.Elements.Count == before) throw new ToolError(Ed.Message);
                 return new { eliminato = e.Name, elementi_rimasti = Ed.Project.Elements.Count };
             }
+            case "condividi_progetto":
+            {
+                Need(); var path = Str(a, "percorso");
+                if (!path.EndsWith(ProjectPackage.Ext, StringComparison.OrdinalIgnoreCase)) path += ProjectPackage.Ext;
+                var o = new PackageOptions { Photos = OptBool(a, "fotoinserimenti") ?? true };
+                o.CleanPhotos = o.Photos && (OptBool(a, "foto_senza_auto") ?? true);
+                var pname = _projectPath != null ? Path.GetFileNameWithoutExtension(_projectPath) : Path.GetFileNameWithoutExtension(path);
+                var r = ProjectPackage.Create(path, Ed.Project, Ed.Data!, pname, o);
+                return new { pacchetto = path, contenuto = r };
+            }
+            case "apri_cicloz":
+            {
+                var path = Str(a, "percorso");
+                if (!File.Exists(path)) throw new ToolError("Pacchetto non trovato: " + path);
+                var info = ProjectPackage.ReadInfo(path);
+                var pname = info?.Nome is { Length: > 0 } n ? n : Path.GetFileNameWithoutExtension(path);
+                var dest = ProjectPackage.FreeFolder(OptStr(a, "cartella") ?? Path.GetDirectoryName(Path.GetFullPath(path))!, pname);
+                var ciclo = ProjectPackage.Extract(path, dest);
+                return OpenProject(ciclo, null);
+            }
             case "salva_progetto":
             {
                 Need();
@@ -378,6 +413,7 @@ public static class McpServer
         if (!File.Exists(path)) throw new ToolError("Progetto non trovato: " + path);
         var dto = ProjectFile.Read(path);
         var gp = gpkgOverride ?? dto.GpkgPath;
+        if (gp != null && !Path.IsPathRooted(gp)) gp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, ProjectFile.LocalRel(gp));
         if (gp == null || !File.Exists(gp))
         {
             var alt = gp != null ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, ProjectFile.AnyFileName(gp)) : null;

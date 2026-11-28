@@ -16,8 +16,8 @@ partendo da un GeoPackage con i muri delle abitazioni, ed esportare il progetto 
   xattr -cr /Applications/CicloDraft.app
   codesign --force --deep --sign - /Applications/CicloDraft.app
   ```
-  Poi si apre con un normale doppio clic. Per la rimozione delle auto copia la cartella `modelli`
-  accanto a `CicloDraft.app` (nella stessa cartella).
+  Poi si apre con un normale doppio clic. I modelli per la rimozione delle auto si scaricano da soli la prima
+  volta che si usa «Rimuovi auto».
 - **Da sorgente** (Windows, macOS, Linux): installa .NET 8 SDK, poi nella cartella `src` del repository
   esegui `dotnet run -c Release`.
   Con **Visual Studio 2022** (17.8 o successivo, carico di lavoro *Sviluppo di applicazioni desktop .NET*) apri
@@ -52,7 +52,7 @@ partendo da un GeoPackage con i muri delle abitazioni, ed esportare il progetto 
    - Esempio: il DBGT di Mantova (123 MB, 86 livelli) ritagliato sull'area dello shapefile AC_PED
      diventa un file di 2 MB con 8 livelli, in meno di un secondo.
 
-In alto ci sono i menu: **File** (Apri progetto, Apri GeoPackage, Ritaglia dati, Salva, Salva con nome),
+In alto ci sono i menu: **File** (Apri progetto, Apri GeoPackage, Ritaglia dati, Salva, Salva con nome, Condividi progetto),
 **Modifica** (Annulla, Ripeti),
 **Esporta** (DXF, 3D, CSV, PDF) e **Visualizza** (*Etichette con i nomi degli elementi*
 sulla mappa, attive o no; DXF con o senza contesto, con o senza etichette). Il riquadro con la **cornice verde** è quello su cui agire adesso (stessi colori e stessa
@@ -165,8 +165,8 @@ numero) e **Info** (estensione, superficie e larghezze).
   quadratino: trascinalo per cambiare la larghezza in quel punto (la larghezza varia linearmente tra
   i punti). Ctrl+clic su un quadratino per toglierlo.
 - **Ignora irregolarità (m)**: i gradini delle facciate più piccoli di questo valore
-  non vengono riportati sul bordo esterno, che resta regolare (predefinito 1,00 m sui bordi strada,
-  0 sugli elementi). Il lato verso il muro segue sempre la facciata reale.
+  non vengono riportati sul bordo esterno, che resta regolare (predefinito 0: il bordo segue esattamente la
+  linea; si alza a mano, per esempio a 1,00 m lungo facciate molto frastagliate). Il lato verso il muro segue sempre la facciata reale.
 - **Modifica la linea**: mostra i punti chiave della linea (quelli cliccati durante il disegno;
   i vertici aggiunti da *Segui il contorno* lungo i muri non sono punti chiave e si ricalcolano):
   - **trascina** un punto per spostarlo (si aggancia a muri ed elementi);
@@ -416,10 +416,15 @@ Nel fotoinserimento:
    che toccano i tracciati disegnati (compresa la carrozzeria oltre le ruote visibili) vengono cancellate e
    la foto viene ricostruita al loro posto, ombra compresa. Le altre auto e le persone restano e passano
    davanti al progetto. Il calcolo richiede circa un minuto e si salva accanto alla foto
-   (`foto.senza_auto.png`); dopo, la casella passa subito dalla foto ripulita a quella originale. Serve la
-   cartella `modelli` accanto a `CicloDraft.exe` (circa 350 MB: YOLOX-s per riconoscere gli oggetti,
-   Segment Anything per le sagome, LaMa per la ricostruzione; tutti con licenza Apache 2.0, funzionano
-   senza internet).
+   (`foto.senza_auto.png`); dopo, la casella passa subito dalla foto ripulita a quella originale.
+   Servono quattro modelli (circa 335 MB: YOLOX-s per riconoscere gli oggetti, Segment Anything per le sagome,
+   LaMa per la ricostruzione; tutti con licenza Apache 2.0). **La prima volta** che spunti «Rimuovi auto» il
+   programma chiede se scaricarli: con *Scarica* li prende da GitHub (release `modelli-v1`) mostrando
+   l'avanzamento, controlla che ogni file sia integro e li mette nella cartella `modelli` accanto al programma
+   (sul Mac accanto a `CicloDraft.app`); se lì non si può scrivere, nella cartella dei dati dell'utente
+   (`%LOCALAPPDATA%\CicloDraft\modelli` su Windows). Un download interrotto riprende dal file a cui era
+   arrivato. Dopo, «Rimuovi auto» funziona senza internet. Chi ha già la cartella `modelli` può anche copiarla
+   a mano accanto al programma.
 6. **Esporta immagine…** – salva l'immagine finita e, accanto, `…_livello.png` con il solo progetto
    su fondo trasparente, per il fotoritocco.
 
@@ -533,6 +538,7 @@ Modifica configurazione*):
 | `affianca_elemento` | nuovo elemento a destra o a sinistra, lungo come quello indicato |
 | `elimina_elemento` | elimina un elemento |
 | `salva_progetto` | salva il `.ciclo` (stesso file o un altro) |
+| `condividi_progetto` / `apri_cicloz` | crea un pacchetto `.cicloz` (progetto, GeoPackage, fotoinserimenti) o ne estrae e apre uno |
 | `progetti_recenti` | i progetti aperti di recente nel programma (per trovare quello su cui lavori) |
 | `elenco_note` | i tratti disegnati con la penna e le note di testo: colore, punti, lunghezza, testo, elementi vicini |
 | `disegna_lungo_nota` | nuovo elemento usando un tratto come linea (bordo, interasse o poligono) |
@@ -665,27 +671,48 @@ tenuti con la foto.
 
 Per riaprire un progetto su un altro computer servono **sia il `.ciclo` sia il `.gpkg`**. Il `.ciclo` contiene il
 disegno, il GeoPackage la cartografia su cui è disegnato. Senza il GeoPackage mancherebbero gli edifici, i ruoli
-dei livelli e l'origine delle coordinate.
+dei livelli e l'origine delle coordinate. Se ci sono fotoinserimenti servono anche le foto con i loro file.
 
-Il modo più semplice:
+Il modo più semplice è un **pacchetto `.cicloz`**, un unico file con tutto il progetto:
 
-1. metti in **una sola cartella** il `.ciclo`, il suo `.gpkg` e, se ci sono fotoinserimenti, le foto con i loro file
-   `*.fotoinserimento.json`, `*.maschera.png` e `*.senza_auto.png`;
-2. comprimi la cartella in uno `.zip` e inviala;
-3. chi la riceve la estrae dove vuole e apre il `.ciclo` con *File → Apri progetto…*.
+1. *File → Condividi progetto (.cicloz)…*: la finestra mostra che cosa entra nel pacchetto e quanto pesa. Il
+   progetto e il GeoPackage ci sono sempre, intero e senza ritagli. Si possono togliere i **fotoinserimenti** o
+   solo le **foto senza auto**, che sono le più pesanti e si possono ricalcolare con «Rimuovi auto».
+2. Il file `.cicloz` si manda come un qualsiasi allegato: per email, con un servizio di trasferimento file, su una
+   chiavetta.
+3. Chi lo riceve lo apre con *File → Apri progetto…* oppure con un **doppio clic** sul file. Il programma chiede
+   **dove metterlo**, crea lì una cartella con il nome del progetto, ci estrae tutto e apre il progetto. Se la
+   cartella esiste già ne crea una nuova (*nome (2)*), senza sovrascrivere niente. Da quel momento è un progetto
+   normale e si salva nella sua cartella. Per rimandarlo indietro si crea un nuovo `.cicloz`.
 
-All'apertura il GeoPackage viene cercato prima nel percorso salvato, poi **nella cartella del progetto** con lo stesso
-nome. Se non lo trova, il programma chiede dov'è. Le foto si cercano allo stesso modo: percorso salvato, percorso
-relativo alla cartella del progetto, poi la cartella del progetto. Va bene anche passare da Windows a Mac e
-viceversa.
+Dentro, il `.cicloz` è un normale archivio **zip**:
 
-- Non serve un'*importazione*: il `.ciclo` si apre e basta. Le **esportazioni** (DXF, CSV, GLB, PDF) servono per
-  altri programmi e non si riaprono in CicloDraft.
+```
+via_roma.ciclo            il progetto, con i percorsi relativi al pacchetto
+via_roma.gpkg             il GeoPackage, intero
+foto/                     le foto dei fotoinserimenti con i loro file
+  via_1.png  via_1.fotoinserimento.json  via_1.maschera.png  via_1.senza_auto.png
+info.json                 l'etichetta del pacchetto
+```
+
+`info.json` dice che il file è un pacchetto CicloDraft e di quale versione del formato. Contiene anche il nome del
+progetto, la data, il sistema di riferimento, il numero di elementi e di fotoinserimenti e l'elenco dei file. Se un
+giorno il formato cambierà, una versione vecchia del programma potrà avvisare che serve aggiornarlo.
+Le foto con lo stesso nome che vengono da cartelle diverse vengono rinominate (*foto (2)*), con i loro file.
+
+Altre cose da sapere:
+
+- Il doppio clic su `.cicloz` e `.ciclo` funziona dopo aver avviato CicloDraft almeno una volta. Su Windows
+  l'associazione punta all'ultimo eseguibile avviato. Sul Mac la dichiara l'app stessa.
+- Senza pacchetto si può anche copiare a mano il `.ciclo` e il `.gpkg` **nella stessa cartella**. Il GeoPackage si
+  cerca prima nel percorso salvato, poi nella cartella del progetto con lo stesso nome; se non lo trova, il programma
+  chiede dov'è. Le foto si cercano allo stesso modo. Si può passare da Windows a Mac e viceversa.
+- Le **esportazioni** (DXF, CSV, GLB, PDF) servono per altri programmi e non si riaprono in CicloDraft.
 - Si può indicare un **GeoPackage diverso**, per esempio un ritaglio più ampio o una versione aggiornata della
   cartografia, purché sia **nello stesso sistema di riferimento**. I ruoli si ritrovano dai nomi dei livelli.
 - Il GeoPackage non viene mai modificato: più progetti possono usare lo stesso file.
-- La cartella `modelli` (rimozione delle auto) non fa parte del progetto: va accanto al programma, non accanto al
-  `.ciclo`.
+- I modelli per la rimozione delle auto non fanno parte del progetto né del pacchetto: il programma li scarica una
+  volta sola e li tiene accanto a sé.
 
 ## Licenza
 
@@ -706,9 +733,11 @@ Nel repository il codice sta nella cartella `src` e il sito web nella cartella `
 | `IO/` | lettura GeoPackage, scrittura DXF/CSV, file di progetto |
 | `IO/SourceData.cs`, `IO/ShpReader.cs` | lettura di file grandi (indice spaziale del GeoPackage) e shapefile |
 | `IO/GpkgClipper.cs` | ritaglio e scrittura del GeoPackage ridotto |
+| `IO/ProjectPackage.cs`, `SharePackageWindow.axaml`, `FileAssociations.cs` | pacchetto `.cicloz` (creazione ed estrazione), finestra «Condividi progetto», doppio clic sui file su Windows |
 | `ClipWindow.axaml`, `Controls/ClipCanvas.cs` | finestra *Ritaglia dati* |
 | `IO/Export3D.cs`, `IO/Textures.cs`, `Export3DWindow.axaml` | esportazione 3D in glTF/GLB, texture generate, finestra |
 | `IO/PhotoMatch.cs`, `IO/PhotoRender.cs`, `PhotoWindow.axaml`, `Controls/PhotoCanvas.cs`, `Controls/PickMapCanvas.cs` | fotoinserimento: calcolo della fotocamera, disegno sulla foto, finestra |
 | `IO/CarRemoval.cs` | rimozione delle auto: rilevamento (YOLOX), sagome (SAM), appoggio a terra e confronto con il progetto, ricostruzione (LaMa) con ONNX Runtime |
+| `IO/ModelDownloader.cs`, `ModelDownloadWindow.axaml` | download dei modelli per «Rimuovi auto» la prima volta che servono |
 | `MainWindow.axaml` | interfaccia |
 | `MainWindowPdf.cs`, `ExportPdfWindow.axaml` | esportazione PDF (planimetrie dei gruppi, sezioni, fotoinserimenti) |

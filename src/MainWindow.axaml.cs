@@ -190,6 +190,11 @@ public partial class MainWindow : Window
         OpenProjBtn.Click += async (_, _) => await OpenProject();
         SaveProjMenu.Click += async (_, _) => await SaveProject(direct: true);
         SaveAsProjMenu.Click += async (_, _) => await SaveProject();
+        ShareProjMenu.Click += (_, _) =>
+        {
+            if (_ed.Data == null) { Fail("Apri prima un progetto o un GeoPackage."); return; }
+            new SharePackageWindow(_ed.Project, _ed.Data, _projectPath != null ? Path.GetFileNameWithoutExtension(_projectPath) : BaseName).ShowDialog(this);
+        };
         ExportDxfMenu.Click += async (_, _) => await ExportDxf();
         ExportCsvMenu.Click += async (_, _) => await ExportCsv();
         ExportPdfMenu.Click += (_, _) =>
@@ -784,7 +789,7 @@ public partial class MainWindow : Window
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = title, AllowMultiple = false,
-            FileTypeFilter = new[] { new FilePickerFileType(label) { Patterns = new[] { pattern } } }
+            FileTypeFilter = new[] { new FilePickerFileType(label) { Patterns = pattern.Split(';') } }
         });
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
@@ -853,12 +858,52 @@ public partial class MainWindow : Window
 
     async Task OpenProject()
     {
-        var path = await PickOpen("Apri progetto", "Progetto CicloDraft", "*.ciclo");
+        var path = await PickOpen("Apri progetto", "Progetto CicloDraft (.ciclo, .cicloz)", "*.ciclo;*.cicloz");
         if (path == null) return;
         await OpenProjectPath(path);
     }
 
-    public async Task OpenProjectPath(string path) => await OpenProjectPath(path, false);
+    public async Task OpenProjectPath(string path)
+    {
+        if (path.EndsWith(ProjectPackage.Ext, StringComparison.OrdinalIgnoreCase)) await OpenPackage(path);
+        else await OpenProjectPath(path, false);
+    }
+
+    /// <summary>Apre un file passato al programma (doppio clic, riga di comando): progetto, pacchetto o GeoPackage.</summary>
+    public async Task OpenFile(string path)
+    {
+        if (!File.Exists(path)) return;
+        if (path.EndsWith(".gpkg", StringComparison.OrdinalIgnoreCase)) LoadGpkg(path);
+        else await OpenProjectPath(path);
+    }
+
+    /// <summary>
+    /// Pacchetto .cicloz: si sceglie dove metterlo, viene estratto in una cartella nuova con il nome del progetto
+    /// e poi aperto come un progetto normale (si salva lì).
+    /// </summary>
+    public async Task OpenPackage(string path, string? parentDir = null)
+    {
+        try
+        {
+            var info = ProjectPackage.ReadInfo(path);
+            var name = info?.Nome is { Length: > 0 } n ? n : Path.GetFileNameWithoutExtension(path);
+            if (parentDir == null)
+            {
+                var start = await StorageProvider.TryGetFolderFromPathAsync(Path.GetDirectoryName(Path.GetFullPath(path))!);
+                var dirs = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+                {
+                    Title = $"Dove metto il progetto? Verrà creata la cartella «{name}»", AllowMultiple = false, SuggestedStartLocation = start
+                });
+                if (dirs.Count == 0 || dirs[0].TryGetLocalPath() is not { } chosen) return;
+                parentDir = chosen;
+            }
+            var dest = ProjectPackage.FreeFolder(parentDir, name);
+            var ciclo = await Task.Run(() => ProjectPackage.Extract(path, dest));
+            await OpenProjectPath(ciclo, false);
+            Ok($"Progetto «{name}» estratto in {dest}" + (info?.Fotoinserimenti > 0 ? $", con {info.Fotoinserimenti} fotoinserimenti." : "."));
+        }
+        catch (Exception ex) { Fail("Non riesco ad aprire il pacchetto: " + ex.Message); }
+    }
 
     async Task OpenProjectPath(string path, bool keepView)
     {
@@ -868,6 +913,8 @@ public partial class MainWindow : Window
         {
             var dto = ProjectFile.Read(path);
             var gp = dto.GpkgPath;
+            // percorso relativo (pacchetti .cicloz): rispetto alla cartella del progetto
+            if (gp != null && !Path.IsPathRooted(gp)) gp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, ProjectFile.LocalRel(gp));
             if (gp == null || !File.Exists(gp))
             {
                 var alt = gp != null ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, ProjectFile.AnyFileName(gp)) : null;

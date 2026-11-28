@@ -37,7 +37,7 @@ public partial class Editor
     public double DraftStart, DraftEnd;
     public bool RangeFixed;
     public double DraftWidth = 1.5;
-    public double DraftSmooth = 1.0;
+    public double DraftSmooth = 0;
     public int DraftSide = 1;
     public EdgeRef? DraftOther;
     /// <summary>Si sta disegnando sulla mappa la linea (bordo o interasse) di un nuovo elemento.</summary>
@@ -488,8 +488,8 @@ public partial class Editor
         DraftMode = DraftPolygon ? ElementMode.Polygon : ElementMode.Offset; DraftOther = null;
         DraftBase = new EdgeRef(EdgeKind.Road, edge.Id);
         DraftStart = 0; DraftEnd = PL.Length(edge.Points); RangeFixed = true;
-        // lungo i muri si ignorano i piccoli gradini delle facciate; lungo altri elementi si segue la linea esatta
-        DraftSmooth = edge.IsLinked ? 0 : 1.0;
+        // si segue la linea esatta: lo smussamento dei gradini si attiva a mano («Ignora irregolarità»)
+        DraftSmooth = 0;
         Mode = Mode.SetWidth;
         DraftSide = DraftCentered ? 1 : SuggestSide();
         BuildPreview();
@@ -862,7 +862,7 @@ public partial class Editor
         if (DraftStart > DraftEnd) (DraftStart, DraftEnd) = (DraftEnd, DraftStart);
         RangeFixed = true;
         // Sui bordi strada (facciate) si ignorano i piccoli gradini; sui bordi disegnati si segue la linea esatta
-        DraftSmooth = DraftBase.Value.Kind == EdgeKind.Road ? 1.0 : 0;
+        DraftSmooth = 0;
         if (DraftMode == ElementMode.Offset)
         {
             Mode = Mode.SetWidth;

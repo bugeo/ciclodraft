@@ -35,8 +35,8 @@ dotnet publish -c Release -r osx-arm64 --self-contained -o pub
 python3 packaging/make_mac_app.py pub CicloDraft-mac.zip
 ```
 
-La cartella `modelli` (rimozione delle auto nel fotoinserimento) non è nel repository: va copiata accanto
-all'eseguibile.
+I modelli per la rimozione delle auto nel fotoinserimento (circa 335 MB) non sono nel repository: stanno nella release
+`modelli-v1` e il programma li scarica da solo la prima volta che servono.
 
 ## Server MCP
 

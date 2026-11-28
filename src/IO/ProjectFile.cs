@@ -78,7 +78,7 @@ public static class ProjectFile
         public double End { get; set; }
         public int Side { get; set; }
         public double Width { get; set; }
-        public double Smooth { get; set; } = 1.0;
+        public double Smooth { get; set; }
         public bool ToEnd { get; set; }
         public List<double[]> Profile { get; set; } = new();
         /// <summary>Variatori di sezione: [inizio, fine, variazione] in metri.</summary>
@@ -173,7 +173,7 @@ public static class ProjectFile
         var dir = Path.GetDirectoryName(Path.GetFullPath(projectPath)) ?? "";
         foreach (var f in dto.Photos ?? new())
         {
-            string path = f.Path;
+            string path = Path.IsPathRooted(f.Path) ? f.Path : Path.GetFullPath(Path.Combine(dir, LocalRel(f.Path)));
             if (!File.Exists(path) && f.RelPath != null && File.Exists(Path.Combine(dir, LocalRel(f.RelPath)))) path = Path.GetFullPath(Path.Combine(dir, LocalRel(f.RelPath)));
             if (!File.Exists(path) && File.Exists(Path.Combine(dir, AnyFileName(f.Path)))) path = Path.Combine(dir, AnyFileName(f.Path));
             var r = new PhotoInsertRef { Path = path, Name = f.Name };
@@ -204,6 +204,8 @@ public static class ProjectFile
         }
         catch { }
     }
+
+    public static string Serialize(Dto dto) => JsonSerializer.Serialize(dto, Opts);
 
     public static Dto FromJson(string json) =>
         JsonSerializer.Deserialize<Dto>(json, Opts) ?? throw new InvalidDataException("Progetto non valido");

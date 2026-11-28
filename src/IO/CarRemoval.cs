@@ -54,6 +54,7 @@ public static class CarRemoval
         var full = Path.GetFullPath(b);
         int k = full.IndexOf(".app" + Path.DirectorySeparatorChar + "Contents", StringComparison.OrdinalIgnoreCase);
         if (k > 0 && Path.GetDirectoryName(full[..(k + 4)]) is { } appDir) cands.Add(Path.Combine(appDir, "modelli"));
+        cands.Add(ModelDownloader.UserDir);   // dove li scarica il programma se accanto all'eseguibile non si può scrivere
         return cands.FirstOrDefault(d => new[] { YoloFile, SamEncFile, SamDecFile, LamaFile }.All(f => File.Exists(Path.Combine(d, f))));
     }
 

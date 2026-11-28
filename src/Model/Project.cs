@@ -208,7 +208,7 @@ public class Element
     }
     public double Width { get; set; } = 1.5;
     /// <summary>Rientranze e sporgenze del bordo di aggancio più piccole di questo valore (m) non vengono riportate sul bordo esterno.</summary>
-    public double Smooth { get; set; } = 1.0;
+    public double Smooth { get; set; } = 0;
     public List<WidthPoint> Profile { get; set; } = new();
     public EdgeRef? Other { get; set; }
 

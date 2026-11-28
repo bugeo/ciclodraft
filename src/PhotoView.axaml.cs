@@ -492,8 +492,14 @@ public partial class PhotoView : UserControl
         var dir = CarRemoval.FindModels();
         if (dir == null)
         {
-            Status($"Mancano i modelli per riconoscere le auto: copia la cartella «modelli» ({CarRemoval.YoloFile}, {CarRemoval.SamEncFile}, {CarRemoval.SamDecFile}, {CarRemoval.LamaFile}) accanto a CicloDraft.exe.");
-            return false;
+            // la prima volta: si propone di scaricare i modelli (una volta sola)
+            if (TopLevel.GetTopLevel(this) is Window owner) dir = await new ModelDownloadWindow().ShowDialog<string?>(owner);
+            if (dir == null || CarRemoval.FindModels() is not { } found)
+            {
+                Status("Per togliere le auto servono i modelli: spunta di nuovo «Rimuovi auto» per scaricarli.");
+                return false;
+            }
+            dir = found;
         }
         _removing = true; CleanCheck.IsEnabled = false;
         try
