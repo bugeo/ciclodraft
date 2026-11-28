@@ -1,8 +1,9 @@
-# Nel repository vanno solo i sorgenti (src), il sito (docs) e i file qui sotto:
+# Nel repository vanno solo i sorgenti (src), il sito (docs), la compilazione automatica (.github) e i file qui sotto:
 # tutto il resto della cartella (eseguibili, zip, mac, modelli, samples di lavoro, script, wiki...) resta solo sul computer.
 /*
 !/src/
 !/docs/
+!/.github/
 !/README.md
 !/LICENSE
 !/.gitignore

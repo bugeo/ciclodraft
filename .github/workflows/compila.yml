@@ -1,0 +1,87 @@
+# CicloDraft: compila gli eseguibili per Windows e Mac a ogni push.
+# - push su main (sorgenti cambiati): prova automatica e compilazione; i file si scaricano dalla scheda
+#   Actions del repository (sezione "Artifacts" della compilazione, serve aver fatto l'accesso a GitHub).
+# - tag "v1.2.3" (script/pubblica_versione): in più crea la release "CicloDraft 1.2.3" con i file da scaricare,
+#   che diventa l'ultima versione (è quella a cui porta il pulsante "Scarica" del sito).
+name: Compila
+
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", ".github/workflows/**"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compila:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Numero di versione
+        id: ver
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="1.0.$GITHUB_RUN_NUMBER"; fi
+          echo "versione=$v" >> "$GITHUB_OUTPUT"
+          echo "Versione: $v"
+
+      - name: Prova automatica
+        working-directory: src
+        run: |
+          dotnet build -c Release -p:Version=${{ steps.ver.outputs.versione }}
+          dotnet bin/Release/net8.0/CicloDraft.dll --selftest samples/esempio_via.gpkg "$RUNNER_TEMP/prova"
+
+      - name: Windows (un solo file .exe)
+        working-directory: src
+        run: >
+          dotnet publish -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none -p:Version=${{ steps.ver.outputs.versione }}
+          -o "$RUNNER_TEMP/win"
+
+      - name: Mac (Apple Silicon e Intel)
+        working-directory: src
+        env:
+          CICLODRAFT_VERSION: ${{ steps.ver.outputs.versione }}
+        run: |
+          pip install --quiet pillow
+          for r in osx-arm64 osx-x64; do
+            dotnet publish -c Release -r $r --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:Version=$CICLODRAFT_VERSION -o "$RUNNER_TEMP/$r"
+          done
+          mkdir -p "$RUNNER_TEMP/out"
+          python3 packaging/make_mac_app.py "$RUNNER_TEMP/osx-arm64" "$RUNNER_TEMP/out/CicloDraft-mac-AppleSilicon.zip"
+          python3 packaging/make_mac_app.py "$RUNNER_TEMP/osx-x64" "$RUNNER_TEMP/out/CicloDraft-mac-Intel.zip"
+          cp "$RUNNER_TEMP/win/CicloDraft.exe" "$RUNNER_TEMP/out/CicloDraft.exe"
+          ls -la "$RUNNER_TEMP/out"
+
+      - name: File da scaricare (scheda Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CicloDraft-${{ steps.ver.outputs.versione }}
+          path: ${{ runner.temp }}/out/*
+          retention-days: 30
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: CicloDraft ${{ steps.ver.outputs.versione }}
+          files: ${{ runner.temp }}/out/*
+          generate_release_notes: true
+          make_latest: "true"
+          body: |
+            **Windows**: scarica `CicloDraft.exe` e aprilo (Windows 10/11, 64 bit).
+            **Mac**: `CicloDraft-mac-AppleSilicon.zip` (M1–M4) o `CicloDraft-mac-Intel.zip`; la prima volta serve il passaggio nel Terminale descritto nel [wiki](https://github.com/bugeo/ciclodraft/wiki/Installazione).
+            I modelli per «Rimuovi auto» si scaricano da soli la prima volta che servono.

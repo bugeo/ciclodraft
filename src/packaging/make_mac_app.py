@@ -23,7 +23,7 @@ except OSError: font = ImageFont.load_default()
 d.text((S / 2, S / 2 + 10), "C", fill="white", font=font, anchor="mm")
 img.save(os.path.join(res, "CicloDraft.icns"), sizes=[(16, 16), (32, 32), (64, 64), (128, 128), (256, 256), (512, 512), (1024, 1024)])
 
-version = "1.1.0"
+version = os.environ.get("CICLODRAFT_VERSION", "1.1.0")  # nella compilazione su GitHub: il numero del tag
 with open(os.path.join(app, "Contents", "Info.plist"), "w") as f:
     f.write(f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -40,6 +40,36 @@ with open(os.path.join(app, "Contents", "Info.plist"), "w") as f:
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Progetto CicloDraft</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array><string>it.ciclodraft.progetto</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Progetto CicloDraft da condividere</string>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array><string>it.ciclodraft.pacchetto</string></array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>it.ciclodraft.progetto</string>
+      <key>UTTypeDescription</key><string>Progetto CicloDraft</string>
+      <key>UTTypeConformsTo</key><array><string>public.json</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>ciclo</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>it.ciclodraft.pacchetto</string>
+      <key>UTTypeDescription</key><string>Progetto CicloDraft da condividere</string>
+      <key>UTTypeConformsTo</key><array><string>public.zip-archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>cicloz</string></array></dict>
+    </dict>
+  </array>
 </dict>
 </plist>
 """)
