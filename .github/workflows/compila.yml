@@ -23,7 +23,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
 
       - uses: actions/setup-python@v5
         with:
@@ -41,7 +41,7 @@ jobs:
         working-directory: src
         run: |
           dotnet build -c Release -p:Version=${{ steps.ver.outputs.versione }}
-          dotnet bin/Release/net8.0/CicloDraft.dll --selftest samples/esempio_via.gpkg "$RUNNER_TEMP/prova"
+          dotnet bin/Release/net10.0/CicloDraft.dll --selftest samples/esempio_via.gpkg "$RUNNER_TEMP/prova"
 
       - name: Windows (un solo file .exe)
         working-directory: src
