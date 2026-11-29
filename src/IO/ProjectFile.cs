@@ -24,6 +24,17 @@ public static class ProjectFile
         public List<SectionDto>? Sections { get; set; }
         public List<GroupDto>? Groups { get; set; }
         public List<NoteDto>? Notes { get; set; }
+        public List<MarkingDto>? Markings { get; set; }
+    }
+    public class MarkingDto
+    {
+        public int Id { get; set; }
+        public MarkingKind Kind { get; set; }
+        /// <summary>Punto di posa in coordinate assolute.</summary>
+        public double[] P { get; set; } = new double[2];
+        /// <summary>Direzione di marcia in gradi (0 = Est, antiorario).</summary>
+        public double Angle { get; set; }
+        public double Width { get; set; } = 3;
     }
     public class NoteDto
     {
@@ -92,6 +103,8 @@ public static class ProjectFile
         public double? StallLength { get; set; }
         public double? Height { get; set; }
         public bool? Separated { get; set; }
+        public bool? OneWay { get; set; }
+        public bool? Reverse { get; set; }
     }
 
     static readonly JsonSerializerOptions Opts = new()
@@ -116,6 +129,10 @@ public static class ProjectFile
             {
                 Text = a.IsText, Color = a.Color, Size = a.Size, Content = a.IsText ? a.Text : null,
                 Pts = a.Pts.Select(v => new[] { v.X + o.X, v.Y + o.Y }).ToList()
+            }).ToList(),
+            Markings = p.Markings.Count == 0 ? null : p.Markings.Select(m => new MarkingDto
+            {
+                Id = m.Id, Kind = m.Kind, P = new[] { m.Pos.X + o.X, m.Pos.Y + o.Y }, Angle = Math.Round(m.Angle * 180 / Math.PI, 4), Width = m.Width
             }).ToList(),
             Groups = p.Groups.Count == 0 ? null : p.Groups.Select(g => new GroupDto { Id = g.Id, Name = g.Name, Visible = g.Visible, Color = g.Color }).ToList(),
             Sections = p.Sections.Count == 0 ? null : p.Sections.Select(s => new SectionDto
@@ -150,7 +167,9 @@ public static class ProjectFile
                 StallLines = e.Type == ElementType.Parcheggio ? e.StallLines : null,
                 StallLength = e.Type == ElementType.Parcheggio ? e.StallLength : null,
                 Height = e.HasHeight ? e.Height : null,
-                Separated = e.Type == ElementType.Ciclopedonale ? e.Separated : null
+                Separated = e.Type == ElementType.Ciclopedonale ? e.Separated : null,
+                OneWay = e.OneWay ? true : null,
+                Reverse = e.Reverse ? true : null
             }).ToList()
         };
         return JsonSerializer.Serialize(dto, Opts);
@@ -239,7 +258,9 @@ public static class ProjectFile
                 Centered = d.Centered, Dividers = d.Dividers, DividerStyle = d.DividerStyle,
                 StallLines = d.StallLines ?? true, StallLength = d.StallLength is > 0 ? d.StallLength.Value : 5.0,
                 Height = d.Height is >= 0 ? d.Height.Value : 0.15,
-                Separated = d.Separated ?? false
+                Separated = d.Separated ?? false,
+                OneWay = d.OneWay ?? false,
+                Reverse = d.Reverse ?? false
             });
             p.NextId = Math.Max(p.NextId, d.Id + 1);
         }
@@ -260,6 +281,9 @@ public static class ProjectFile
         foreach (var g in dto.Groups ?? new()) p.Groups.Add(new ElementGroup { Id = g.Id, Name = g.Name, Visible = g.Visible,
             Color = g.Color ?? ElementGroup.Palette[p.Groups.Count % ElementGroup.Palette.Length] });
         foreach (var e in p.Elements) if (e.Group != 0 && p.Groups.All(g => g.Id != e.Group)) e.Group = 0;
+        foreach (var md in dto.Markings ?? new())
+            if (md.P is { Length: 2 })
+                p.Markings.Add(new RoadMarking { Id = md.Id, Kind = md.Kind, Pos = new V2(md.P[0] - origin.X, md.P[1] - origin.Y), Angle = md.Angle * Math.PI / 180, Width = md.Width > 0 ? md.Width : 3 });
         foreach (var sd in dto.Sections ?? new())
             if (sd.A is { Length: 2 } && sd.B is { Length: 2 })
                 p.Sections.Add(new CrossSection { Id = sd.Id, Name = sd.Name, Flip = sd.Flip, A = new V2(sd.A[0] - origin.X, sd.A[1] - origin.Y), B = new V2(sd.B[0] - origin.X, sd.B[1] - origin.Y) });

@@ -66,6 +66,14 @@ public static class DxfWriter
             box = box.Union(BBox.Of(e.Points));
         }
 
+        // segnaletica orizzontale posata a mano: contorni chiusi (con i buchi delle lettere)
+        foreach (var m in p.Markings)
+            foreach (var poly in m.Shapes())
+                foreach (var ring in new[] { poly.ExteriorRing }.Concat(poly.InteriorRings))
+                {
+                    var pts = ring.Coordinates.Take(ring.NumPoints - 1).Select(c => new V2(c.X, c.Y)).ToList();
+                    if (pts.Count >= 3) Poly(ents, "CD_SEGNALETICA", pts, true, o);
+                }
         foreach (var el in p.Shown.Where(x => x.Error == null && x.Polygon.Count >= 3))
         {
             foreach (var dl in el.DividerLines())

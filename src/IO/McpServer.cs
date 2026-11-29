@@ -97,7 +97,7 @@ public static class McpServer
         return Result(id, content);
     }
 
-    static readonly HashSet<string> ReadOnlyTools = new() { "progetti_recenti", "elenco_note", "elenco_livelli", "elenco_elementi", "dettaglio_elemento", "totali", "esporta_dxf", "esporta_csv", "esporta_3d", "condividi_progetto", "salva_progetto", "elenco_gruppi" };
+    static readonly HashSet<string> ReadOnlyTools = new() { "progetti_recenti", "elenco_note", "elenco_livelli", "elenco_elementi", "dettaglio_elemento", "totali", "esporta_dxf", "esporta_csv", "esporta_3d", "condividi_progetto", "salva_progetto", "elenco_gruppi", "elenco_segnaletica" };
 
     /// <summary>Dopo una modifica, la finestra si aggiorna e registra il passo nella cronologia (Annulla funziona).</summary>
     static JsonNode? AfterCall(JsonNode? msg, JsonNode? reply)
@@ -314,6 +314,8 @@ public static class McpServer
                 ["linee_stalli"] = Prop("boolean", "Parcheggio: mostra le linee degli stalli"),
                 ["altezza"] = Prop("number", "Marciapiede, aiuola o ciclopedonale: altezza sopra la strada (m)"),
                 ["separata"] = Prop("boolean", "Ciclopedonale: true = bici e pedoni separati da una striscia, false = percorso misto"),
+                ["senso_unico"] = Prop("boolean", "Carreggiata o corsia: true = senso unico, dall'inizio alla fine della linea"),
+                ["inverti_inizio_fine"] = Prop("boolean", "Scambia inizio e fine della linea (cambia anche il verso del senso unico); l'elemento resta dov'è"),
                 ["lunghezza_stalli"] = Prop("number", "Parcheggio: lunghezza dello stallo in metri")
             }, new[] { "id" }),
         Tool("aggiungi_variatore", "Aggiungi variatore di sezione",
@@ -367,6 +369,17 @@ public static class McpServer
             new JsonObject { ["id"] = Prop("integer", "Id del gruppo") }, new[] { "id" }),
         Tool("elimina_gruppo", "Elimina gruppo", "Elimina il gruppo; i suoi elementi restano, senza gruppo.",
             new JsonObject { ["id"] = Prop("integer", "Id del gruppo") }, new[] { "id" }, destructive: true),
+        Tool("aggiungi_segnaletica", "Aggiungi segnaletica", "Dipinge un segnale orizzontale sulla strada sotto il punto: stop (linea di arresto con la scritta STOP), freccia o strisce pedonali. Stop e frecce si mettono al centro della corsia e nel verso di marcia (senso unico, oppure si tiene la destra); le strisce pedonali attraversano tutta la strada.",
+            new JsonObject
+            {
+                ["tipo"] = Prop("string", "Tipo di segnale", new JsonArray("Stop", "Dritto", "Destra", "DrittoDestra", "Pedonale")),
+                ["punto"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "number" }, ["description"] = "[E, N] nel sistema di riferimento del GeoPackage" },
+                ["gira"] = Prop("boolean", "true = nel verso opposto a quello proposto")
+            }, new[] { "tipo", "punto" }),
+        Tool("elenco_segnaletica", "Elenco segnaletica", "I segnali orizzontali posati: id, tipo, posizione [E, N] e direzione di marcia (gradi, 0 = Est, antiorario).",
+            new JsonObject(), Array.Empty<string>(), readOnly: true),
+        Tool("elimina_segnaletica", "Elimina segnaletica", "Toglie un segnale orizzontale.",
+            new JsonObject { ["id"] = Prop("integer", "Id del segnale") }, new[] { "id" }, destructive: true),
         Tool("salva_progetto", "Salva progetto", "Salva il progetto (.ciclo). Senza percorso sovrascrive il file aperto.",
             new JsonObject { ["percorso"] = Prop("string", "Percorso del file .ciclo (facoltativo)") }, Array.Empty<string>()),
         Tool("esporta_dxf", "Esporta DXF", "Esporta il progetto in DXF (R12, metri, coordinate del GeoPackage).",
@@ -558,6 +571,27 @@ public static class McpServer
                 int n = Ed.Project.Elements.Count(e => e.Group == g.Id);
                 Ed.DeleteGroup(g);
                 return new { eliminato = g.Name, elementi_rimasti_senza_gruppo = n };
+            }
+            case "aggiungi_segnaletica":
+            {
+                Need();
+                var kind = Enum.Parse<MarkingKind>(Str(a, "tipo"), true);
+                var pt = a["punto"] as JsonArray ?? throw new ToolError("Manca il parametro «punto».");
+                var o = Ed.Data!.Origin;
+                var w = new V2(pt[0]!.GetValue<double>() - o.X, pt[1]!.GetValue<double>() - o.Y);
+                Ed.StartMarking(kind); Ed.PlaceMarkingAt(w);
+                var m = Ed.SelectedMarking!;
+                if (OptBool(a, "gira") == true) Ed.RotateMarking(180);
+                return MarkingInfo(m);
+            }
+            case "elenco_segnaletica": Need(); return Ed.Project.Markings.Select(MarkingInfo).ToList();
+            case "elimina_segnaletica":
+            {
+                Need();
+                int id = (int)Num(a, "id");
+                var m = Ed.Project.Markings.FirstOrDefault(x => x.Id == id) ?? throw new ToolError($"Segnale {id} inesistente.");
+                Ed.SelectMarking(m); Ed.DeleteMarking();
+                return new { eliminato = id };
             }
             case "salva_progetto":
             {
@@ -757,6 +791,16 @@ public static class McpServer
             if (e.Type != ElementType.Ciclopedonale) throw new ToolError("«separata» vale solo per i ciclopedonali.");
             Ed.SetSelectedSeparated(sepv);
         }
+        if (OptBool(a, "inverti_inizio_fine") == true)
+        {
+            if (e.Mode == ElementMode.Polygon) throw new ToolError("Inizio e fine si invertono solo sugli elementi tracciati.");
+            Ed.ReverseSelected();
+        }
+        if (OptBool(a, "senso_unico") is { } ow)
+        {
+            if (!e.SupportsOneWay) throw new ToolError("Il senso unico vale per carreggiate e corsie tracciate.");
+            Ed.SetSelectedOneWay(ow);
+        }
         if (OptNum(a, "altezza") is { } hgt)
         {
             if (!e.HasHeight) throw new ToolError("L'altezza vale solo per marciapiedi, aiuole e ciclopedonali.");
@@ -791,6 +835,12 @@ public static class McpServer
     static List<int> OptIds(JsonObject a, string k) =>
         a[k] is JsonArray arr ? arr.Select(n => n is JsonValue v && v.TryGetValue<double>(out var d) ? (int)d : throw new ToolError($"«{k}» deve contenere id numerici.")).ToList() : new();
 
+    static object MarkingInfo(RoadMarking m)
+    {
+        var o = Ed.Data!.Origin;
+        return new { id = m.Id, tipo = m.Kind.ToString(), descrizione = RoadMarking.Label(m.Kind), punto = new[] { R(m.Pos.X + o.X), R(m.Pos.Y + o.Y) }, direzione_gradi = R(m.Angle * 180 / Math.PI), larghezza_m = R(m.Width) };
+    }
+
     static object GroupInfo(ElementGroup g)
     {
         var els = Ed.Project.Elements.Where(e => e.Group == g.Id).ToList();
@@ -812,7 +862,7 @@ public static class McpServer
     static object Summary(Element e) => new
     {
         id = e.Id, nome = e.Name, tipo = e.Type.ToString(), modalita = ModeName(e),
-        gruppo = e.Group, nome_gruppo = Ed.FindGroup(e.Group)?.Name,
+        gruppo = e.Group, nome_gruppo = Ed.FindGroup(e.Group)?.Name, senso_unico = e.IsOneWay ? true : (bool?)null,
         larghezza_m = e.Mode == ElementMode.Offset ? R(e.Width) : (double?)null,
         estensione_m = R(e.Metrics.Length), superficie_m2 = R(e.Metrics.Area),
         larghezza_min_m = R(e.Metrics.WMin), larghezza_max_m = R(e.Metrics.WMax), larghezza_media_m = R(e.Metrics.WMean),

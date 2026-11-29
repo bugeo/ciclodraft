@@ -139,6 +139,12 @@ public class Element
     public bool HasHeight => Type is ElementType.Marciapiede or ElementType.Aiuola or ElementType.Ciclopedonale;
     /// <summary>Ciclopedonale: bici e pedoni separati da una striscia continua (false = percorso misto).</summary>
     public bool Separated { get; set; }
+    /// <summary>L'elemento percorre la sua linea di aggancio al contrario (inizio e fine scambiati, linea non sua).</summary>
+    public bool Reverse { get; set; }
+    /// <summary>Carreggiata o corsia a senso unico: si percorre dall'inizio alla fine della linea.</summary>
+    public bool OneWay { get; set; }
+    public bool SupportsOneWay => Type is ElementType.Carreggiata or ElementType.Corsia && Mode != ElementMode.Polygon;
+    public bool IsOneWay => OneWay && SupportsOneWay;
 
     public bool HasStalls => Type == ElementType.Parcheggio && Mode == ElementMode.Offset && StallLines && Error == null && Guide.Count >= 2;
 
@@ -367,6 +373,8 @@ public class Project
     public List<PhotoInsertRef> Photos { get; } = new();
     /// <summary>Sezioni stradali disegnate sulla mappa.</summary>
     public List<CrossSection> Sections { get; } = new();
+    /// <summary>Segnaletica orizzontale posata sulla mappa (stop e frecce).</summary>
+    public List<RoadMarking> Markings { get; } = new();
     /// <summary>Blocchi di elementi.</summary>
     public List<ElementGroup> Groups { get; } = new();
 
@@ -651,6 +659,8 @@ public class Project
         double s1 = e.ToEnd ? L : Math.Clamp(Math.Max(e.Start, e.End), 0, L);
         if (s1 - s0 < 0.05) { e.Error = "Il tratto selezionato è troppo corto"; return; }
         var b = PL.Dedup(PL.Sub(baseLine, s0, s1));
+        // linea condivisa percorsa al contrario (inizio e fine invertiti); per il riempimento si inverte più sotto
+        if (e.Reverse && e.Mode == ElementMode.Offset) b.Reverse();
 
         if (e.Mode == ElementMode.Offset && e.Centered)
         {
@@ -676,6 +686,7 @@ public class Project
             double pa1 = PL.Project(other, b[^1]).Station;
             var bsub = PL.Dedup(PL.Sub(other, pa0, pa1));
             if (bsub.Count < 2 || PL.Length(bsub) < 0.05) { e.Error = "I due bordi non si affacciano nel tratto scelto"; return; }
+            if (e.Reverse) { b.Reverse(); bsub.Reverse(); }
             e.Inner = b; e.Guide = b; e.Outer = bsub;
         }
 

@@ -403,7 +403,7 @@ public static class Export3D
         // ── progetto ──
         var proj = new Node { Name = "Progetto" };
         var projectArea = new List<NtsGeometry>();
-        foreach (var e in project.Shown)
+        foreach (var e in project.Shown.OrderBy(x => x.Type == ElementType.Carreggiata ? 0 : 1))   // carreggiata per prima: sotto a tutto
         {
             if (e.Error != null || e.Polygon.Count < 3) continue;
             var pg = ToPoly(e.Polygon);
@@ -414,6 +414,19 @@ public static class Export3D
             BuildElement(n, e, geom, o, data);
             proj.Children.Add(n);
             nElements++;
+        }
+        // segnaletica orizzontale posata a mano (stop e frecce), appena sopra la superficie su cui sta
+        if (o.Markings && project.Markings.Count > 0)
+        {
+            var sn = new Node { Name = "Segnaletica orizzontale" };
+            var mk = sn.Part(Segnaletica);
+            foreach (var m in project.Markings)
+            {
+                var under = project.Shown.Where(x => x.Error == null && x.Polygon.Count >= 3 && PL.PointInRing(x.Polygon, m.Pos)).OrderBy(x => x.Metrics.Area).FirstOrDefault();
+                double hz = (under is { HasHeight: true } u ? u.Height : 0) + 0.015;
+                foreach (var poly in m.Shapes()) Top(mk, poly, hz, Planar.For(Segnaletica));
+            }
+            proj.Children.Add(sn);
         }
         root.Children.Add(proj);
         NtsGeometry? projectUnion = null;
@@ -644,7 +657,8 @@ public static class Export3D
             ElementType.Parcheggio => Parcheggio,
             _ => Asfalto
         };
-        double h = raised ? hc : e.Type == ElementType.Separatore ? 0.015 : 0.005;
+        // la carreggiata sta sempre sotto agli altri elementi a quota strada (anche se disegnata per ultima)
+        double h = raised ? hc : e.Type == ElementType.Separatore ? 0.015 : e.Type == ElementType.Carreggiata ? 0.002 : 0.005;
         double hm = h + 0.012; // quota della segnaletica / del cordolo
         double ang = Angle(e.Inner);
 

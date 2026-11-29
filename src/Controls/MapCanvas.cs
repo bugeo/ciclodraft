@@ -260,7 +260,7 @@ public class MapCanvas : Control
             return new(c, -s, -s, -c, Bounds.Width / 2 - (c * _cx - s * _cy), Bounds.Height / 2 + (s * _cx + c * _cy));
         }
     }
-    Point ToScreen(V2 w)
+    public Point ToScreen(V2 w)
     {
         double dx = w.X - _cx, dy = w.Y - _cy, c = Cos, s = Sin;
         return new(Bounds.Width / 2 + (dx * c - dy * s) * _s, Bounds.Height / 2 - (dx * s + dy * c) * _s);
@@ -366,6 +366,47 @@ public class MapCanvas : Control
         return g;
     }
 
+    /// <summary>Poligoni della segnaletica (con i buchi delle lettere).</summary>
+    static StreamGeometry Shapes(IEnumerable<NetTopologySuite.Geometries.Polygon> polys)
+    {
+        var g = new StreamGeometry();
+        using var c = g.Open();
+        c.SetFillRule(FillRule.EvenOdd);
+        void Ring(NetTopologySuite.Geometries.LineString r)
+        {
+            var cs = r.Coordinates; if (cs.Length < 3) return;
+            c.BeginFigure(new Point(cs[0].X, cs[0].Y), true);
+            for (int i = 1; i < cs.Length; i++) c.LineTo(new Point(cs[i].X, cs[i].Y));
+            c.EndFigure(true);
+        }
+        foreach (var p in polys) { Ring(p.ExteriorRing); foreach (var h in p.InteriorRings) Ring(h); }
+        return g;
+    }
+
+    static readonly IBrush MarkFill = B("#F4F4F0"), MarkGhost = B("#B0FFFFFF"), OneWayBrush = B("#C8FFFFFF");
+
+    /// <summary>Frecce del senso unico lungo l'elemento, ogni 30 m circa.</summary>
+    void DrawOneWay(DrawingContext ctx, Element e)
+    {
+        var line = e.Centered ? e.Guide : e.MidLine();
+        if (line.Count < 2) return;
+        double L = PL.Length(line);
+        if (L < 8) return;
+        int n = Math.Max(1, (int)Math.Round(L / 30));
+        double len = Math.Clamp(28 / _s, 1.6, 3.5), head = len * 0.35;
+        var pen = P(OneWayBrush, 1.8);
+        for (int k = 0; k < n; k++)
+        {
+            double sm = L * (k + 0.5) / n;
+            var c = PL.PointAt(line, sm); var t = PL.TangentAt(line, sm); var nn = t.LeftNormal;
+            var a = c - t * (len / 2); var b = c + t * (len / 2);
+            ctx.DrawLine(pen, new Point(a.X, a.Y), new Point(b.X, b.Y));
+            var h1 = b - t * head + nn * (head * 0.6); var h2 = b - t * head - nn * (head * 0.6);
+            ctx.DrawLine(pen, new Point(h1.X, h1.Y), new Point(b.X, b.Y));
+            ctx.DrawLine(pen, new Point(h2.X, h2.Y), new Point(b.X, b.Y));
+        }
+    }
+
     readonly Dictionary<string, IBrush> _groupBrushes = new();
     IBrush GroupBrush(string hex)
     {
@@ -405,7 +446,8 @@ public class MapCanvas : Control
         using (ctx.PushTransform(WorldToScreen))
         {
             // prima gli elementi più grandi, poi quelli più piccoli: un parcheggio disegnato dentro la carreggiata resta visibile
-            foreach (var e in ed.Project.Shown.OrderByDescending(x => x.Metrics.Area))
+            // la carreggiata sta sempre sotto a tutti gli altri elementi, anche se disegnata per ultima
+            foreach (var e in ed.Project.Shown.OrderBy(x => x.Type == ElementType.Carreggiata ? 0 : 1).ThenByDescending(x => x.Metrics.Area))
             {
                 if (e.Polygon.Count < 3) continue;
                 var (f, s) = Colors(e.Type);
@@ -428,6 +470,26 @@ public class MapCanvas : Control
                     }
                     else ctx.DrawGeometry(null, P(Brushes.White, 0.9, dash, PenLineCap.Flat), Line(dl));
                 }
+            }
+
+            // senso unico: frecce lungo la carreggiata
+            foreach (var e in ed.Project.Shown)
+                if (e.IsOneWay && e.Error == null) DrawOneWay(ctx, e);
+            // segnaletica orizzontale
+            foreach (var m in ed.Project.Markings)
+            {
+                var sh = m.Shapes();
+                if (sh.Count == 0) continue;
+                var geo = Shapes(sh);
+                ctx.DrawGeometry(MarkFill, null, geo);
+                if (!Print && ReferenceEquals(m, ed.SelectedMarking)) ctx.DrawGeometry(null, P(SelBrush, 2), geo);
+            }
+            if (!Print && ed.Mode == Mode.PlaceMarking && ed.Mouse is { } mm)
+            {
+                var (pos, ang, lane) = ed.MarkingFrame(mm, ed.PlacingKind);
+                var ghost = new RoadMarking { Kind = ed.PlacingKind, Pos = pos, Angle = ang, Width = lane };
+                var geo = Shapes(ghost.Shapes());
+                ctx.DrawGeometry(MarkGhost, P(SelBrush, 1.4, new DashStyle(new double[] { 3, 2 }, 0), PenLineCap.Flat), geo);
             }
 
             // bordo colorato degli elementi che stanno in un blocco (più spesso per il blocco a cui si stanno aggiungendo)
@@ -865,6 +927,8 @@ public class MapCanvas : Control
 
     // ───────────── input ─────────────
 
+    RoadMarking? _dragMark; V2? _markLast; bool _markMoved;
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
@@ -902,6 +966,9 @@ public class MapCanvas : Control
             case Mode.PickSection:
                 ed.ClickSection(w, Tol);
                 break;
+            case Mode.PlaceMarking:
+                ed.PlaceMarkingAt(w);
+                break;
             case Mode.EditLine:
             {
                 if (ed.HitCurveHandle(w, Tol) is { } hh) { _dragHandle = hh; e.Pointer.Capture(this); return; }
@@ -922,6 +989,7 @@ public class MapCanvas : Control
             case Mode.Idle:
                 if (ed.AssignGroup != 0) { ed.AssignAt(w); return; }   // aggiunta di elementi a un blocco
                 if (HitPhoto(sp) is { } ph) { PhotoClicked?.Invoke(ph); return; }
+                if (ed.HitMarking(w, 2 / _s) is { } hm) { ed.SelectMarking(hm); _dragMark = hm; _markLast = w; _markMoved = false; e.Pointer.Capture(this); return; }
                 if (ed.HitSectionEnd(w, Tol) is var se and >= 0) { _dragSecEnd = se; e.Pointer.Capture(this); return; }
                 if (ed.HitSection(w, Tol) is { } sec) { ed.SelectSection(sec); return; }
                 if (ed.HitVarHandle(w, Tol) is { } vh) { _dragVar = vh; ed.VarSel = vh.i; e.Pointer.Capture(this); ed.NotifyRedraw(); return; }
@@ -977,6 +1045,7 @@ public class MapCanvas : Control
             return;
         }
         if (_dragging) { ed.MoveCp(w); return; }
+        if (_dragMark is { } dm && _markLast is { } ml) { ed.MoveMarking(dm, w - ml, false); _markLast = w; _markMoved = true; InvalidateVisual(); return; }
         if (_dragVar is { } dv) { ed.MoveVarHandle(dv.i, dv.end, w, false); InvalidateVisual(); return; }
         if (_dragSecEnd >= 0) { ed.MoveSectionEnd(_dragSecEnd, w, Tol, false); InvalidateVisual(); return; }
         if (_dragKey >= 0) { _keyMoved = true; ed.MoveKeyPoint(_dragKey, w, Tol, false); InvalidateVisual(); return; }
@@ -987,6 +1056,9 @@ public class MapCanvas : Control
             case Mode.Trace:
             case Mode.PickSection:
                 ed.Snap = ed.FindSnap(w, Tol);
+                break;
+            case Mode.PlaceMarking:
+                Cursor = new Cursor(StandardCursorType.Cross);
                 break;
             case Mode.EditLine:
                 ed.Snap = ed.EditExtend != 0 ? ed.FindSnap(w, Tol) : null;
@@ -1001,7 +1073,8 @@ public class MapCanvas : Control
                 else ed.HoverEdge = ed.NearestEdge(w, Tol)?.r;
                 break;
             case Mode.Idle:
-                Cursor = HitPhoto(sp) != null || ed.HitSection(w, Tol) != null ? new Cursor(StandardCursorType.Hand) : ed.HitSectionEnd(w, Tol) >= 0 || ed.HitVarHandle(w, Tol) != null || ed.HitCp(w, Tol) >= 0 ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default;
+                Cursor = HitPhoto(sp) != null || ed.HitSection(w, Tol) != null ? new Cursor(StandardCursorType.Hand)
+                    : ed.HitMarking(w, 2 / _s) != null ? new Cursor(StandardCursorType.SizeAll) : ed.HitSectionEnd(w, Tol) >= 0 || ed.HitVarHandle(w, Tol) != null || ed.HitCp(w, Tol) >= 0 ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default;
                 break;
         }
         InvalidateVisual();
@@ -1018,6 +1091,8 @@ public class MapCanvas : Control
             _ed.NotifyAll();
         }
         if (_dragging && _ed != null) { _ed.DragCp = -1; _ed.NotifyAll(); }
+        if (_dragMark != null && _ed != null && _markMoved) _ed.MoveMarking(_dragMark, new V2(0, 0), true);
+        _dragMark = null; _markLast = null; _markMoved = false;
         _dragging = false;
         if (_dragVar is { } dv && _ed != null) _ed.MoveVarHandle(dv.i, dv.end, ToWorld(e.GetPosition(this)), true);
         _dragVar = null;

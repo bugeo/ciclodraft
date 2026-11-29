@@ -203,6 +203,7 @@ public partial class MainWindow : Window
         ZoomBtn.Click += (_, _) => { if (Map3D.IsVisible) Map3D.Fit(); else FitView(); };
         View3DBtn.Click += (_, _) => Toggle3D();
         UsersBtn.IsCheckedChanged += (_, _) => { Map3D.ShowUsers = UsersBtn.IsChecked == true; Map3D.Focus(); };
+        FacadesBtn.IsCheckedChanged += (_, _) => { Map3D.Facades = FacadesBtn.IsChecked == true; Map3D.Focus(); };
         AutoHideBtn.IsCheckedChanged += (_, _) =>
         {
             Map3D.AutoHide = AutoHideBtn.IsChecked == true;
@@ -303,6 +304,22 @@ public partial class MainWindow : Window
         WPlus10.Click += (_, _) => Nudge(0.1);
         WPlus50.Click += (_, _) => Nudge(0.5);
         FlipSelBtn.Click += (_, _) => _ed.FlipSelected();
+        ReverseSelBtn.Click += (_, _) => _ed.ReverseSelected();
+        OneWayCheck.IsCheckedChanged += (_, _) => { if (!_updating) _ed.SetSelectedOneWay(OneWayCheck.IsChecked == true); };
+        // segnaletica orizzontale
+        SignStopMenu.Click += (_, _) => { _ed.StartMarking(MarkingKind.Stop); Map.Focus(); };
+        SignStraightMenu.Click += (_, _) => { _ed.StartMarking(MarkingKind.Dritto); Map.Focus(); };
+        SignRightMenu.Click += (_, _) => { _ed.StartMarking(MarkingKind.Destra); Map.Focus(); };
+        SignStraightRightMenu.Click += (_, _) => { _ed.StartMarking(MarkingKind.DrittoDestra); Map.Focus(); };
+        SignCrossMenu.Click += (_, _) => { _ed.StartMarking(MarkingKind.Pedonale); Map.Focus(); };
+        CloseMarkBtn.Click += (_, _) => _ed.SelectMarking(null);
+        MarkKindCombo.SelectionChanged += (_, _) => { if (!_updating && MarkKindCombo.SelectedIndex >= 0) _ed.SetMarkingKind((MarkingKind)MarkKindCombo.SelectedIndex); };
+        MarkWidthBox.ValueChanged += (_, _) => { if (!_updating && MarkWidthBox.Value is { } v) _ed.SetMarkingWidth((double)v); };
+        MarkRotLeftBtn.Click += (_, _) => _ed.RotateMarking(15);
+        MarkRotRightBtn.Click += (_, _) => _ed.RotateMarking(-15);
+        MarkFlipBtn.Click += (_, _) => _ed.RotateMarking(180);
+        MarkAlignBtn.Click += (_, _) => _ed.RealignMarking();
+        MarkDeleteBtn.Click += (_, _) => _ed.DeleteMarking();
         SelFrom.ValueChanged += (_, _) => { if (!_updating) _ed.SetSelectedRange((double)(SelFrom.Value ?? 0), (double)(SelTo.Value ?? 0)); };
         SelTo.ValueChanged += (_, _) => { if (!_updating) _ed.SetSelectedRange((double)(SelFrom.Value ?? 0), (double)(SelTo.Value ?? 0)); };
         DeleteBtn.Click += (_, _) => _ed.DeleteSelected();
@@ -376,6 +393,8 @@ public partial class MainWindow : Window
         switch (e.Key)
         {
             case Key.Escape:
+                if (_ed.Mode == Mode.PlaceMarking) { _ed.Mode = Mode.Idle; _ed.Message = "Segnaletica annullata."; _ed.NotifyAll(); e.Handled = true; break; }
+                if (_ed.SelectedMarking != null && _ed.Mode == Mode.Idle) { _ed.SelectMarking(null); e.Handled = true; break; }
                 if (_ed.AssignGroup != 0 && _ed.FindGroup(_ed.AssignGroup) is { } ag) { _ed.ToggleAssign(ag); e.Handled = true; break; }
                 if (Map.Tool != MapCanvas.NoteTool.None && _ed.Mode == Mode.Idle) { SetNoteTool(MapCanvas.NoteTool.None); e.Handled = true; break; }
                 if (_ed.Mode == Mode.EditLine) { if (_ed.EditExtend != 0) _ed.StartExtend(0); else _ed.FinishEditLine(); }
@@ -396,6 +415,7 @@ public partial class MainWindow : Window
             case Key.Delete:
                 if (_ed.Mode == Mode.EditLine) { _ed.DeleteKeyPoint(); e.Handled = true; break; }
                 if (_ed.Mode == Mode.Idle && _ed.Selected != null) { _ed.DeleteSelected(); e.Handled = true; }
+                else if (_ed.Mode == Mode.Idle && _ed.SelectedMarking != null) { _ed.DeleteMarking(); e.Handled = true; }
                 break;
             case Key.Add or Key.OemPlus:
                 if (_ed.Selected != null) { Nudge(0.1); e.Handled = true; }
@@ -577,6 +597,7 @@ public partial class MainWindow : Window
             AddToGroupBtn.IsEnabled = p.Groups.Count > 0;
             MapAddBtn.IsVisible = hasData && _layersConfirmed && !_addOpen && _ed.Mode == Mode.Idle && !groupSel && !editGroup;
             ShowGroupsBtn.IsVisible = MapAddBtn.IsVisible;
+            MapSignBtn.IsVisible = MapAddBtn.IsVisible;
             ShowGroupsIcon.Data = (Avalonia.Media.Geometry)this.FindResource(Map.ShowGroups ? "IconEye" : "IconEyeOff")!;
             CreateAreaBtn.IsVisible = hasData && _layersConfirmed && _ed.Mode == Mode.Idle && _ed.HasPick && !groupSel && !editGroup;
             if (CreateAreaBtn.IsVisible)
@@ -597,7 +618,7 @@ public partial class MainWindow : Window
             TypeList.IsVisible = _addOpen && !_typeChosen && _ed.Mode == Mode.Idle;
             KindTrackBtn.IsChecked = _kind != 2; KindPolyBtn.IsChecked = _kind != 1;
             bool chosen = _kind == 2 || (_kind == 1 && _sub > 0);
-            KindRow.IsVisible = _typeChosen && !chosen;
+            KindRow.IsVisible = _typeChosen && !chosen && _kind == 0;   // scelta la modalità, i due pulsanti spariscono (si torna indietro dal titolo)
             TrackOptions.IsVisible = _typeChosen && _kind == 1 && _sub == 0;
             AddSep0.IsVisible = AddCrumbTypeBtn.IsVisible = _typeChosen;
             if (_typeChosen) AddCrumbTypeBtn.Content = Element.TypeLabel(addBusy ? _ed.DraftType : _chosenType);
@@ -669,9 +690,19 @@ public partial class MainWindow : Window
             // Selezione
             var s = _ed.Selected;
             SelPanel.IsVisible = s != null && !editingLine;
+            var mk = _ed.SelectedMarking;
+            if (mk != null && !p.Markings.Contains(mk)) { _ed.SelectedMarking = mk = null; }
+            MarkCard.IsVisible = mk != null && s == null && !editingLine;
+            if (mk != null)
+            {
+                if (MarkKindCombo.SelectedIndex != (int)mk.Kind) MarkKindCombo.SelectedIndex = (int)mk.Kind;
+                MarkWidthRow.IsVisible = mk.Kind is MarkingKind.Stop or MarkingKind.Pedonale;
+                MarkWidthLabel.Text = mk.Kind == MarkingKind.Pedonale ? "Larghezza dell'attraversamento (m)" : "Lunghezza della linea di arresto (m)";
+                if (!MarkWidthBox.IsFocused) MarkWidthBox.Value = (decimal)Math.Round(mk.Width, 2);
+            }
             // i riquadri di destra galleggiano sulla mappa e compaiono solo quando servono
             RightHintCard.IsVisible = false;
-            RightPanel.IsVisible = (AddCard.IsVisible || SelPanel.IsVisible || EditLineCard.IsVisible) && !Map3D.IsVisible;
+            RightPanel.IsVisible = (AddCard.IsVisible || SelPanel.IsVisible || EditLineCard.IsVisible || MarkCard.IsVisible) && !Map3D.IsVisible;
             NoteTools.IsVisible = hasData;
             PenBtn.IsVisible = TextBtn.IsVisible = hasData && _layersConfirmed && !Map3D.IsVisible;
             // i pulsanti in basso a destra restano fermi: il riquadro di destra si ferma sopra di loro
@@ -729,7 +760,9 @@ public partial class MainWindow : Window
                 MixedBtn.IsChecked = !s.Separated; SeparatedBtn.IsChecked = s.Separated;
                 HeightPanel.IsVisible = s.HasHeight;
                 if (s.HasHeight) HeightBox.Value = (decimal)Math.Round(s.Height, 2);
-                OptNone.IsVisible = !DividerPanel.IsVisible && !StallPanel.IsVisible && !HeightPanel.IsVisible && !SepPanel.IsVisible;
+                OneWayPanel.IsVisible = s.SupportsOneWay;
+                OneWayCheck.IsChecked = s.OneWay;
+                OptNone.IsVisible = !DividerPanel.IsVisible && !StallPanel.IsVisible && !HeightPanel.IsVisible && !SepPanel.IsVisible && !OneWayPanel.IsVisible;
                 if (s.SupportsDividers)
                 {
                     int nd = s.EffectiveDividers;
@@ -752,7 +785,8 @@ public partial class MainWindow : Window
                 AlongPanel.IsVisible = _ed.CanAddAlongside;
                 SelRangeLabel.IsVisible = SelRangeGrid.IsVisible = own == null;
                 FlipSelBtn.IsVisible = !s.Centered && s.Mode == ElementMode.Offset;
-                PairRow(LineBtns, FlipSelBtn, EditSelLineBtn);
+                ReverseSelBtn.IsVisible = s.Mode != ElementMode.Polygon;
+                PairRow(LineBtns, FlipSelBtn, ReverseSelBtn);
                 PairRow(EndBtns, ToPolygonBtn, DeleteBtn);
                 SelError.IsVisible = s.Error != null; SelError.Text = s.Error;
                 SelWidthPanel.IsVisible = s.Mode == ElementMode.Offset;

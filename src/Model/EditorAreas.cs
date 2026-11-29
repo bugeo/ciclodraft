@@ -25,7 +25,8 @@ public partial class Editor
 
     /// <summary>L'elemento sotto il punto: il più piccolo (sulla mappa sta sopra agli altri).</summary>
     public Element? ElementAt(V2 w) =>
-        Project.Shown.Where(e => e.Polygon.Count >= 3 && PL.PointInRing(e.Polygon, w)).OrderBy(e => e.Metrics.Area).FirstOrDefault();
+        Project.Shown.Where(e => e.Polygon.Count >= 3 && PL.PointInRing(e.Polygon, w))
+            .OrderBy(e => e.Type == ElementType.Carreggiata ? 1 : 0).ThenBy(e => e.Metrics.Area).FirstOrDefault();   // la carreggiata sta sotto
 
     static Polygon? ToPoly(IReadOnlyList<V2> ring)
     {

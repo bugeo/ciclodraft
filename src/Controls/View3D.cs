@@ -13,8 +13,8 @@ using SkiaSharp;
 namespace CicloDraft.Controls;
 
 /// <summary>
-/// Vista 3D della mappa (solo da guardare): la stessa scena dell'esportazione 3D, senza texture, disegnata con
-/// l'algoritmo del pittore. Gli edifici che coprono gli elementi disegnati si nascondono da soli (resta l'impronta a terra).
+/// Vista 3D della mappa (solo da guardare): la stessa scena dell'esportazione 3D, disegnata con l'algoritmo del pittore;
+/// le facciate degli edifici hanno le texture dell'esportazione (finestre, persiane, vetrine), il resto colori uniformi. Gli edifici che coprono gli elementi disegnati si nascondono da soli (resta l'impronta a terra).
 /// Trascina = ruota attorno al centro, tasto destro o centrale = sposta, rotella = avvicina/allontana.
 /// </summary>
 public partial class View3D : Control
@@ -29,6 +29,9 @@ public partial class View3D : Control
         public int[] B = Array.Empty<int>();          // edificio di appartenenza (−1 = nessuno)
         public float[] Z = Array.Empty<float>();      // quota più alta del triangolo
         public float[] A = Array.Empty<float>();      // superficie in pianta dell'oggetto a cui appartiene
+        public int[] G = Array.Empty<int>();          // figura di appartenenza (persone e veicoli)
+        public float[] T = Array.Empty<float>();      // coordinate nell'atlante delle facciate (6 per triangolo; vuoto = senza texture)
+        public SKColor[] CT = Array.Empty<SKColor>(); // colore da usare con la texture (luce e sfumatura dell'edificio su bianco)
         public int Count => C.Length;
     }
 
@@ -61,6 +64,9 @@ public partial class View3D : Control
     bool _autoHide = true;
     /// <summary>Nasconde da solo gli edifici che coprono gli elementi disegnati (pulsante in alto nella vista 3D).</summary>
     public bool AutoHide { get => _autoHide; set { _autoHide = value; InvalidateVisual(); } }
+    bool _texOn = true;
+    /// <summary>Facciate con finestre, persiane, vetrine e portoni (le texture dell'esportazione 3D).</summary>
+    public bool Facades { get => _texOn; set { _texOn = value; InvalidateVisual(); } }
     public int TriangleCount => _proj.Count + _bldMesh.Count;
 
     public View3D() { ClipToBounds = true; Focusable = true; }
@@ -103,9 +109,10 @@ public partial class View3D : Control
         var h = new HashCode();
         foreach (var e in p.Shown)
         {
-            h.Add(e.Id); h.Add((int)e.Type); h.Add(e.Polygon.Count); h.Add(e.Height); h.Add(e.Separated); h.Add(e.Dividers); h.Add((int)e.DividerStyle);
+            h.Add(e.Id); h.Add((int)e.Type); h.Add(e.Polygon.Count); h.Add(e.Height); h.Add(e.Separated); h.Add(e.Dividers); h.Add((int)e.DividerStyle); h.Add(e.OneWay);
             foreach (var q in e.Polygon) { h.Add(Math.Round(q.X, 2)); h.Add(Math.Round(q.Y, 2)); }
         }
+        foreach (var m in p.Markings) { h.Add((int)m.Kind); h.Add(Math.Round(m.Pos.X, 2)); h.Add(Math.Round(m.Pos.Y, 2)); h.Add(Math.Round(m.Angle, 3)); h.Add(Math.Round(m.Width, 2)); }
         return h.ToHashCode().ToString();
     }
 
@@ -129,7 +136,7 @@ public partial class View3D : Control
             {
                 var (bm, foot, blds) = await Task.Run(() =>
                 {
-                    var list = data != null ? Export3D.BuildingNodes(data, o) : new();
+                    var list = data != null ? Export3D.BuildingNodes(data, new Export3DOptions { Textures = true, DefaultBuildingHeight = o.DefaultBuildingHeight }) : new();
                     var meshes = new List<Mesh>(); var fl = new List<Mesh>(); var bl = new List<Bld>();
                     for (int i = 0; i < list.Count; i++)
                     {
@@ -142,7 +149,7 @@ public partial class View3D : Control
                 _bldMesh = bm; _foot = foot; _blds = blds; _hidden = new bool[blds.Count]; _sceneData = data;
                 BuildGrid();
             }
-            _users = BuildUsers(copy, out var uc); UserCount = uc;
+            _users = BuildUsers(copy, out var uc, out var up); UserCount = uc; _userPts = up;
             _proj = pm; _samples = samples; _projSig = sig;
         }
         finally { _building = false; }
@@ -179,7 +186,7 @@ public partial class View3D : Control
     static Mesh ToMesh(Export3D.Node root, int building)
     {
         var P = new List<float>(); var C = new List<SKColor>(); var N = new List<float>(); var T = new List<bool>(); var B = new List<int>();
-        var Z = new List<float>(); var A = new List<float>();
+        var Z = new List<float>(); var A = new List<float>(); var Tx = new List<float>(); var CT = new List<SKColor>();
         void Walk(Export3D.Node n, float inherited)
         {
             // superficie in pianta dell'oggetto (un elemento del progetto): gli oggetti più piccoli si disegnano sopra i più grandi
@@ -196,6 +203,11 @@ public partial class View3D : Control
             foreach (var (mat, part) in n.Parts)
             {
                 if (mat.AlphaMask) continue;
+                if (mat.TexKey != null && Atlas.Tile(mat.TexKey) is { } tile)
+                {
+                    FacadeTris(part, tile, SKColor.Parse(mat.Hex), building, P, C, N, T, B, Z, A, Tx, CT, own);
+                    continue;
+                }
                 var col = Tint(SKColor.Parse(mat.Hex), building);
                 var pos = part.Pos; var nrm = part.Nrm; var idx = part.Idx;
                 for (int t = 0; t + 2 < idx.Count; t += 3)
@@ -215,12 +227,140 @@ public partial class View3D : Control
                     T.Add(zmax > 0.4);
                     B.Add(building);
                     Z.Add((float)zmax); A.Add(own);
+                    Tx.AddRange(WhiteT(1));
+                    CT.Add(C[^1]);
                 }
             }
             foreach (var c in n.Children) Walk(c, own);
         }
         Walk(root, 1e9f);
-        return new Mesh { P = P.ToArray(), C = C.ToArray(), N = N.ToArray(), Tall = T.ToArray(), B = B.ToArray(), Z = Z.ToArray(), A = A.ToArray() };
+        return new Mesh { P = P.ToArray(), C = C.ToArray(), N = N.ToArray(), Tall = T.ToArray(), B = B.ToArray(), Z = Z.ToArray(), A = A.ToArray(),
+                          T = Tx.ToArray(), CT = CT.ToArray() };
+    }
+
+    static IEnumerable<float> WhiteT(int tris)
+    {
+        for (int i = 0; i < tris; i++) { yield return Atlas.W0.X; yield return Atlas.W0.Y; yield return Atlas.W1.X; yield return Atlas.W1.Y; yield return Atlas.W2.X; yield return Atlas.W2.Y; }
+    }
+
+    /// <summary>
+    /// Pareti con la texture della facciata: ogni triangolo viene tagliato sulle righe intere delle coordinate UV
+    /// (un piano per una campata), così ogni pezzo usa una sola casella dell'atlante, senza ripetizioni.
+    /// </summary>
+    static void FacadeTris(Export3D.MeshPart part, SKRect tile, SKColor plaster, int building, List<float> P, List<SKColor> C, List<float> N, List<bool> T,
+        List<int> B, List<float> Z, List<float> A, List<float> Tx, List<SKColor> CT, float own)
+    {
+        var plainCol = Tint(plaster, building);
+        var white = Tint(SKColors.White, building);
+        var pos = part.Pos; var nrm = part.Nrm; var uv = part.Tex; var idx = part.Idx;
+        for (int t = 0; t + 2 < idx.Count; t += 3)
+        {
+            var v = new (double x, double y, double z, double u, double w)[3];
+            double nx = 0, ny = 0, nz = 0;
+            for (int k = 0; k < 3; k++)
+            {
+                int q = (int)idx[t + k];
+                v[k] = (pos[3 * q], -pos[3 * q + 2], pos[3 * q + 1], uv[2 * q], uv[2 * q + 1]);
+                nx += nrm[3 * q]; nz += nrm[3 * q + 1]; ny -= nrm[3 * q + 2];
+            }
+            var (ux, uy, uz) = Norm(nx, ny, nz + 1e-12);
+            var col = Shade(plainCol, ux, uy, uz); var colT = Shade(white, ux, uy, uz);
+            double u0 = v.Min(a => a.u), u1 = v.Max(a => a.u), w0 = v.Min(a => a.w), w1 = v.Max(a => a.w);
+            for (int i = (int)Math.Floor(u0 + 1e-6); i < u1 - 1e-6; i++)
+                for (int j = (int)Math.Floor(w0 + 1e-6); j < w1 - 1e-6; j++)
+                {
+                    var poly = v.ToList();
+                    // taglio sulla casella [i, i+1] × [j, j+1]
+                    poly = Clip(poly, a => a.u - i); poly = Clip(poly, a => i + 1 - a.u);
+                    poly = Clip(poly, a => a.w - j); poly = Clip(poly, a => j + 1 - a.w);
+                    if (poly.Count < 3) continue;
+                    SKPoint Map((double x, double y, double z, double u, double w) a) => new(
+                        (float)(tile.Left + Math.Clamp(a.u - i, 0, 1) * tile.Width), (float)(tile.Top + Math.Clamp(a.w - j, 0, 1) * tile.Height));
+                    for (int k = 1; k + 1 < poly.Count; k++)
+                    {
+                        var tri = new[] { poly[0], poly[k], poly[k + 1] };
+                        double zmax = tri.Max(a => a.z);
+                        foreach (var a in tri) { P.Add((float)a.x); P.Add((float)a.y); P.Add((float)a.z); var m = Map(a); Tx.Add(m.X); Tx.Add(m.Y); }
+                        N.Add((float)ux); N.Add((float)uy); N.Add((float)uz);
+                        C.Add(col); CT.Add(colT);
+                        T.Add(zmax > 0.4); B.Add(building); Z.Add((float)zmax); A.Add(own);
+                    }
+                }
+        }
+    }
+
+    /// <summary>Sutherland–Hodgman su un semipiano: tiene i punti con f ≥ 0.</summary>
+    static List<(double x, double y, double z, double u, double w)> Clip(List<(double x, double y, double z, double u, double w)> poly, Func<(double x, double y, double z, double u, double w), double> f)
+    {
+        var res = new List<(double x, double y, double z, double u, double w)>(poly.Count + 2);
+        for (int k = 0; k < poly.Count; k++)
+        {
+            var a = poly[k]; var b = poly[(k + 1) % poly.Count];
+            double fa = f(a), fb = f(b);
+            if (fa >= 0) res.Add(a);
+            if ((fa >= 0) != (fb >= 0))
+            {
+                double s = fa / (fa - fb);
+                res.Add((a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, a.z + (b.z - a.z) * s, a.u + (b.u - a.u) * s, a.w + (b.w - a.w) * s));
+            }
+        }
+        return res;
+    }
+
+    /// <summary>
+    /// Atlante delle facciate: le texture dei piani (una campata per un piano) e dei piani terra (due campate) generate
+    /// dal programma, ridotte e messe in un'unica immagine, più un quadratino bianco per i triangoli senza texture.
+    /// </summary>
+    static class Atlas
+    {
+        const int Pw = 128, Gw = 256, Th = 128, Pad = 2;
+        public static readonly SKPoint White = new(6 * (Pw + Pad) + 8, 8);
+        // tre punti distinti nel quadratino bianco: con coordinate tutte uguali Skia scarterebbe il triangolo
+        public static readonly SKPoint W0 = new(6 * (Pw + Pad) + 3, 3), W1 = new(6 * (Pw + Pad) + 13, 3), W2 = new(6 * (Pw + Pad) + 8, 13);
+        static readonly Dictionary<string, SKRect> Tiles = new();
+        static SKImage? _img;
+        static readonly object Lock = new();
+
+        public static SKImage? Image { get { Ensure(); return _img; } }
+
+        public static SKRect? Tile(string key)
+        {
+            if (!key.StartsWith("piano_") && !key.StartsWith("terra_")) return null;
+            Ensure();
+            return Tiles.TryGetValue(key, out var r) ? r : null;
+        }
+
+        static void Ensure()
+        {
+            if (_img != null) return;
+            lock (Lock)
+            {
+                if (_img != null) return;
+                int W = 6 * (Gw + Pad), H = 2 * (Th + Pad);
+                var px = new byte[W * H * 4];
+                void Put(Tex t, int x0, int y0)
+                {
+                    for (int y = 0; y < t.H; y++)
+                        Array.Copy(t.Px, y * t.W * 4, px, ((y0 + y) * W + x0) * 4, t.W * 4);
+                }
+                for (int k = 0; k < 6; k++)
+                {
+                    var p = Export3D.MakeTexture($"piano_{k}"); while (p.W > Pw) p = p.Half();
+                    var g = Export3D.MakeTexture($"terra_{k}"); while (g.H > Th) g = g.Half();
+                    int px0 = k * (Pw + Pad), gx0 = k * (Gw + Pad);
+                    Put(p, px0, 0); Put(g, gx0, Th + Pad);
+                    // mezzo pixel dentro il bordo, per non prendere il colore della casella accanto
+                    Tiles[$"piano_{k}"] = new SKRect(px0 + 0.5f, 0.5f, px0 + p.W - 0.5f, p.H - 0.5f);
+                    Tiles[$"terra_{k}"] = new SKRect(gx0 + 0.5f, Th + Pad + 0.5f, gx0 + g.W - 0.5f, Th + Pad + g.H - 0.5f);
+                }
+                for (int y = 0; y < 16; y++)
+                    for (int x = 0; x < 16; x++) { int i = (y * W + 6 * (Pw + Pad) + x) * 4; px[i] = px[i + 1] = px[i + 2] = px[i + 3] = 255; }
+                var info = new SKImageInfo(W, H, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+                var h = System.Runtime.InteropServices.GCHandle.Alloc(px, System.Runtime.InteropServices.GCHandleType.Pinned);
+                try { _img = SKImage.FromPixelCopy(info, h.AddrOfPinnedObject(), W * 4); }
+                finally { h.Free(); }
+            }
+        }
     }
 
     static readonly SKColor FootColor = new(0xD9, 0xD6, 0xCF);
@@ -251,6 +391,8 @@ public partial class View3D : Control
 
     static Mesh Concat(List<Mesh> ms) => new()
     {
+        T = ms.All(m => m.T.Length == 0) ? Array.Empty<float>() : ms.SelectMany(m => m.T.Length > 0 ? m.T : WhiteT(m.Count)).ToArray(),
+        CT = ms.SelectMany(m => m.CT.Length == m.Count ? m.CT : m.C).ToArray(),
         P = ms.SelectMany(m => m.P).ToArray(), C = ms.SelectMany(m => m.C).ToArray(), N = ms.SelectMany(m => m.N).ToArray(),
         Tall = ms.SelectMany(m => m.Tall).ToArray(), B = ms.SelectMany(m => m.B).ToArray(),
         Z = ms.SelectMany(m => m.Z).ToArray(), A = ms.SelectMany(m => m.A).ToArray()
@@ -280,9 +422,11 @@ public partial class View3D : Control
     // ── griglia degli edifici per il test di visibilità ──
     const double Cell = 8;
     Dictionary<(int, int), List<int>> _grid = new();
+    double _hmax;
     void BuildGrid()
     {
         _grid = new();
+        _hmax = _blds.Count > 0 ? _blds.Max(b => b.H) : 0;
         for (int i = 0; i < _blds.Count; i++)
         {
             var b = _blds[i].Box;
@@ -320,6 +464,29 @@ public partial class View3D : Control
             if (!PL.PointInRing(r, new V2(cx + dx * tm, cy + dy * tm))) continue;
             double z0 = cz + (sz - cz) * t0, z1 = cz + (sz - cz) * t1;
             if (Math.Min(z0, z1) < b.H) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Il raggio dalla fotocamera al punto attraversa un edificio visibile (non nascosto)?</summary>
+    bool RayBlocked(double cx, double cy, double cz, double sx, double sy, double sz)
+    {
+        if (_blds.Count == 0) return false;
+        double hmax = _hmax;
+        double t0 = cz > hmax && cz > sz ? Math.Clamp((cz - hmax) / (cz - sz), 0, 1) : 0;
+        double ax = cx + (sx - cx) * t0, ay = cy + (sy - cy) * t0;
+        double len = Math.Sqrt((sx - ax) * (sx - ax) + (sy - ay) * (sy - ay));
+        int steps = Math.Max(1, (int)(len / (Cell * 0.5)));
+        var seen = new HashSet<int>();
+        for (int k = 0; k <= steps; k++)
+        {
+            double x = ax + (sx - ax) * k / steps, y = ay + (sy - ay) * k / steps;
+            if (!_grid.TryGetValue(((int)Math.Floor(x / Cell), (int)Math.Floor(y / Cell)), out var l)) continue;
+            foreach (var bi in l)
+            {
+                if ((bi < _hidden.Length && _hidden[bi]) || !seen.Add(bi)) continue;
+                if (Blocks(_blds[bi], cx, cy, cz, sx, sy, sz)) return true;
+            }
         }
         return false;
     }
@@ -376,7 +543,7 @@ public partial class View3D : Control
         ctx.Custom(new DrawOp(r, fr));
     }
 
-    record FrameData(SKPoint[] Pos, SKColor[] Col, float HorizonY, int Tris);
+    record FrameData(SKPoint[] Pos, SKColor[] Col, float HorizonY, int Tris, SKPoint[]? Tex);
 
     FrameData Frame((double x, double y, double z) eye)
     {
@@ -389,14 +556,15 @@ public partial class View3D : Control
         const double Near = 0.5;
         double far = Math.Max(400, Dist * 8);
 
-        var low = new List<(float key, SKPoint a, SKPoint b, SKPoint c, SKColor col, int z, float area)>();
-        var tall = new List<(float key, SKPoint a, SKPoint b, SKPoint c, SKColor col, int z, float area)>();
+        var low = new List<(float key, SKPoint a, SKPoint b, SKPoint c, SKColor col, int z, float area, SKPoint ta, SKPoint tb, SKPoint tc)>();
+        var tall = new List<(float key, SKPoint a, SKPoint b, SKPoint c, SKColor col, int z, float area, SKPoint ta, SKPoint tb, SKPoint tc)>();
         var cxs = new double[3]; var cys = new double[3]; var czs = new double[3];
 
-        void Add(Mesh m, bool foot)
+        void Add(Mesh m, bool foot, bool[]? figVis = null, List<(float key, SKPoint a, SKPoint b, SKPoint c, SKColor col, int z, float area, SKPoint ta, SKPoint tb, SKPoint tc)>? target = null)
         {
             for (int t = 0; t < m.Count; t++)
             {
+                if (figVis != null && !figVis[m.G[t]]) continue;
                 int bi = m.B[t];
                 if (bi >= 0 && bi < _hidden.Length && _hidden[bi] != foot) continue;
                 int o = 9 * t;
@@ -415,53 +583,74 @@ public partial class View3D : Control
                 if (allBehind || key / 3 > far) continue;
                 var col = m.C[t];
                 int zmm = (int)Math.Round(m.Z[t] * 1000); float ar = m.A[t];
-                var list = m.Tall[t] ? tall : low;
+                var list = target ?? (m.Tall[t] ? tall : low);
+                bool tex = m.T.Length > 0 && _texOn;
+                SKPoint T0 = tex ? new(m.T[6 * t], m.T[6 * t + 1]) : Atlas.W0, T1 = tex ? new(m.T[6 * t + 2], m.T[6 * t + 3]) : Atlas.W1, T2 = tex ? new(m.T[6 * t + 4], m.T[6 * t + 5]) : Atlas.W2;
+                if (tex && !(T0 == Atlas.W0 && T1 == Atlas.W1)) col = m.CT[t];
                 SKPoint S(double x, double y, double z) => new((float)(W / 2 + F * x / z), (float)(H / 2 - F * y / z));
                 if (!behind)
                 {
                     var a = S(cxs[0], cys[0], czs[0]); var b = S(cxs[1], cys[1], czs[1]); var c = S(cxs[2], cys[2], czs[2]);
                     if (Math.Max(a.X, Math.Max(b.X, c.X)) < 0 || Math.Min(a.X, Math.Min(b.X, c.X)) > W ||
                         Math.Max(a.Y, Math.Max(b.Y, c.Y)) < 0 || Math.Min(a.Y, Math.Min(b.Y, c.Y)) > H) continue;
-                    list.Add(((float)key, a, b, c, col, zmm, ar));
+                    list.Add(((float)key, a, b, c, col, zmm, ar, T0, T1, T2));
                     continue;
                 }
                 // taglio sul piano vicino (Sutherland–Hodgman), poi a ventaglio
-                var poly = new List<(double x, double y, double z)>(4);
+                var poly = new List<(double x, double y, double z, SKPoint t)>(4);
+                var tv = new[] { T0, T1, T2 };
                 for (int k = 0; k < 3; k++)
                 {
                     int j = (k + 1) % 3;
                     bool inK = czs[k] >= Near, inJ = czs[j] >= Near;
-                    if (inK) poly.Add((cxs[k], cys[k], czs[k]));
+                    if (inK) poly.Add((cxs[k], cys[k], czs[k], tv[k]));
                     if (inK != inJ)
                     {
                         double s = (Near - czs[k]) / (czs[j] - czs[k]);
-                        poly.Add((cxs[k] + (cxs[j] - cxs[k]) * s, cys[k] + (cys[j] - cys[k]) * s, Near));
+                        poly.Add((cxs[k] + (cxs[j] - cxs[k]) * s, cys[k] + (cys[j] - cys[k]) * s, Near,
+                            new SKPoint((float)(tv[k].X + (tv[j].X - tv[k].X) * s), (float)(tv[k].Y + (tv[j].Y - tv[k].Y) * s))));
                     }
                 }
                 for (int k = 1; k + 1 < poly.Count; k++)
-                    list.Add(((float)key, S(poly[0].x, poly[0].y, poly[0].z), S(poly[k].x, poly[k].y, poly[k].z), S(poly[k + 1].x, poly[k + 1].y, poly[k + 1].z), col, zmm, ar));
+                    list.Add(((float)key, S(poly[0].x, poly[0].y, poly[0].z), S(poly[k].x, poly[k].y, poly[k].z), S(poly[k + 1].x, poly[k + 1].y, poly[k + 1].z), col, zmm, ar,
+                        poly[0].t, poly[k].t, poly[k + 1].t));
             }
         }
         Add(_foot, true);
         Add(_proj, false);
-        if (_showUsers) Add(_users, false);
+        // persone e veicoli: si disegnano dopo gli edifici, ma solo quelli non coperti da un edificio visibile.
+        // (Con l'ordinamento «dal fondo» un muro grande, il cui centro è più vicino, finirebbe sopra chi gli sta davanti.)
+        var users = new List<(float key, SKPoint a, SKPoint b, SKPoint c, SKColor col, int z, float area, SKPoint ta, SKPoint tb, SKPoint tc)>();
+        if (_showUsers && _userPts.Count > 0)
+        {
+            var vis = new bool[_userPts.Count];
+            for (int g = 0; g < vis.Length; g++)
+            {
+                var (ux0, uy0, uz0, uh) = _userPts[g];
+                vis[g] = !RayBlocked(eye.x, eye.y, eye.z, ux0, uy0, uz0 + Math.Min(0.4, uh * 0.3)) || !RayBlocked(eye.x, eye.y, eye.z, ux0, uy0, uz0 + uh * 0.9);
+            }
+            Add(_users, false, vis, users);
+        }
         Add(_bldMesh, false);
 
         // prima le superfici a terra, dal basso verso l'alto (a parità di quota gli elementi più piccoli sopra i più grandi,
         // come nella mappa 2D: corsia ciclabile e parcheggi sopra la carreggiata); poi ciò che sporge, dal più lontano al più vicino
         low.Sort((p, q) => p.z != q.z ? p.z.CompareTo(q.z) : p.area != q.area ? q.area.CompareTo(p.area) : q.key.CompareTo(p.key));
         tall.Sort((p, q) => q.key.CompareTo(p.key));
+        users.Sort((p, q) => q.key.CompareTo(p.key));
+        tall.AddRange(users);
         int n = low.Count + tall.Count;
-        var pos = new SKPoint[n * 3]; var cols = new SKColor[n * 3];
+        var pos = new SKPoint[n * 3]; var cols = new SKColor[n * 3]; var texs = new SKPoint[n * 3];
         int i = 0;
         foreach (var tr in low.Concat(tall))
         {
             pos[i] = tr.a; pos[i + 1] = tr.b; pos[i + 2] = tr.c;
             cols[i] = cols[i + 1] = cols[i + 2] = tr.col;
+            texs[i] = tr.ta; texs[i + 1] = tr.tb; texs[i + 2] = tr.tc;
             i += 3;
         }
         float horizon = (float)(H / 2 - F * Math.Tan(pr));
-        return new FrameData(pos, cols, horizon, n);
+        return new FrameData(pos, cols, horizon, n, _texOn ? texs : null);
     }
 
     sealed class DrawOp : ICustomDrawOperation
@@ -485,9 +674,17 @@ public partial class View3D : Control
             using (var ground = new SKPaint { Color = new SKColor(0xE9, 0xE7, 0xE1) })
                 if (hy < h) cv.DrawRect(0, Math.Max(0, hy), w, h - Math.Max(0, hy), ground);
             if (_f.Tris == 0) return;
-            using var verts = SKVertices.CreateCopy(SKVertexMode.Triangles, _f.Pos, null, _f.Col);
+            using var verts = SKVertices.CreateCopy(SKVertexMode.Triangles, _f.Pos, _f.Tex, _f.Col);
             using var paint = new SKPaint { Color = SKColors.White, IsAntialias = true };
-            cv.DrawVertices(verts, SKBlendMode.Dst, paint);
+            if (_f.Tex != null && Atlas.Image is { } img)
+            {
+                // facciate: il colore del triangolo (luce e sfumatura dell'edificio) moltiplica la texture; gli altri triangoli
+                // puntano a un quadratino bianco dell'atlante e restano del loro colore
+                using var sh = img.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None));
+                paint.Shader = sh;
+                cv.DrawVertices(verts, SKBlendMode.Modulate, paint);
+            }
+            else cv.DrawVertices(verts, SKBlendMode.Dst, paint);
         }
     }
 

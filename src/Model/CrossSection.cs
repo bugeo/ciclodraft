@@ -115,7 +115,9 @@ public static class SectionCalc
         {
             var e = p.Elements[k];
             if (e.Error != null || e.Polygon.Count < 3 || !p.IsShown(e)) continue;
-            foreach (var (a, b) in Cut(Project.ToNts(e.Polygon))) raw.Add((e, k, a, b));
+            // la carreggiata si dipinge per prima: sta sotto agli altri elementi anche se disegnata dopo
+            int ord = e.Type == ElementType.Carreggiata ? k - 1_000_000 : k;
+            foreach (var (a, b) in Cut(Project.ToNts(e.Polygon))) raw.Add((e, ord, a, b));
         }
         res.Pieces = Visible(raw);
 
