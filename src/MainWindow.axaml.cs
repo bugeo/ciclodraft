@@ -81,10 +81,7 @@ public partial class MainWindow : Window
         SelTypeCombo.ItemsSource = Element.Choosable.Select(TypeItem.Of).ToList();
         foreach (var tb in new[] { GroupSearch, PhotoSearch, SectionSearch, ElemSearch })
             tb.TextChanged += (_, _) => UpdatePanels();
-        LTabGroups.Click += (_, _) => SetLeftTab(0);
-        LTabPhotos.Click += (_, _) => SetLeftTab(1);
-        LTabSections.Click += (_, _) => SetLeftTab(2);
-        LTabElements.Click += (_, _) => SetLeftTab(3);
+        LeftTabs.SelectionChanged += (_, _) => { if (!_updating && LeftTabs.SelectedIndex >= 0 && LeftTabs.SelectedIndex != _leftTab) SetLeftTab(LeftTabs.SelectedIndex); };
         NewGroupBtn.Click += (_, _) => { _editGroupId = _ed.NewGroup().Id; _groupSig = ""; };
         SaveGroupBtn.Click += (_, _) => { if (_ed.FindGroup(_ed.AssignGroup) is { } sg) _ed.ToggleAssign(sg); Map.Focus(); };
         NewGroupFromSelBtn.Click += (_, _) => { _leftTab = 0; _editGroupId = _ed.GroupFromSelection().Id; _groupSig = ""; };
@@ -214,10 +211,7 @@ public partial class MainWindow : Window
         };
         RotPlusBtn.Click += (_, _) => { if (Map3D.IsVisible) Map3D.RotateBy(-5); else Map.Rotate(5); };
         AddVarBtn.Click += (_, _) => { _ed.StartVariator(); Map.Focus(); };
-        TabDatiBtn.Click += (_, _) => SetSelTab(0);
-        TabOptBtn.Click += (_, _) => SetSelTab(1);
-        TabVarBtn.Click += (_, _) => SetSelTab(2);
-        TabInfoBtn.Click += (_, _) => SetSelTab(3);
+        SelTabs.SelectionChanged += (_, _) => { if (SelTabs.SelectedIndex >= 0) _selTab = SelTabs.SelectedIndex; };
         CancelVarBtn.Click += (_, _) => _ed.CancelVariator();
         MapLabelsMenu.Click += (_, _) => Map.ShowLabels = MapLabelsMenu.IsChecked;
         PhotoIconsMenu.Click += (_, _) => Map.ShowPhotoIcons = PhotoIconsMenu.IsChecked;
@@ -690,16 +684,11 @@ public partial class MainWindow : Window
             if (_ed.SelectedSection?.Id != _lastSecTab) { _lastSecTab = _ed.SelectedSection?.Id; if (_lastSecTab != null) _leftTab = 2; }
             TotalsCard.IsVisible = LeftTabs.IsVisible = leftOn;
             // un riquadro alla volta, scelto con le schede (con il numero di voci)
-            GroupsCard.IsVisible = leftOn && _leftTab == 0;
-            PhotosCard.IsVisible = leftOn && _leftTab == 1;
-            SectionsCard.IsVisible = leftOn && _leftTab == 2;
-            ElementsCard.IsVisible = leftOn && _leftTab == 3;
+            if (LeftTabs.SelectedIndex != _leftTab) LeftTabs.SelectedIndex = _leftTab;
             LCntGroups.Text = $"({p.Groups.Count})";
             LCntPhotos.Text = $"({p.Photos.Count})";
             LCntSections.Text = $"({p.Sections.Count})";
             LCntElements.Text = $"({p.Elements.Count})";
-            LTabGroups.Classes.Set("on", _leftTab == 0); LTabPhotos.Classes.Set("on", _leftTab == 1);
-            LTabSections.Classes.Set("on", _leftTab == 2); LTabElements.Classes.Set("on", _leftTab == 3);
             UpdateSections();
             UpdateGroups();
             UpdatePhotoList();
@@ -1259,7 +1248,7 @@ public partial class MainWindow : Window
     /// <summary>Apre il fotoinserimento al posto della mappa centrale (la colonna di sinistra resta).</summary>
     public async Task OpenPhotoRef(PhotoInsertRef r)
     {
-        _leftTab = 1;
+        SetLeftTab(1);
         if (_ed.Data == null) return;
         if (_photoRef == r && PhotoHost.IsVisible) { _photoView?.Focus(); return; }
         if (!File.Exists(r.Path)) { Fail($"Non trovo la foto «{r.Path}»."); r.Missing = true; UpdatePhotoList(); return; }
@@ -1702,9 +1691,7 @@ public partial class MainWindow : Window
     public void SetSelTab(int t)
     {
         _selTab = t;
-        TabDati.IsVisible = t == 0; TabOpt.IsVisible = t == 1; TabVar.IsVisible = t == 2; TabInfo.IsVisible = t == 3;
-        TabDatiBtn.Classes.Set("on", t == 0); TabOptBtn.Classes.Set("on", t == 1);
-        TabVarBtn.Classes.Set("on", t == 2); TabInfoBtn.Classes.Set("on", t == 3);
+        if (SelTabs.SelectedIndex != t) SelTabs.SelectedIndex = t;
     }
 
 

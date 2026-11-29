@@ -45,7 +45,7 @@ public partial class MainWindow : McpServer.ILiveHost
         McpCopyMenu.Click += async (_, _) =>
         {
             if (!_mcp.Running) { Fail("Il server MCP è spento: attivalo dal menu «Assistente AI»."); return; }
-            if (Clipboard != null) await Clipboard.SetTextAsync(_mcp.Url);
+            if (Clipboard != null) await Avalonia.Input.Platform.ClipboardExtensions.SetTextAsync(Clipboard, _mcp.Url);
             Ok("Indirizzo copiato: " + _mcp.Url + " (trasporto «Streamable HTTP»).");
         };
         McpClaudeMenu.Click += async (_, _) => await ConnectClaude();

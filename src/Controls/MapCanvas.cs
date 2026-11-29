@@ -230,7 +230,7 @@ public class MapCanvas : Control
     void RebuildBackgroundBitmap()
     {
         if (Bounds.Width < 2 || Bounds.Height < 2) return;
-        double scale = VisualRoot?.RenderScaling ?? 1;
+        double scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
         var px = new PixelSize(Math.Max(1, (int)Math.Ceiling(Bounds.Width * scale)), Math.Max(1, (int)Math.Ceiling(Bounds.Height * scale)));
         var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(px, new Vector(96 * scale, 96 * scale));
         using (var c = bmp.CreateDrawingContext()) DrawBackground(c);

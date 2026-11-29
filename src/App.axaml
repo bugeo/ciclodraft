@@ -1,4 +1,4 @@
-<Application xmlns="https://github.com/avaloniaui"
+﻿<Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="CicloDraft.App"
              Name="CicloDraft"
@@ -192,32 +192,36 @@
       <Setter Property="FontSize" Value="12.5" />
     </Style>
 
-    <!-- Schede (Dati | Variatori | Info) -->
-    <Style Selector="Border.tabs">
+    <!-- Schede: TabbedPage di Avalonia 12 (a sinistra Gruppi/Foto/Sezioni/Elementi; nel riquadro dell'elemento Disegna/Opzioni/Variatori/Info) -->
+    <Style Selector="TabbedPage.side, TabbedPage.sel">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="TabbedPage.side ContentPage, TabbedPage.sel ContentPage">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Margin" Value="0,8,0,0" />
+    </Style>
+    <Style Selector="TabbedPage.side /template/ Border#PART_TabStrip, TabbedPage.sel /template/ Border#PART_TabStrip">
       <Setter Property="Background" Value="#14FFFFFF" />
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="3" />
     </Style>
-    <Style Selector="Button.tab">
-      <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="Padding" Value="2,5" />
+    <Style Selector="TabbedPage.side /template/ TabControl TabItem, TabbedPage.sel /template/ TabControl TabItem">
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="2,6" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#18FFFFFF" />
+    <Style Selector="TabbedPage.side /template/ TabControl TabItem">
+      <Setter Property="Padding" Value="2,7" />
+    </Style>
+    <Style Selector="TabbedPage.side /template/ TabControl TabItem:pointerover, TabbedPage.sel /template/ TabControl TabItem:pointerover">
       <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
     </Style>
-    <Style Selector="Button.tab.on">
-      <Setter Property="Background" Value="#FF3A414C" />
+    <Style Selector="TabbedPage.side /template/ TabControl TabItem:selected, TabbedPage.sel /template/ TabControl TabItem:selected">
       <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
       <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-    <Style Selector="Button.tab.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#FF3A414C" />
     </Style>
 
     <Style Selector="Grid.missing ComboBox">
