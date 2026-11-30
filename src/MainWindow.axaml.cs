@@ -143,7 +143,6 @@ public partial class MainWindow : Window
         };
         DivAutoBtn.Click += (_, _) => { if (_ed.Selected is { } se) _ed.SetSelectedDividers(-1, se.DividerStyle); };
         ElementsList.ItemsSource = _rows;
-        TotalsList.ItemsSource = _totals;
 
         OpenGpkgBtn.Click += async (_, _) => await OpenGpkg();
         ClipMenu.Click += (_, _) => OpenClip(Array.Empty<string>());
@@ -313,8 +312,25 @@ public partial class MainWindow : Window
         SignStraightRightMenu.Click += (_, _) => { _ed.StartMarking(MarkingKind.DrittoDestra); Map.Focus(); };
         SignCrossMenu.Click += (_, _) => { _ed.StartMarking(MarkingKind.Pedonale); Map.Focus(); };
         CloseMarkBtn.Click += (_, _) => _ed.SelectMarking(null);
+        // passi carrai
+        ManeuverMenu.Click += (_, _) => { _ed.StartManeuver(); Map.Focus(); };
+        CloseManBtn.Click += (_, _) => _ed.SelectManeuver(null);
+        ManVehicleCombo.SelectionChanged += (_, _) => { if (!_updating && ManVehicleCombo.SelectedIndex >= 0) _ed.SetManeuverVehicle((DrivewayVehicle)ManVehicleCombo.SelectedIndex); };
+        ManReverseBtn.Click += (_, _) => _ed.ReverseManeuver();
+        ManDeleteBtn.Click += (_, _) => _ed.DeleteManeuver();
+        DriveOneWayMenu.Click += (_, _) => { _ed.StartDriveway(false); Map.Focus(); };
+        DriveTwoWayMenu.Click += (_, _) => { _ed.StartDriveway(true); Map.Focus(); };
+        DriveOneWayRadio.IsCheckedChanged += (_, _) => { if (!_updating && DriveOneWayRadio.IsChecked == true) _ed.SetDrivewayTwoWay(false); };
+        DriveTwoWayRadio.IsCheckedChanged += (_, _) => { if (!_updating && DriveTwoWayRadio.IsChecked == true) _ed.SetDrivewayTwoWay(true); };
+        DriveReverseBtn.Click += (_, _) => _ed.ReverseDriveway();
+        CloseDriveBtn.Click += (_, _) => _ed.SelectDriveway(null);
+        DriveVehicleCombo.SelectionChanged += (_, _) => { if (!_updating && DriveVehicleCombo.SelectedIndex >= 0) _ed.SetDriveway(v: (DrivewayVehicle)DriveVehicleCombo.SelectedIndex); };
+        DriveInCheck.IsCheckedChanged += (_, _) => { if (!_updating) _ed.SetDriveway(inn: DriveInCheck.IsChecked == true); };
+        DriveOutCheck.IsCheckedChanged += (_, _) => { if (!_updating) _ed.SetDriveway(outt: DriveOutCheck.IsChecked == true); };
+        DriveDeleteBtn.Click += (_, _) => _ed.DeleteDriveway();
         MarkKindCombo.SelectionChanged += (_, _) => { if (!_updating && MarkKindCombo.SelectedIndex >= 0) _ed.SetMarkingKind((MarkingKind)MarkKindCombo.SelectedIndex); };
         MarkWidthBox.ValueChanged += (_, _) => { if (!_updating && MarkWidthBox.Value is { } v) _ed.SetMarkingWidth((double)v); };
+        MarkDepthBox.ValueChanged += (_, _) => { if (!_updating && MarkDepthBox.Value is { } v) _ed.SetMarkingDepth((double)v); };
         MarkRotLeftBtn.Click += (_, _) => _ed.RotateMarking(15);
         MarkRotRightBtn.Click += (_, _) => _ed.RotateMarking(-15);
         MarkFlipBtn.Click += (_, _) => _ed.RotateMarking(180);
@@ -393,7 +409,9 @@ public partial class MainWindow : Window
         switch (e.Key)
         {
             case Key.Escape:
-                if (_ed.Mode == Mode.PlaceMarking) { _ed.Mode = Mode.Idle; _ed.Message = "Segnaletica annullata."; _ed.NotifyAll(); e.Handled = true; break; }
+                if (_ed.Mode is Mode.PlaceMarking or Mode.PlaceDriveway or Mode.PlaceManeuver) { _ed.CancelDraft(); e.Handled = true; break; }
+                if (_ed.SelectedManeuver != null && _ed.Mode == Mode.Idle) { _ed.SelectManeuver(null); e.Handled = true; break; }
+                if (_ed.SelectedDriveway != null && _ed.Mode == Mode.Idle) { _ed.SelectDriveway(null); e.Handled = true; break; }
                 if (_ed.SelectedMarking != null && _ed.Mode == Mode.Idle) { _ed.SelectMarking(null); e.Handled = true; break; }
                 if (_ed.AssignGroup != 0 && _ed.FindGroup(_ed.AssignGroup) is { } ag) { _ed.ToggleAssign(ag); e.Handled = true; break; }
                 if (Map.Tool != MapCanvas.NoteTool.None && _ed.Mode == Mode.Idle) { SetNoteTool(MapCanvas.NoteTool.None); e.Handled = true; break; }
@@ -407,15 +425,22 @@ public partial class MainWindow : Window
                 if (_ed.Mode == Mode.EditLine) _ed.FinishEditLine();
                 else if (_ed.Mode == Mode.Trace) _ed.TraceFinish();
                 else if (_ed.Mode == Mode.PickRange) _ed.ConfirmRange();
+                else if (_ed.Mode == Mode.PlaceMarking) _ed.FinishCrossing();
+                else if (_ed.Mode == Mode.PlaceManeuver) _ed.FinishManeuver();
                 else if (_ed.Mode is Mode.SetWidth or Mode.PickOther) { if (_typeChosen) _ed.Commit(); }
                 e.Handled = true; break;
             case Key.Back:
                 if (_ed.Mode == Mode.Trace) { _ed.TraceUndo(); e.Handled = true; }
+                else if (_ed.Mode == Mode.PlaceMarking) { _ed.CrossUndo(); e.Handled = true; }
+                else if (_ed.Mode == Mode.PlaceManeuver) { _ed.ManeuverUndo(); e.Handled = true; }
+                else if (_ed.Mode == Mode.PlaceDriveway && _ed.DrivewayPts.Count > 0) { _ed.DrivewayPts.RemoveAt(_ed.DrivewayPts.Count - 1); _ed.NotifyRedraw(); e.Handled = true; }
                 break;
             case Key.Delete:
                 if (_ed.Mode == Mode.EditLine) { _ed.DeleteKeyPoint(); e.Handled = true; break; }
                 if (_ed.Mode == Mode.Idle && _ed.Selected != null) { _ed.DeleteSelected(); e.Handled = true; }
                 else if (_ed.Mode == Mode.Idle && _ed.SelectedMarking != null) { _ed.DeleteMarking(); e.Handled = true; }
+                else if (_ed.Mode == Mode.Idle && _ed.SelectedDriveway != null) { _ed.DeleteDriveway(); e.Handled = true; }
+                else if (_ed.Mode == Mode.Idle && _ed.SelectedManeuver != null) { _ed.DeleteManeuver(); e.Handled = true; }
                 break;
             case Key.Add or Key.OemPlus:
                 if (_ed.Selected != null) { Nudge(0.1); e.Handled = true; }
@@ -595,7 +620,8 @@ public partial class MainWindow : Window
             if (editGroup) SaveGroupText.Text = $"Salva gruppo «{_ed.FindGroup(_ed.AssignGroup)!.Name}»";
             NewGroupFromSelBtn.IsVisible = AddToGroupBtn.IsVisible = groupSel;
             AddToGroupBtn.IsEnabled = p.Groups.Count > 0;
-            MapAddBtn.IsVisible = hasData && _layersConfirmed && !_addOpen && _ed.Mode == Mode.Idle && !groupSel && !editGroup;
+            MapAddBtn.IsVisible = hasData && _layersConfirmed && !_addOpen && _ed.Mode == Mode.Idle && !groupSel && !editGroup && _ed.SelectedMarking == null && _ed.SelectedDriveway == null && _ed.SelectedManeuver == null;
+            MapDriveBtn.IsVisible = MapAddBtn.IsVisible;
             ShowGroupsBtn.IsVisible = MapAddBtn.IsVisible;
             MapSignBtn.IsVisible = MapAddBtn.IsVisible;
             ShowGroupsIcon.Data = (Avalonia.Media.Geometry)this.FindResource(Map.ShowGroups ? "IconEye" : "IconEyeOff")!;
@@ -696,13 +722,49 @@ public partial class MainWindow : Window
             if (mk != null)
             {
                 if (MarkKindCombo.SelectedIndex != (int)mk.Kind) MarkKindCombo.SelectedIndex = (int)mk.Kind;
-                MarkWidthRow.IsVisible = mk.Kind is MarkingKind.Stop or MarkingKind.Pedonale;
-                MarkWidthLabel.Text = mk.Kind == MarkingKind.Pedonale ? "Larghezza dell'attraversamento (m)" : "Lunghezza della linea di arresto (m)";
+                MarkWidthRow.IsVisible = mk.Kind == MarkingKind.Stop || mk.Kind == MarkingKind.Pedonale && mk.Path == null;
+                MarkPathNote.IsVisible = MarkDepthRow.IsVisible = mk.Kind == MarkingKind.Pedonale;
+                if (!MarkDepthBox.IsFocused) MarkDepthBox.Value = (decimal)Math.Round(mk.Depth, 2);
+                MarkWidthLabel.Text = mk.Kind == MarkingKind.Pedonale ? "Lunghezza dell'attraversamento, da bordo a bordo (m)" : "Lunghezza della linea di arresto (m)";
                 if (!MarkWidthBox.IsFocused) MarkWidthBox.Value = (decimal)Math.Round(mk.Width, 2);
+            }
+            var dw = _ed.SelectedDriveway;
+            if (dw != null && !p.Driveways.Contains(dw)) { _ed.SelectedDriveway = dw = null; }
+            DriveCard.IsVisible = dw != null && s == null && !editingLine;
+            if (dw != null)
+            {
+                DrivewayCalc.Ensure(dw, p);
+                if (DriveVehicleCombo.SelectedIndex != (int)dw.Vehicle) DriveVehicleCombo.SelectedIndex = (int)dw.Vehicle;
+                bool upd = _updating; _updating = true;
+                DriveInCheck.IsChecked = dw.In; DriveOutCheck.IsChecked = dw.Out;
+                DriveOneWayRadio.IsChecked = !dw.TwoWay; DriveTwoWayRadio.IsChecked = dw.TwoWay;
+                _updating = upd;
+                DriveInfo.Text = dw.Problem ?? $"Area di manovra {(dw.Area?.Area ?? 0):0.0} m² · gambo {V2.Dist(dw.G, dw.Lanes[0].J):0.0} m";
+                DriveConflicts.Text = dw.Conflicts.Count == 0
+                    ? (dw.Problem == null ? "✓ Nessuna sosta nell'area di manovra." : "")
+                    : "✕ L'area di manovra attraversa: " + string.Join(", ", dw.Conflicts.Select(c => $"{c.el.Name} ({c.area:0.0} m²)"));
+                DriveConflicts.Foreground = dw.Conflicts.Count == 0 ? Avalonia.Media.Brushes.SeaGreen : Avalonia.Media.Brushes.IndianRed;
+            }
+            var mn = _ed.SelectedManeuver;
+            if (mn != null && !p.Maneuvers.Contains(mn)) { _ed.SelectedManeuver = mn = null; }
+            ManCard.IsVisible = mn != null && s == null && !editingLine;
+            if (mn != null)
+            {
+                ManeuverCalc.Ensure(mn, p, _ed.Data);
+                bool upd = _updating; _updating = true;
+                if (ManVehicleCombo.SelectedIndex != (int)mn.Vehicle) ManVehicleCombo.SelectedIndex = (int)mn.Vehicle;
+                _updating = upd;
+                ManInfo.Text = mn.Problem ?? $"Percorso {mn.Length:0.0} m · ingombro {(mn.Area?.Area ?? 0):0.0} m²";
+                var bad = new List<string>();
+                foreach (var c in mn.Conflicts) bad.Add($"{c.el.Name} ({c.area:0.0} m²)");
+                if (mn.BuildingArea > 0.05) bad.Add($"edifici ({mn.BuildingArea:0.0} m²)");
+                ManConflicts.Text = (bad.Count == 0 ? (mn.Problem == null ? "✓ L'ingombro resta sulla strada." : "") : "✕ L'ingombro attraversa: " + string.Join(", ", bad))
+                    + (mn.Tight.Count > 0 ? $"\n✕ {mn.Tight.Count} curv{(mn.Tight.Count == 1 ? "a troppo stretta" : "e troppo strette")}: i tratti vicini sono troppo corti per girare con il raggio del mezzo (allontana i punti, o serve una manovra in più tempi)." : "");
+                ManConflicts.Foreground = bad.Count == 0 && mn.Tight.Count == 0 ? Avalonia.Media.Brushes.SeaGreen : Avalonia.Media.Brushes.IndianRed;
             }
             // i riquadri di destra galleggiano sulla mappa e compaiono solo quando servono
             RightHintCard.IsVisible = false;
-            RightPanel.IsVisible = (AddCard.IsVisible || SelPanel.IsVisible || EditLineCard.IsVisible || MarkCard.IsVisible) && !Map3D.IsVisible;
+            RightPanel.IsVisible = (AddCard.IsVisible || SelPanel.IsVisible || EditLineCard.IsVisible || MarkCard.IsVisible || DriveCard.IsVisible || ManCard.IsVisible) && !Map3D.IsVisible;
             NoteTools.IsVisible = hasData;
             PenBtn.IsVisible = TextBtn.IsVisible = hasData && _layersConfirmed && !Map3D.IsVisible;
             // i pulsanti in basso a destra restano fermi: il riquadro di destra si ferma sopra di loro
@@ -713,7 +775,7 @@ public partial class MainWindow : Window
             bool leftOn = _ed.Data != null && _layersConfirmed;
             // una sezione aperta (dalla mappa o appena disegnata) mostra la scheda delle sezioni
             if (_ed.SelectedSection?.Id != _lastSecTab) { _lastSecTab = _ed.SelectedSection?.Id; if (_lastSecTab != null) _leftTab = 2; }
-            TotalsCard.IsVisible = LeftTabs.IsVisible = leftOn;
+            LeftTabs.IsVisible = leftOn;
             // un riquadro alla volta, scelto con le schede (con il numero di voci)
             if (LeftTabs.SelectedIndex != _leftTab) LeftTabs.SelectedIndex = _leftTab;
             LCntGroups.Text = $"({p.Groups.Count})";

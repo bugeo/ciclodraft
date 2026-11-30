@@ -374,7 +374,8 @@ public static class McpServer
             {
                 ["tipo"] = Prop("string", "Tipo di segnale", new JsonArray("Stop", "Dritto", "Destra", "DrittoDestra", "Pedonale")),
                 ["punto"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "number" }, ["description"] = "[E, N] nel sistema di riferimento del GeoPackage" },
-                ["gira"] = Prop("boolean", "true = nel verso opposto a quello proposto")
+                ["gira"] = Prop("boolean", "true = nel verso opposto a quello proposto"),
+                ["percorso"] = new JsonObject { ["type"] = "array", ["description"] = "Solo strisce pedonali: punti [E, N] del tracciato dell'attraversamento, da un lato all'altro della strada (se c'è, «punto» è ignorato)", ["items"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "number" } } }
             }, new[] { "tipo", "punto" }),
         Tool("elenco_segnaletica", "Elenco segnaletica", "I segnali orizzontali posati: id, tipo, posizione [E, N] e direzione di marcia (gradi, 0 = Est, antiorario).",
             new JsonObject(), Array.Empty<string>(), readOnly: true),
@@ -579,7 +580,13 @@ public static class McpServer
                 var pt = a["punto"] as JsonArray ?? throw new ToolError("Manca il parametro «punto».");
                 var o = Ed.Data!.Origin;
                 var w = new V2(pt[0]!.GetValue<double>() - o.X, pt[1]!.GetValue<double>() - o.Y);
-                Ed.StartMarking(kind); Ed.PlaceMarkingAt(w);
+                Ed.StartMarking(kind);
+                if (kind == MarkingKind.Pedonale && a["percorso"] is JsonArray path && path.Count >= 2)
+                {
+                    foreach (var q in path) if (q is JsonArray qa && qa.Count >= 2) Ed.CrossPts.Add(new V2(qa[0]!.GetValue<double>() - o.X, qa[1]!.GetValue<double>() - o.Y));
+                    Ed.FinishCrossing();
+                }
+                else Ed.PlaceMarkingAt(w);
                 var m = Ed.SelectedMarking!;
                 if (OptBool(a, "gira") == true) Ed.RotateMarking(180);
                 return MarkingInfo(m);

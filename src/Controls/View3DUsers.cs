@@ -472,6 +472,9 @@ public partial class View3D
     static Mesh BuildUsers(Project p, out int count, out List<(double x, double y, double z, double h)> pts)
     {
         var b = new Builder();
+        var laneAreas = p.Shown.Where(x => x.Type is ElementType.Corsia or ElementType.CorsiaDoppia && x.Error == null && x.Polygon.Count >= 3)
+                               .Select(x => Project.ToNts(x.Polygon)).Where(g => g != null).Select(g => g!.IsValid ? (NetTopologySuite.Geometries.Geometry)g : g.Buffer(0)).ToList();
+        static double SafeOverlap(NetTopologySuite.Geometries.Geometry a, NetTopologySuite.Geometries.Geometry c) { try { return a.Intersection(c).Area; } catch { return 0; } }
         foreach (var e in p.Shown)
         {
             if (e.Error != null || e.Polygon.Count < 3) continue;
@@ -490,6 +493,12 @@ public partial class View3D
                 case ElementType.Carreggiata or ElementType.Corsia or ElementType.CorsiaDoppia:
                 {
                     if (L < 6) break;
+                    // i veicoli stanno sulle corsie: una carreggiata con delle corsie disegnate sopra resta libera
+                    if (e.Type == ElementType.Carreggiata && Project.ToNts(e.Polygon) is { } cg)
+                    {
+                        var cgv = cg.IsValid ? (NetTopologySuite.Geometries.Geometry)cg : cg.Buffer(0);
+                        if (laneAreas.Any(la => la.EnvelopeInternal.Intersects(cgv.EnvelopeInternal) && SafeOverlap(la, cgv) > 1.0)) break;
+                    }
                     int lanes = Math.Max(1, e.EffectiveDividers + 1);
                     for (int i = 0; i < lanes; i++)
                     {

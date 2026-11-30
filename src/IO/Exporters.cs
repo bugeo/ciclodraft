@@ -55,6 +55,9 @@ public static class DxfWriter
             ["CD_INTERASSI"] = 1,
             ["CD_SEGNALETICA"] = 7,
             ["CD_TESTI"] = 7,
+            ["CD_PASSI_CARRAI"] = 1,
+            ["CD_MANOVRE"] = 30,
+            ["CD_MANOVRE_TRACCIATI"] = 1,
         };
         foreach (ElementType t in Enum.GetValues<ElementType>()) layers[LayerFor(t)] = ColorFor(t);
 
@@ -66,6 +69,27 @@ public static class DxfWriter
             box = box.Union(BBox.Of(e.Points));
         }
 
+        // passi carrai: apertura e area di manovra
+        foreach (var d in p.Driveways)
+        {
+            DrivewayCalc.Ensure(d, p);
+            Poly(ents, "CD_PASSI_CARRAI", new List<V2> { d.G, d.StemEnd }, false, o);
+            foreach (var l in d.Lanes) Poly(ents, "CD_PASSI_CARRAI", new List<V2> { l.Tail, l.Head }, false, o);
+            if (d.Area != null)
+                for (int gi = 0; gi < d.Area.NumGeometries; gi++)
+                    if (d.Area.GetGeometryN(gi) is NetTopologySuite.Geometries.Polygon ap)
+                        Poly(ents, "CD_MANOVRE", ap.ExteriorRing.Coordinates.Take(ap.ExteriorRing.NumPoints - 1).Select(c => new V2(c.X, c.Y)).ToList(), true, o);
+        }
+        // manovre dei mezzi: tracciato e ingombro
+        foreach (var m in p.Maneuvers)
+        {
+            ManeuverCalc.Ensure(m, p, data);
+            Poly(ents, "CD_MANOVRE_TRACCIATI", m.Smooth.Count >= 2 ? m.Smooth : m.Path, false, o);
+            if (m.Area != null)
+                for (int gi = 0; gi < m.Area.NumGeometries; gi++)
+                    if (m.Area.GetGeometryN(gi) is NetTopologySuite.Geometries.Polygon ap)
+                        Poly(ents, "CD_MANOVRE", ap.ExteriorRing.Coordinates.Take(ap.ExteriorRing.NumPoints - 1).Select(c => new V2(c.X, c.Y)).ToList(), true, o);
+        }
         // segnaletica orizzontale posata a mano: contorni chiusi (con i buchi delle lettere)
         foreach (var m in p.Markings)
             foreach (var poly in m.Shapes())

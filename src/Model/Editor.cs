@@ -3,7 +3,7 @@ using CicloDraft.IO;
 
 namespace CicloDraft.Model;
 
-public enum Mode { Idle, Trace, PickBase, PickRange, SetWidth, PickOther, EditLine, PickVar, PickSection, PlaceMarking }
+public enum Mode { Idle, Trace, PickBase, PickRange, SetWidth, PickOther, EditLine, PickVar, PickSection, PlaceMarking, PlaceDriveway, PlaceManeuver }
 
 /// <summary>Punto agganciato: su un muro/livello dei dati (Layer, Ring) oppure su una linea del progetto (Line, Key).</summary>
 public record SnapInfo(V2 P, GpkgLayer? Layer, int Ring, double RingStation, bool Vertex, Ring? Line = null, string? Key = null)
@@ -940,7 +940,9 @@ public partial class Editor
     public void CancelDraft(bool notify = true)
     {
         if (Mode == Mode.PickSection) { Mode = Mode.Idle; SectionA = null; Message = "Sezione annullata."; }
-        if (Mode == Mode.PlaceMarking) { Mode = Mode.Idle; Message = "Segnaletica annullata."; }
+        if (Mode == Mode.PlaceMarking) { Mode = Mode.Idle; CrossPts.Clear(); Message = "Segnaletica annullata."; }
+        if (Mode == Mode.PlaceDriveway) { Mode = Mode.Idle; DrivewayPts.Clear(); Message = "Passo carraio annullato."; }
+        if (Mode == Mode.PlaceManeuver) { Mode = Mode.Idle; ManeuverPts.Clear(); Message = "Manovra annullata."; }
         ClearPick();
         if (Mode == Mode.PickVar) { Mode = Mode.Idle; VarStart = null; Message = "Variatore annullato."; }
         if (Mode is Mode.PickBase or Mode.PickRange or Mode.SetWidth or Mode.PickOther)
@@ -998,14 +1000,14 @@ public partial class Editor
         Selected = ElementAt(w);
         ClearPick();
         if (Selected != null) SelectedSection = null;
-        SelectedMarking = null;
+        SelectedMarking = null; SelectedDriveway = null; SelectedManeuver = null;
         NotifyAll();
     }
 
     public void Select(Element? e)
     {
         if (!ReferenceEquals(e, Selected)) { VarSel = -1; if (Mode == Mode.PickVar) { Mode = Mode.Idle; VarStart = null; } }
-        if (e != null) { SelectedSection = null; SelectedMarking = null; }
+        if (e != null) { SelectedSection = null; SelectedMarking = null; SelectedDriveway = null; SelectedManeuver = null; }
         ClearPick();
         Selected = e; NotifyAll();
     }
@@ -1319,7 +1321,7 @@ public partial class Editor
         NotifyAll();
     }
 
-    public void SelectSection(CrossSection? s) { SelectedSection = s; if (s != null) { Selected = null; SelectedMarking = null; } NotifyAll(); }
+    public void SelectSection(CrossSection? s) { SelectedSection = s; if (s != null) { Selected = null; SelectedMarking = null; SelectedDriveway = null; SelectedManeuver = null; } NotifyAll(); }
 
     public void FlipSection()
     {

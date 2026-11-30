@@ -224,22 +224,6 @@
             </ContentPage>
           </TabbedPage>
 
-          <Border x:Name="TotalsCard" Classes="card" IsVisible="False">
-            <StackPanel Spacing="6">
-              <TextBlock Classes="sectionTitle" Text="Totali per tipo" />
-              <ItemsControl x:Name="TotalsList">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="local:TotalRow">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,2">
-                      <Border Width="10" Height="10" CornerRadius="2" Background="{Binding Swatch}" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12" TextWrapping="Wrap" />
-                      <TextBlock Grid.Column="2" Text="{Binding Value}" FontSize="12" FontFeatures="+tnum" Foreground="{StaticResource TextPrimary}" />
-                    </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </Border>
 
           <Border x:Name="ViewHelp" Padding="2,4">
             <StackPanel Spacing="4">
@@ -271,6 +255,17 @@
               <MenuItem x:Name="SignRightMenu" Header="Freccia a destra" />
               <MenuItem x:Name="SignStraightRightMenu" Header="Freccia dritto e a destra" />
               <MenuItem x:Name="SignCrossMenu" Header="Strisce pedonali" />
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+        <Button x:Name="MapDriveBtn" Classes="mapbtn" Content="＋  Ingombri" IsVisible="False" Padding="14,9" FontSize="13.5" ToolTip.Tip="Spazio che serve ai mezzi: passi carrai e manovre">
+          <Button.Flyout>
+            <MenuFlyout Placement="Bottom">
+              <MenuItem Header="Passo carraio">
+                <MenuItem x:Name="DriveOneWayMenu" Header="Su strada a senso unico" />
+                <MenuItem x:Name="DriveTwoWayMenu" Header="Su strada a doppio senso" />
+              </MenuItem>
+              <MenuItem x:Name="ManeuverMenu" Header="Manovra mezzo" />
             </MenuFlyout>
           </Button.Flyout>
         </Button>
@@ -706,6 +701,66 @@
                 </TabbedPage>
               </StackPanel>
             </Border>
+            <!-- manovra di un mezzo selezionata -->
+            <Border x:Name="ManCard" Classes="card" IsVisible="False">
+              <StackPanel Spacing="8">
+                <DockPanel>
+                  <Button x:Name="CloseManBtn" DockPanel.Dock="Right" Classes="transparent" Content="✕" Padding="8,2" VerticalAlignment="Center" ToolTip.Tip="Chiudi" />
+                  <TextBlock Classes="sectionTitle" Text="Manovra mezzo" VerticalAlignment="Center" />
+                </DockPanel>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <TextBlock Classes="k" Text="Mezzo" VerticalAlignment="Center" />
+                  <ComboBox x:Name="ManVehicleCombo" Grid.Column="1" Width="150" FontSize="12.5">
+                    <ComboBoxItem>Auto (4,50 m)</ComboBoxItem>
+                    <ComboBoxItem>Furgone (5,50 m)</ComboBoxItem>
+                  </ComboBox>
+                </Grid>
+                <Button x:Name="ManReverseBtn" Classes="wide" Content="⇄ Inverti il verso del percorso" ToolTip.Tip="Il mezzo percorre il tracciato dall'altra parte" />
+                <TextBlock x:Name="ManInfo" Classes="note" TextWrapping="Wrap" />
+                <TextBlock x:Name="ManConflicts" TextWrapping="Wrap" FontSize="12.5" />
+                <TextBlock Classes="note" TextWrapping="Wrap" Text="La linea è il percorso del centro dell'asse anteriore: negli angoli tra i punti cliccati diventa una curva con il raggio di sterzata del mezzo; le ruote posteriori tagliano le curve all'interno. Trascina i punti per modificarla, doppio clic sulla linea aggiunge un punto, Ctrl+clic su un punto lo toglie; trascina la linea per spostarla. I cerchi rossi segnano gli angoli dove i tratti sono troppo corti per la curva. Canc la elimina." />
+                <Button x:Name="ManDeleteBtn" Classes="wide">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" />
+                    <TextBlock Text="Elimina manovra" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Border>
+            <!-- passo carraio selezionato -->
+            <Border x:Name="DriveCard" Classes="card" IsVisible="False">
+              <StackPanel Spacing="8">
+                <DockPanel>
+                  <Button x:Name="CloseDriveBtn" DockPanel.Dock="Right" Classes="transparent" Content="✕" Padding="8,2" VerticalAlignment="Center" ToolTip.Tip="Chiudi" />
+                  <TextBlock Classes="sectionTitle" Text="Passo carraio" VerticalAlignment="Center" />
+                </DockPanel>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <TextBlock Classes="k" Text="Veicolo di riferimento" VerticalAlignment="Center" />
+                  <ComboBox x:Name="DriveVehicleCombo" Grid.Column="1" Width="150" FontSize="12.5">
+                    <ComboBoxItem>Auto (4,50 m)</ComboBoxItem>
+                    <ComboBoxItem>Furgone (5,50 m)</ComboBoxItem>
+                  </ComboBox>
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <CheckBox x:Name="DriveInCheck" Content="Entrata" />
+                  <CheckBox x:Name="DriveOutCheck" Content="Uscita" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <RadioButton x:Name="DriveOneWayRadio" GroupName="drivesenso" Content="Senso unico" />
+                  <RadioButton x:Name="DriveTwoWayRadio" GroupName="drivesenso" Content="Doppio senso" />
+                </StackPanel>
+                <Button x:Name="DriveReverseBtn" Classes="wide" Content="⇄ Inverti il senso di marcia" ToolTip.Tip="Gira le frecce delle corsie" />
+                <TextBlock x:Name="DriveInfo" Classes="note" TextWrapping="Wrap" />
+                <TextBlock x:Name="DriveConflicts" TextWrapping="Wrap" FontSize="12.5" />
+                <TextBlock Classes="note" TextWrapping="Wrap" Text="Trascina i pallini: il cancello, l'incrocio con ogni corsia (sposta la corsia) e la coda della freccia; trascina la punta della freccia per girare la corsia o allungarla. Il veicolo arriva dalla coda ed esce verso la punta. Trascina una linea per spostare tutto. In rosso le parti di sosta che il veicolo deve attraversare. Canc lo elimina." />
+                <Button x:Name="DriveDeleteBtn" Classes="wide">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" />
+                    <TextBlock Text="Elimina passo carraio" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Border>
             <!-- segnaletica orizzontale selezionata -->
             <Border x:Name="MarkCard" Classes="card" IsVisible="False">
               <StackPanel Spacing="8">
@@ -724,6 +779,10 @@
                   <TextBlock x:Name="MarkWidthLabel" Classes="k" Text="Lunghezza della linea di arresto (m)" VerticalAlignment="Center" TextWrapping="Wrap" />
                   <NumericUpDown x:Name="MarkWidthBox" Grid.Column="1" Width="120" Minimum="1" Maximum="40" Increment="0.25" FormatString="0.00" FontSize="12" />
                 </Grid>
+                <Grid x:Name="MarkDepthRow" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <TextBlock Classes="k" Text="Larghezza dell'attraversamento (lunghezza delle strisce, m)" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <NumericUpDown x:Name="MarkDepthBox" Grid.Column="1" Width="120" Minimum="1" Maximum="10" Increment="0.5" FormatString="0.00" FontSize="12" />
+                </Grid>
                 <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
                   <Button x:Name="MarkRotLeftBtn" Classes="wide" Content="⟲ 15°" ToolTip.Tip="Ruota di 15° in senso antiorario" />
                   <Button x:Name="MarkFlipBtn" Grid.Column="1" Classes="wide" Content="⇅ 180°" ToolTip.Tip="Gira il segnale nell'altro verso di marcia" />
@@ -731,6 +790,7 @@
                 </Grid>
                 <Button x:Name="MarkAlignBtn" Classes="wide" Content="Allinea alla corsia" ToolTip.Tip="Rimette il segnale al centro della corsia sotto di lui, nel verso di marcia" />
                 <TextBlock Classes="note" Text="Trascinalo sulla mappa per spostarlo. Canc lo elimina." />
+                <TextBlock x:Name="MarkPathNote" Classes="note" TextWrapping="Wrap" Text="Tracciato: trascina i pallini per spostare i punti; doppio clic sulla linea aggiunge un punto, Ctrl+clic su un punto lo toglie." />
                 <Button x:Name="MarkDeleteBtn" Classes="wide">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" />

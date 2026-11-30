@@ -112,7 +112,7 @@ public partial class View3D : Control
             h.Add(e.Id); h.Add((int)e.Type); h.Add(e.Polygon.Count); h.Add(e.Height); h.Add(e.Separated); h.Add(e.Dividers); h.Add((int)e.DividerStyle); h.Add(e.OneWay);
             foreach (var q in e.Polygon) { h.Add(Math.Round(q.X, 2)); h.Add(Math.Round(q.Y, 2)); }
         }
-        foreach (var m in p.Markings) { h.Add((int)m.Kind); h.Add(Math.Round(m.Pos.X, 2)); h.Add(Math.Round(m.Pos.Y, 2)); h.Add(Math.Round(m.Angle, 3)); h.Add(Math.Round(m.Width, 2)); }
+        foreach (var m in p.Markings) { h.Add((int)m.Kind); h.Add(Math.Round(m.Pos.X, 2)); h.Add(Math.Round(m.Pos.Y, 2)); h.Add(Math.Round(m.Angle, 3)); h.Add(Math.Round(m.Width, 2)); if (m.Path != null) foreach (var q in m.Path) { h.Add(Math.Round(q.X, 2)); h.Add(Math.Round(q.Y, 2)); } }
         return h.ToHashCode().ToString();
     }
 

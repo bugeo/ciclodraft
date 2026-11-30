@@ -383,6 +383,110 @@ public class MapCanvas : Control
         return g;
     }
 
+    static IEnumerable<NetTopologySuite.Geometries.Polygon> Polys(NetTopologySuite.Geometries.Geometry? g)
+    {
+        if (g == null) yield break;
+        for (int i = 0; i < g.NumGeometries; i++)
+            if (g.GetGeometryN(i) is NetTopologySuite.Geometries.Polygon pp && !pp.IsEmpty) yield return pp;
+    }
+    static readonly IBrush DriveFill = B("#FF9800", 0x55), DriveLine = B("#E65100"), DriveBad = B("#E53935", 0xA0), DriveBadLine = B("#C62828");
+
+    /// <summary>Passi carrai: area di manovra (arancio), parti di sosta da lasciare libere (rosso), apertura e verso.</summary>
+    void DrawDriveways(DrawingContext ctx, Editor ed)
+    {
+        foreach (var d in ed.Project.Driveways)
+        {
+            DrivewayCalc.Ensure(d, ed.Project);
+            bool sel = !Print && ReferenceEquals(d, ed.SelectedDriveway);
+            if (d.Area != null)
+                ctx.DrawGeometry(DriveFill, P(DriveLine, sel ? 1.6 : 1, new DashStyle(new double[] { 5, 3 }, 0), PenLineCap.Flat), Shapes(Polys(d.Area)));
+            foreach (var c in d.Conflicts)
+                ctx.DrawGeometry(DriveBad, P(DriveBadLine, 1.6), Shapes(Polys(c.part)));
+            DrawDrivewayT(ctx, d, d.Problem != null ? DriveBadLine : sel ? SelBrush : DriveTBrush, sel, false);
+        }
+        if (!Print && ed.Mode == Mode.PlaceDriveway && ed.DrivewayPts.Count > 0)
+        {
+            var mouse = ed.Snap?.P ?? ed.Mouse ?? ed.DrivewayPts[^1];
+            if (ed.DrivewayPreview(mouse) is { } pv) DrawDrivewayT(ctx, pv, SelBrush, false, true);
+            else foreach (var q in ed.DrivewayPts) ctx.DrawEllipse(Brushes.White, P(SelBrush, 2), new Point(q.X, q.Y), 4 / _s, 4 / _s);
+        }
+    }
+
+    static readonly IBrush DriveTBrush = B("#D32F2F"), ManFill = B("#7E57C2", 0x50), ManLine = B("#5E35B1");
+
+    /// <summary>Manovre dei mezzi: ingombro (viola), parti su elementi ed edifici (rosso), tracciato con la freccia, sagome del mezzo.</summary>
+    void DrawManeuvers(DrawingContext ctx, Editor ed)
+    {
+        foreach (var m in ed.Project.Maneuvers)
+        {
+            ManeuverCalc.Ensure(m, ed.Project, ed.Data);
+            bool sel = !Print && ReferenceEquals(m, ed.SelectedManeuver);
+            if (m.Area != null)
+                ctx.DrawGeometry(ManFill, P(ManLine, sel ? 1.6 : 1, new DashStyle(new double[] { 5, 3 }, 0), PenLineCap.Flat), Shapes(Polys(m.Area)));
+            foreach (var c in m.Conflicts) ctx.DrawGeometry(DriveBad, P(DriveBadLine, 1.6), Shapes(Polys(c.part)));
+            if (m.BuildingHit != null) ctx.DrawGeometry(DriveBad, P(DriveBadLine, 1.6), Shapes(Polys(m.BuildingHit)));
+            var br = sel ? SelBrush : ManLine;
+            foreach (var body in new[] { m.StartBody, m.EndBody })
+                if (body.Count >= 3) ctx.DrawGeometry(null, P(br, 1.4), Line(body, true));
+            if (sel && ed.Mode == Mode.Idle && m.Path.Count >= 3)
+                ctx.DrawGeometry(null, P(SelBrush, 1, new DashStyle(new double[] { 3, 3 }, 0), PenLineCap.Flat), Line(m.Path));
+            DrawManeuverPath(ctx, m.Smooth.Count >= 2 ? m.Smooth : m.Path, br, sel ? 2.6 : 2, false);
+            foreach (var q in m.Tight)
+            {
+                // cartello di pericolo: cerchio bianco con il bordo rosso e il punto esclamativo
+                ctx.DrawEllipse(Brushes.White, P(DriveBadLine, 3), new Point(q.X, q.Y), 10 / _s, 10 / _s);
+                var up = (ToWorld(new Point(0, -10)) - ToWorld(new Point(0, 0))).Norm();
+                ctx.DrawGeometry(null, P(DriveBadLine, 2.6, null, PenLineCap.Round), Line(new List<V2> { q + up * (5.5 / _s), q - up * (0.5 / _s) }));
+                ctx.DrawEllipse(DriveBadLine, null, new Point(q.X - up.X * 4.5 / _s, q.Y - up.Y * 4.5 / _s), 1.5 / _s, 1.5 / _s);
+            }
+            if (sel && ed.Mode == Mode.Idle)
+                foreach (var q in m.Path) ctx.DrawEllipse(Brushes.White, P(SelBrush, 2), new Point(q.X, q.Y), 5 / _s, 5 / _s);
+        }
+        if (!Print && ed.Mode == Mode.PlaceManeuver && ed.ManeuverPts.Count > 0)
+        {
+            var pts = new List<V2>(ed.ManeuverPts);
+            if (ed.Mouse is { } mm) pts.Add(ed.Snap?.P ?? mm);
+            pts = PL.Dedup(pts);
+            if (pts.Count >= 3) ctx.DrawGeometry(null, P(SelBrush, 1, new DashStyle(new double[] { 3, 3 }, 0), PenLineCap.Flat), Line(pts));
+            var (_, _, pwb, _, pR) = DrivewayCalc.Dims(DrivewayVehicle.Auto);
+            DrawManeuverPath(ctx, ManeuverCalc.Fillet(pts, Math.Sqrt(pR * pR + pwb * pwb), new List<V2>()), SelBrush, 2.2, true);
+            foreach (var q in ed.ManeuverPts) ctx.DrawEllipse(Brushes.White, P(SelBrush, 1.6), new Point(q.X, q.Y), 4 / _s, 4 / _s);
+        }
+    }
+
+    void DrawManeuverPath(DrawingContext ctx, List<V2> path, IBrush br, double w, bool ghost)
+    {
+        if (path.Count < 2) return;
+        ctx.DrawGeometry(null, P(br, w, ghost ? new DashStyle(new double[] { 4, 3 }, 0) : null, PenLineCap.Round), Line(path));
+        var head = path[^1]; var t = (path[^1] - path[^2]).Norm();
+        if (t.Len < 0.5) return;
+        double ah = 14 / _s, aw = 6 / _s; var b0 = head - t * ah; var ln = t.LeftNormal;
+        ctx.DrawGeometry(br, null, Line(new List<V2> { head, b0 + ln * aw, b0 - ln * aw }, true, true));
+    }
+
+    /// <summary>La T del passo carraio: gambo dal cancello alle corsie, corsie con la freccia del verso di marcia, pallini da trascinare.</summary>
+    void DrawDrivewayT(DrawingContext ctx, Driveway d, IBrush br, bool sel, bool ghost)
+    {
+        var dash = ghost ? new DashStyle(new double[] { 4, 3 }, 0) : null;
+        double lw = sel ? 3 : 2.4;
+        ctx.DrawGeometry(null, P(br, lw, dash, PenLineCap.Round), Line(new List<V2> { d.G, d.StemEnd }));
+        // cancello: barra corta di traverso al gambo
+        var n = d.Inward; var gt = n.LeftNormal; double gw = 1.5;
+        ctx.DrawGeometry(null, P(br, lw + 1.5, null, PenLineCap.Flat), Line(new List<V2> { d.G - gt * gw, d.G + gt * gw }));
+        double ah = 14 / _s, aw = 6 / _s;
+        foreach (var l in d.Lanes)
+        {
+            var t = l.Dir.Norm(); var tail = l.Tail; var head = l.Head;
+            ctx.DrawGeometry(null, P(br, lw, dash, PenLineCap.Round), Line(new List<V2> { tail, head - t * (ah * 0.6) }));
+            var b0 = head - t * ah; var ln = t.LeftNormal;
+            ctx.DrawGeometry(br, null, Line(new List<V2> { head, b0 + ln * aw, b0 - ln * aw }, true, true));
+        }
+        double r = (sel ? 5.5 : 4) / _s;
+        var pts = new List<V2> { d.G };
+        foreach (var l in d.Lanes) { pts.Add(l.J); pts.Add(l.Tail); }
+        foreach (var q in pts) ctx.DrawEllipse(Brushes.White, P(br, 2), new Point(q.X, q.Y), r, r);
+    }
+
     static readonly IBrush MarkFill = B("#F4F4F0"), MarkGhost = B("#B0FFFFFF"), OneWayBrush = B("#C8FFFFFF");
 
     /// <summary>Frecce del senso unico lungo l'elemento, ogni 30 m circa.</summary>
@@ -482,9 +586,35 @@ public class MapCanvas : Control
                 if (sh.Count == 0) continue;
                 var geo = Shapes(sh);
                 ctx.DrawGeometry(MarkFill, null, geo);
-                if (!Print && ReferenceEquals(m, ed.SelectedMarking)) ctx.DrawGeometry(null, P(SelBrush, 2), geo);
+                if (!Print && ReferenceEquals(m, ed.SelectedMarking))
+                {
+                    ctx.DrawGeometry(null, P(SelBrush, 2), geo);
+                    if (m.Kind == MarkingKind.Pedonale && ed.Mode == Mode.Idle)
+                    {
+                        // tracciato modificabile: linea e punti da trascinare
+                        var wp = m.WorldPath();
+                        ctx.DrawGeometry(null, P(SelBrush, 1.6, new DashStyle(new double[] { 4, 3 }, 0), PenLineCap.Flat), Line(wp));
+                        foreach (var q in wp) ctx.DrawEllipse(Brushes.White, P(SelBrush, 2), new Point(q.X, q.Y), 5 / _s, 5 / _s);
+                    }
+                }
             }
-            if (!Print && ed.Mode == Mode.PlaceMarking && ed.Mouse is { } mm)
+            DrawDriveways(ctx, ed);
+            DrawManeuvers(ctx, ed);
+            if (!Print && ed.Mode == Mode.PlaceMarking && ed.PlacingKind == MarkingKind.Pedonale && ed.CrossPts.Count > 0)
+            {
+                // tracciato delle strisce pedonali: punti cliccati più il puntatore, con l'anteprima delle strisce
+                var pts = new List<V2>(ed.CrossPts);
+                if (ed.Mouse is { } cm) pts.Add(ed.Snap?.P ?? cm);
+                pts = PL.Dedup(pts);
+                if (pts.Count >= 2)
+                {
+                    var ghost = RoadMarking.CrossingAlong(pts);
+                    ctx.DrawGeometry(MarkGhost, P(SelBrush, 1.2, new DashStyle(new double[] { 3, 2 }, 0), PenLineCap.Flat), Shapes(ghost.Shapes()));
+                }
+                ctx.DrawGeometry(null, P(SelBrush, 2.2), Line(pts));
+                foreach (var q in ed.CrossPts) ctx.DrawEllipse(Brushes.White, P(SelBrush, 1.6), new Point(q.X, q.Y), 4 / _s, 4 / _s);
+            }
+            else if (!Print && ed.Mode == Mode.PlaceMarking && ed.Mouse is { } mm)
             {
                 var (pos, ang, lane) = ed.MarkingFrame(mm, ed.PlacingKind);
                 var ghost = new RoadMarking { Kind = ed.PlacingKind, Pos = pos, Angle = ang, Width = lane };
@@ -928,6 +1058,9 @@ public class MapCanvas : Control
     // ───────────── input ─────────────
 
     RoadMarking? _dragMark; V2? _markLast; bool _markMoved;
+    Maneuver? _dragMan; V2? _manLast; bool _manMoved; int _dragManV = -1; bool _manVMoved;
+    Driveway? _dragDrive; V2? _driveLast; bool _driveMoved; int _dragPost = -1; bool _postMoved;
+    int _dragCross = -1; bool _crossMoved;
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -966,8 +1099,14 @@ public class MapCanvas : Control
             case Mode.PickSection:
                 ed.ClickSection(w, Tol);
                 break;
+            case Mode.PlaceManeuver:
+                ed.ManeuverClick(ed.SnapOn && ed.FindSnap(w, Tol) is { } msn2 ? msn2.P : w, e.ClickCount >= 2);
+                break;
+            case Mode.PlaceDriveway:
+                ed.DrivewayClick(ed.SnapOn && ed.FindSnap(w, Tol) is { } dsn ? dsn.P : w);
+                break;
             case Mode.PlaceMarking:
-                ed.PlaceMarkingAt(w);
+                ed.MarkingClick(ed.SnapOn && ed.FindSnap(w, Tol) is { } msn ? msn.P : w, e.ClickCount >= 2);
                 break;
             case Mode.EditLine:
             {
@@ -989,6 +1128,21 @@ public class MapCanvas : Control
             case Mode.Idle:
                 if (ed.AssignGroup != 0) { ed.AssignAt(w); return; }   // aggiunta di elementi a un blocco
                 if (HitPhoto(sp) is { } ph) { PhotoClicked?.Invoke(ph); return; }
+                if (ed.HitCrossVertex(w, 7 / _s) is var cv and >= 0)
+                {
+                    if (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)) { ed.RemoveCrossVertex(cv); return; }
+                    _dragCross = cv; e.Pointer.Capture(this); return;
+                }
+                if (e.ClickCount >= 2 && ed.InsertCrossVertex(w, 7 / _s) is var nv and >= 0) { _dragCross = nv; e.Pointer.Capture(this); return; }
+                if (ed.HitManeuverVertex(w, 7 / _s) is var mv and >= 0)
+                {
+                    if (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)) { ed.RemoveManeuverVertex(mv); return; }
+                    _dragManV = mv; e.Pointer.Capture(this); return;
+                }
+                if (e.ClickCount >= 2 && ed.InsertManeuverVertex(w, 6 / _s) is var mn and >= 0) { _dragManV = mn; e.Pointer.Capture(this); return; }
+                if (ed.HitManeuver(w, 5 / _s) is { } hman) { ed.SelectManeuver(hman); _dragMan = hman; _manLast = w; _manMoved = false; e.Pointer.Capture(this); return; }
+                if (ed.HitDrivewayHandle(w, 8 / _s) is var dp and >= 0) { _dragPost = dp; e.Pointer.Capture(this); return; }
+                if (ed.HitDriveway(w, 4 / _s) is { } hd) { ed.SelectDriveway(hd); _dragDrive = hd; _driveLast = w; _driveMoved = false; e.Pointer.Capture(this); return; }
                 if (ed.HitMarking(w, 2 / _s) is { } hm) { ed.SelectMarking(hm); _dragMark = hm; _markLast = w; _markMoved = false; e.Pointer.Capture(this); return; }
                 if (ed.HitSectionEnd(w, Tol) is var se and >= 0) { _dragSecEnd = se; e.Pointer.Capture(this); return; }
                 if (ed.HitSection(w, Tol) is { } sec) { ed.SelectSection(sec); return; }
@@ -1045,6 +1199,11 @@ public class MapCanvas : Control
             return;
         }
         if (_dragging) { ed.MoveCp(w); return; }
+        if (_dragCross >= 0) { _crossMoved = true; ed.MoveCrossVertex(_dragCross, ed.SnapOn && ed.FindSnap(w, Tol) is { } cs ? cs.P : w, false); InvalidateVisual(); return; }
+        if (_dragManV >= 0) { _manVMoved = true; ed.MoveManeuverVertex(_dragManV, ed.SnapOn && ed.FindSnap(w, Tol) is { } mps ? mps.P : w, false); InvalidateVisual(); return; }
+        if (_dragMan is { } dm2 && _manLast is { } ml2) { ed.MoveManeuver(dm2, w - ml2, false); _manLast = w; _manMoved = true; InvalidateVisual(); return; }
+        if (_dragPost >= 0) { _postMoved = true; ed.MoveDrivewayHandle(_dragPost, _dragPost <= 1 && ed.SnapOn && ed.FindSnap(w, Tol) is { } ps ? ps.P : w, false); InvalidateVisual(); return; }
+        if (_dragDrive is { } dd && _driveLast is { } dl0) { ed.MoveDriveway(dd, w - dl0, false); _driveLast = w; _driveMoved = true; InvalidateVisual(); return; }
         if (_dragMark is { } dm && _markLast is { } ml) { ed.MoveMarking(dm, w - ml, false); _markLast = w; _markMoved = true; InvalidateVisual(); return; }
         if (_dragVar is { } dv) { ed.MoveVarHandle(dv.i, dv.end, w, false); InvalidateVisual(); return; }
         if (_dragSecEnd >= 0) { ed.MoveSectionEnd(_dragSecEnd, w, Tol, false); InvalidateVisual(); return; }
@@ -1057,8 +1216,14 @@ public class MapCanvas : Control
             case Mode.PickSection:
                 ed.Snap = ed.FindSnap(w, Tol);
                 break;
+            case Mode.PlaceManeuver:
+            case Mode.PlaceDriveway:
+                Cursor = new Cursor(StandardCursorType.Cross);
+                ed.Snap = ed.SnapOn ? ed.FindSnap(w, Tol) : null;
+                break;
             case Mode.PlaceMarking:
                 Cursor = new Cursor(StandardCursorType.Cross);
+                ed.Snap = ed.PlacingKind == MarkingKind.Pedonale && ed.SnapOn ? ed.FindSnap(w, Tol) : null;
                 break;
             case Mode.EditLine:
                 ed.Snap = ed.EditExtend != 0 ? ed.FindSnap(w, Tol) : null;
@@ -1074,7 +1239,7 @@ public class MapCanvas : Control
                 break;
             case Mode.Idle:
                 Cursor = HitPhoto(sp) != null || ed.HitSection(w, Tol) != null ? new Cursor(StandardCursorType.Hand)
-                    : ed.HitMarking(w, 2 / _s) != null ? new Cursor(StandardCursorType.SizeAll) : ed.HitSectionEnd(w, Tol) >= 0 || ed.HitVarHandle(w, Tol) != null || ed.HitCp(w, Tol) >= 0 ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default;
+                    : ed.HitCrossVertex(w, 7 / _s) >= 0 || ed.HitMarking(w, 2 / _s) != null || ed.HitDrivewayHandle(w, 8 / _s) >= 0 || ed.HitManeuverVertex(w, 7 / _s) >= 0 || ed.HitManeuver(w, 5 / _s) != null || ed.HitDriveway(w, 4 / _s) != null ? new Cursor(StandardCursorType.SizeAll) : ed.HitSectionEnd(w, Tol) >= 0 || ed.HitVarHandle(w, Tol) != null || ed.HitCp(w, Tol) >= 0 ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default;
                 break;
         }
         InvalidateVisual();
@@ -1093,6 +1258,16 @@ public class MapCanvas : Control
         if (_dragging && _ed != null) { _ed.DragCp = -1; _ed.NotifyAll(); }
         if (_dragMark != null && _ed != null && _markMoved) _ed.MoveMarking(_dragMark, new V2(0, 0), true);
         _dragMark = null; _markLast = null; _markMoved = false;
+        if (_dragDrive != null && _ed != null && _driveMoved) _ed.MoveDriveway(_dragDrive, new V2(0, 0), true);
+        _dragDrive = null; _driveLast = null; _driveMoved = false;
+        if (_dragMan != null && _ed != null && _manMoved) _ed.MoveManeuver(_dragMan, new V2(0, 0), true);
+        _dragMan = null; _manLast = null; _manMoved = false;
+        if (_dragManV >= 0 && _ed != null) { if (_manVMoved) _ed.MoveManeuverVertex(_dragManV, _ed.SnapOn && _ed.FindSnap(ToWorld(e.GetPosition(this)), Tol) is { } mvs ? mvs.P : ToWorld(e.GetPosition(this)), true); else _ed.NotifyAll(); }
+        _dragManV = -1; _manVMoved = false;
+        if (_dragPost >= 0 && _ed != null) { if (_postMoved) _ed.MoveDrivewayHandle(_dragPost, _dragPost <= 1 && _ed.SnapOn && _ed.FindSnap(ToWorld(e.GetPosition(this)), Tol) is { } pps ? pps.P : ToWorld(e.GetPosition(this)), true); else _ed.NotifyAll(); }
+        _dragPost = -1; _postMoved = false;
+        if (_dragCross >= 0 && _ed != null) { if (_crossMoved) _ed.MoveCrossVertex(_dragCross, _ed.SnapOn && _ed.FindSnap(ToWorld(e.GetPosition(this)), Tol) is { } cs ? cs.P : ToWorld(e.GetPosition(this)), true); else _ed.NotifyAll(); }
+        _dragCross = -1; _crossMoved = false;
         _dragging = false;
         if (_dragVar is { } dv && _ed != null) _ed.MoveVarHandle(dv.i, dv.end, ToWorld(e.GetPosition(this)), true);
         _dragVar = null;

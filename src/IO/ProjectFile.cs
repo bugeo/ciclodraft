@@ -25,6 +25,37 @@ public static class ProjectFile
         public List<GroupDto>? Groups { get; set; }
         public List<NoteDto>? Notes { get; set; }
         public List<MarkingDto>? Markings { get; set; }
+        public List<DrivewayDto>? Driveways { get; set; }
+        public List<ManeuverDto>? Maneuvers { get; set; }
+    }
+    public class DrivewayDto
+    {
+        public int Id { get; set; }
+        /// <summary>Cancello in coordinate assolute.</summary>
+        public double[] G { get; set; } = new double[2];
+        public List<DrivewayLaneDto>? Lanes { get; set; }
+        public DrivewayVehicle Vehicle { get; set; }
+        public bool In { get; set; } = true;
+        public bool Out { get; set; } = true;
+        /// <summary>Formato vecchio (apertura tra due stipiti): si converte in una T all'apertura.</summary>
+        public double[]? A { get; set; }
+        public double[]? B { get; set; }
+    }
+    public class ManeuverDto
+    {
+        public int Id { get; set; }
+        public DrivewayVehicle Vehicle { get; set; }
+        /// <summary>Percorso dell'asse anteriore, in coordinate assolute.</summary>
+        public List<double[]> Path { get; set; } = new();
+    }
+    public class DrivewayLaneDto
+    {
+        /// <summary>Incrocio con il gambo, in coordinate assolute.</summary>
+        public double[] J { get; set; } = new double[2];
+        /// <summary>Verso di marcia in gradi (0 = Est, antiorario).</summary>
+        public double Angle { get; set; }
+        public double Back { get; set; } = 12;
+        public double Ahead { get; set; } = 12;
     }
     public class MarkingDto
     {
@@ -35,6 +66,10 @@ public static class ProjectFile
         /// <summary>Direzione di marcia in gradi (0 = Est, antiorario).</summary>
         public double Angle { get; set; }
         public double Width { get; set; } = 3;
+        /// <summary>Strisce pedonali: larghezza dell'attraversamento (lunghezza delle strisce).</summary>
+        public double Depth { get; set; } = RoadMarking.CrossDepth;
+        /// <summary>Strisce pedonali disegnate come tracciato: punti in metri, relativi al punto di posa e alla direzione.</summary>
+        public List<double[]>? Path { get; set; }
     }
     public class NoteDto
     {
@@ -132,7 +167,17 @@ public static class ProjectFile
             }).ToList(),
             Markings = p.Markings.Count == 0 ? null : p.Markings.Select(m => new MarkingDto
             {
-                Id = m.Id, Kind = m.Kind, P = new[] { m.Pos.X + o.X, m.Pos.Y + o.Y }, Angle = Math.Round(m.Angle * 180 / Math.PI, 4), Width = m.Width
+                Id = m.Id, Kind = m.Kind, P = new[] { m.Pos.X + o.X, m.Pos.Y + o.Y }, Angle = Math.Round(m.Angle * 180 / Math.PI, 4), Width = m.Width, Depth = m.Depth,
+                Path = m.Path?.Select(v => new[] { Math.Round(v.X, 4), Math.Round(v.Y, 4) }).ToList()
+            }).ToList(),
+            Maneuvers = p.Maneuvers.Count == 0 ? null : p.Maneuvers.Select(m => new ManeuverDto
+            {
+                Id = m.Id, Vehicle = m.Vehicle, Path = m.Path.Select(q => new[] { q.X + o.X, q.Y + o.Y }).ToList()
+            }).ToList(),
+            Driveways = p.Driveways.Count == 0 ? null : p.Driveways.Select(d => new DrivewayDto
+            {
+                Id = d.Id, G = new[] { d.G.X + o.X, d.G.Y + o.Y }, Vehicle = d.Vehicle, In = d.In, Out = d.Out,
+                Lanes = d.Lanes.Select(l => new DrivewayLaneDto { J = new[] { l.J.X + o.X, l.J.Y + o.Y }, Angle = Math.Round(Math.Atan2(l.Dir.Y, l.Dir.X) * 180 / Math.PI, 4), Back = l.Back, Ahead = l.Ahead }).ToList()
             }).ToList(),
             Groups = p.Groups.Count == 0 ? null : p.Groups.Select(g => new GroupDto { Id = g.Id, Name = g.Name, Visible = g.Visible, Color = g.Color }).ToList(),
             Sections = p.Sections.Count == 0 ? null : p.Sections.Select(s => new SectionDto
@@ -281,9 +326,38 @@ public static class ProjectFile
         foreach (var g in dto.Groups ?? new()) p.Groups.Add(new ElementGroup { Id = g.Id, Name = g.Name, Visible = g.Visible,
             Color = g.Color ?? ElementGroup.Palette[p.Groups.Count % ElementGroup.Palette.Length] });
         foreach (var e in p.Elements) if (e.Group != 0 && p.Groups.All(g => g.Id != e.Group)) e.Group = 0;
+        foreach (var md in dto.Maneuvers ?? new())
+        {
+            var pts = md.Path.Where(a => a.Length >= 2).Select(a => new V2(a[0] - origin.X, a[1] - origin.Y)).ToList();
+            if (pts.Count >= 2) p.Maneuvers.Add(new Maneuver { Id = md.Id, Vehicle = md.Vehicle, Path = pts });
+        }
+        foreach (var dd in dto.Driveways ?? new())
+        {
+            V2 L(double[] a) => new V2(a[0] - origin.X, a[1] - origin.Y);
+            Driveway? d = null;
+            if (dd.Lanes is { Count: > 0 } && dd.G is { Length: 2 })
+            {
+                d = new Driveway { G = L(dd.G) };
+                foreach (var ld in dd.Lanes.Where(x => x.J is { Length: 2 }))
+                {
+                    double a = ld.Angle * Math.PI / 180;
+                    d.Lanes.Add(new DrivewayLane { J = L(ld.J), Dir = new V2(Math.Cos(a), Math.Sin(a)), Back = ld.Back > 0 ? ld.Back : 12, Ahead = ld.Ahead > 0 ? ld.Ahead : 12 });
+                }
+            }
+            else if (dd.A is { Length: 2 } && dd.B is { Length: 2 })
+            {
+                // formato vecchio: T dal centro dell'apertura alla strada più vicina
+                var a = L(dd.A); var b = L(dd.B); var g = (a + b) * 0.5; var n = (b - a).Norm().LeftNormal;
+                d = DrivewayCalc.Create(p, g, g - n * 4, null);
+            }
+            if (d == null || d.Lanes.Count == 0) continue;
+            d.Id = dd.Id; d.Vehicle = dd.Vehicle; d.In = dd.In; d.Out = dd.Out;
+            p.Driveways.Add(d);
+        }
         foreach (var md in dto.Markings ?? new())
             if (md.P is { Length: 2 })
-                p.Markings.Add(new RoadMarking { Id = md.Id, Kind = md.Kind, Pos = new V2(md.P[0] - origin.X, md.P[1] - origin.Y), Angle = md.Angle * Math.PI / 180, Width = md.Width > 0 ? md.Width : 3 });
+                p.Markings.Add(new RoadMarking { Id = md.Id, Kind = md.Kind, Pos = new V2(md.P[0] - origin.X, md.P[1] - origin.Y), Angle = md.Angle * Math.PI / 180, Width = md.Width > 0 ? md.Width : 3, Depth = md.Depth > 0 ? md.Depth : RoadMarking.CrossDepth,
+                    Path = md.Path is { Count: >= 2 } mp ? mp.Where(a => a.Length >= 2).Select(a => new V2(a[0], a[1])).ToList() : null });
         foreach (var sd in dto.Sections ?? new())
             if (sd.A is { Length: 2 } && sd.B is { Length: 2 })
                 p.Sections.Add(new CrossSection { Id = sd.Id, Name = sd.Name, Flip = sd.Flip, A = new V2(sd.A[0] - origin.X, sd.A[1] - origin.Y), B = new V2(sd.B[0] - origin.X, sd.B[1] - origin.Y) });

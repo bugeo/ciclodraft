@@ -375,6 +375,10 @@ public class Project
     public List<CrossSection> Sections { get; } = new();
     /// <summary>Segnaletica orizzontale posata sulla mappa (stop e frecce).</summary>
     public List<RoadMarking> Markings { get; } = new();
+    /// <summary>Passi carrai con la loro area di manovra.</summary>
+    public List<Driveway> Driveways { get; } = new();
+    /// <summary>Manovre di un mezzo lungo un tracciato, con il loro ingombro.</summary>
+    public List<Maneuver> Maneuvers { get; } = new();
     /// <summary>Blocchi di elementi.</summary>
     public List<ElementGroup> Groups { get; } = new();
 

@@ -7,6 +7,8 @@ public partial class Editor
 {
     public RoadMarking? SelectedMarking;
     public MarkingKind PlacingKind;
+    /// <summary>Punti già cliccati del tracciato delle strisce pedonali.</summary>
+    public readonly List<V2> CrossPts = new();
 
     // ───────────── segnaletica ─────────────
 
@@ -14,10 +16,10 @@ public partial class Editor
     {
         if (Data == null) return;
         if (Mode != Mode.Idle) CancelDraft();
-        Selected = null; SelectedSection = null; SelectedMarking = null; ClearPick();
-        PlacingKind = k; Mode = Mode.PlaceMarking;
+        Selected = null; SelectedSection = null; SelectedMarking = null; SelectedDriveway = null; SelectedManeuver = null; ClearPick();
+        PlacingKind = k; Mode = Mode.PlaceMarking; CrossPts.Clear();
         Message = k == MarkingKind.Pedonale
-            ? "Strisce pedonali: clic sulla strada dove attraversare; le strisce prendono tutta la larghezza della strada. Esc annulla."
+            ? "Strisce pedonali: clic sui punti del tracciato, da un lato all'altro della strada; doppio clic o Invio per finire, Backspace toglie l'ultimo punto. Un solo punto e Invio: attraversamento dritto per tutta la strada. Esc annulla."
             : $"{RoadMarking.Label(k)}: clic sulla corsia dove va dipinto. Il verso segue la marcia (senso unico, o la corsia di destra); Esc annulla.";
         NotifyAll();
     }
@@ -67,6 +69,39 @@ public partial class Editor
         return (pos, ang, Math.Max(1, lw - 0.3));
     }
 
+    /// <summary>Clic durante la posa: le strisce pedonali raccolgono i punti del tracciato, gli altri segnali si posano subito.</summary>
+    public void MarkingClick(V2 w, bool doubleClick)
+    {
+        if (Mode != Mode.PlaceMarking) return;
+        if (PlacingKind != MarkingKind.Pedonale) { PlaceMarkingAt(w); return; }
+        if (!doubleClick || CrossPts.Count == 0 || V2.Dist(CrossPts[^1], w) > 0.05) CrossPts.Add(w);
+        if (doubleClick) FinishCrossing();
+        else
+        {
+            Message = CrossPts.Count == 1 ? "Strisce pedonali: clic sul punto successivo (doppio clic o Invio per finire)."
+                : $"Strisce pedonali: tracciato di {PL.Length(CrossPts):0.0} m. Doppio clic o Invio per finire, Backspace toglie l'ultimo punto.";
+            NotifyRedraw();
+        }
+    }
+
+    public void CrossUndo() { if (CrossPts.Count > 0) { CrossPts.RemoveAt(CrossPts.Count - 1); NotifyRedraw(); } }
+
+    /// <summary>Fine del tracciato: con due o più punti strisce lungo la linea, con uno solo attraversamento dritto lì.</summary>
+    public void FinishCrossing()
+    {
+        if (Mode != Mode.PlaceMarking || PlacingKind != MarkingKind.Pedonale) return;
+        var pts = PL.Dedup(CrossPts.ToList());
+        CrossPts.Clear();
+        if (pts.Count == 1) { PlaceMarkingAt(pts[0]); return; }
+        if (pts.Count < 2 || PL.Length(pts) < 0.5) { Mode = Mode.Idle; Message = "Strisce pedonali annullate: il tracciato è troppo corto."; NotifyAll(); return; }
+        var m = RoadMarking.CrossingAlong(pts);
+        m.Id = Project.Markings.Count == 0 ? 1 : Project.Markings.Max(x => x.Id) + 1;
+        Project.Markings.Add(m);
+        Mode = Mode.Idle; SelectedMarking = m;
+        Message = $"Strisce pedonali lungo il tracciato ({PL.Length(pts):0.0} m, {m.Shapes().Count} strisce). Trascinale per spostarle; nel riquadro a destra si girano o si eliminano.";
+        NotifyAll();
+    }
+
     public void PlaceMarkingAt(V2 w)
     {
         if (Mode != Mode.PlaceMarking) return;
@@ -79,12 +114,65 @@ public partial class Editor
         NotifyAll();
     }
 
+    // ───────────── tracciato delle strisce pedonali già posate ─────────────
+
+    public bool EditsCrossing => Mode == Mode.Idle && SelectedMarking is { Kind: MarkingKind.Pedonale };
+
+    /// <summary>Indice del punto del tracciato sotto il puntatore (−1 = nessuno).</summary>
+    public int HitCrossVertex(V2 w, double tol)
+    {
+        if (!EditsCrossing) return -1;
+        var pts = SelectedMarking!.WorldPath();
+        int best = -1; double bd = tol;
+        for (int i = 0; i < pts.Count; i++) { double d = V2.Dist(pts[i], w); if (d <= bd) { bd = d; best = i; } }
+        return best;
+    }
+
+    public void MoveCrossVertex(int i, V2 w, bool final)
+    {
+        if (!EditsCrossing) return;
+        var m = SelectedMarking!; var pts = m.WorldPath();
+        if (i < 0 || i >= pts.Count) return;
+        pts[i] = w;
+        if (PL.Length(pts) >= 0.5 && V2.Dist(pts[0], pts[^1]) > 0.3) m.SetWorldPath(pts);
+        if (final) { Message = $"Strisce pedonali: tracciato di {PL.Length(m.WorldPath()):0.0} m, {m.Shapes().Count} strisce."; NotifyAll(); }
+        else NotifyRedraw();
+    }
+
+    /// <summary>Doppio clic sulla linea delle strisce: nuovo punto in quel tratto (restituisce il suo indice, o −1).</summary>
+    public int InsertCrossVertex(V2 w, double tol)
+    {
+        if (!EditsCrossing) return -1;
+        var m = SelectedMarking!; var pts = m.WorldPath();
+        int seg = -1; double bd = Math.Max(tol, (SelectedMarking?.Depth ?? RoadMarking.CrossDepth) / 2);
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            double d = PL.Project(new List<V2> { pts[i], pts[i + 1] }, w).Distance;
+            if (d < bd) { bd = d; seg = i; }
+        }
+        if (seg < 0) return -1;
+        pts.Insert(seg + 1, PL.Project(new List<V2> { pts[seg], pts[seg + 1] }, w).Point);
+        m.SetWorldPath(pts);
+        NotifyAll();
+        return seg + 1;
+    }
+
+    public void RemoveCrossVertex(int i)
+    {
+        if (!EditsCrossing) return;
+        var m = SelectedMarking!; var pts = m.WorldPath();
+        if (pts.Count <= 2 || i < 0 || i >= pts.Count) { Message = "Il tracciato delle strisce ha bisogno di almeno due punti."; NotifyAll(); return; }
+        pts.RemoveAt(i);
+        m.SetWorldPath(pts);
+        NotifyAll();
+    }
+
     public RoadMarking? HitMarking(V2 w, double tol) => Project.Markings.LastOrDefault(m => m.Hit(w, tol));
 
     public void SelectMarking(RoadMarking? m)
     {
         SelectedMarking = m;
-        if (m != null) { Selected = null; SelectedSection = null; ClearPick(); }
+        if (m != null) { Selected = null; SelectedSection = null; SelectedDriveway = null; SelectedManeuver = null; ClearPick(); }
         NotifyAll();
     }
 
@@ -114,6 +202,7 @@ public partial class Editor
     public void RealignMarking()
     {
         if (SelectedMarking is not { } m) return;
+        m.Path = null;   // le strisce disegnate come tracciato tornano un attraversamento dritto
         var (pos, ang, lane) = MarkingFrame(Center(m), m.Kind);
         m.Pos = pos; m.Angle = ang; m.Width = lane;
         NotifyAll();
@@ -124,7 +213,7 @@ public partial class Editor
         if (SelectedMarking is not { } m || m.Kind == k) return;
         var c = Center(m);
         bool cross = k == MarkingKind.Pedonale || m.Kind == MarkingKind.Pedonale;
-        m.Kind = k;
+        m.Kind = k; m.Path = null;
         var dir = new V2(Math.Cos(m.Angle), Math.Sin(m.Angle));
         m.Pos = k is MarkingKind.Stop or MarkingKind.Pedonale ? c : c - dir * 2.25;
         if (cross) { var (pos, ang, lane) = MarkingFrame(c, k); m.Pos = pos; m.Angle = ang; m.Width = lane; }   // da corsia a strada intera e viceversa
@@ -135,6 +224,13 @@ public partial class Editor
     {
         if (SelectedMarking is not { } m) return;
         m.Width = Math.Clamp(w, 1, 40);
+        NotifyAll();
+    }
+
+    public void SetMarkingDepth(double d)
+    {
+        if (SelectedMarking is not { } m) return;
+        m.Depth = Math.Clamp(d, 1, 10);
         NotifyAll();
     }
 
