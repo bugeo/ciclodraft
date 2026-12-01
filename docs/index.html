@@ -167,7 +167,7 @@ footer a{color:var(--grigio)}
     <div>
       <span class="etichetta">Progettazione della mobilità attiva</span>
       <h1>Ciclabili, marciapiedi e carreggiate, <em>disegnati sulla cartografia reale</em>.</h1>
-      <p class="lead">CicloDraft è un programma per progettare le strade. Apri la cartografia del tuo comune (un GeoPackage, per esempio il DBGT) e disegni marciapiedi, piste ciclabili, carreggiate e parcheggi sulla mappa, agganciandoli ai muri degli edifici, con le misure in metri. Il progetto si esporta in DXF per il CAD, in PDF con le tavole, in 3D, e si può vedere disegnato sulle foto della via.</p>
+      <p class="lead">CicloDraft è un programma per progettare le strade. Apri la cartografia del tuo comune (un GeoPackage, per esempio il DBGT) e disegni marciapiedi, piste ciclabili, carreggiate e parcheggi sulla mappa, agganciandoli ai muri degli edifici, con le misure in metri. Aggiungi la segnaletica, controlli gli spazi di manovra dei passi carrai e dei mezzi, guardi la strada in 3D e in sezione. Il progetto si esporta in DXF per il CAD, in PDF con le tavole, in 3D, e si può vedere disegnato sulle foto della via.</p>
       <div class="azioni">
         <a class="btn primario" href="#scarica">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z"/></svg>
@@ -199,7 +199,7 @@ footer a{color:var(--grigio)}
       <div class="funzione">
         <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3,17.25V21H6.75L17.81,9.94L14.06,6.19L3,17.25M20.71,7.04C21.1,6.65 21.1,6.02 20.71,5.63L18.37,3.29C17.98,2.9 17.35,2.9 16.96,3.29L15.13,5.12L18.88,8.87L20.71,7.04Z"/></svg></div>
         <h3>Tracciato o poligono</h3>
-        <p>Disegni una linea (il bordo dell'elemento o il suo asse) oppure il contorno. I punti si agganciano ai muri, ai marciapiedi esistenti e agli elementi già disegnati, e la linea può seguire il profilo di una facciata.</p>
+        <p>Disegni un bordo, due bordi o l'asse dell'elemento, il suo contorno, oppure prendi il contorno dei poligoni della mappa. I punti si agganciano ai muri, ai marciapiedi esistenti e agli elementi già disegnati, e un tracciato si trasforma da una modalità all'altra. Un pulsante ripete l'ultimo elemento.</p>
       </div>
       <div class="funzione">
         <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2,7H9L15,4H22V6H15.5L9.5,9H2V7M2,15H9.5L15.5,18H22V20H15L9,17H2V15M5,11H19V13H5V11Z"/></svg></div>
@@ -214,12 +214,12 @@ footer a{color:var(--grigio)}
       <div class="funzione">
         <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19,3H5C3.89,3 3,3.89 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5C21,3.89 20.1,3 19,3M19,19H5V5H19V19M11,7H13V17H11V7M7,11H9V17H7V11M15,9H17V17H15V9Z"/></svg></div>
         <h3>Misure sempre aggiornate</h3>
-        <p>Per ogni elemento: lunghezza, superficie e larghezza minima, massima e media; per ogni tipo, i totali. Sono i numeri che servono per il computo metrico.</p>
+        <p>Per ogni elemento: lunghezza, superficie e larghezza minima, massima e media; per i gruppi, i posti auto. L'esportazione CSV dà i numeri per il computo metrico.</p>
       </div>
       <div class="funzione">
         <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z"/></svg></div>
         <h3>Fotoinserimento</h3>
-        <p>Indichi 6–8 punti che riconosci sia sulla foto sia sulla mappa: il programma calcola da dove è stata scattata la foto e ci disegna sopra il progetto in prospettiva, con le ombre e le auto in primo piano davanti.</p>
+        <p>Indichi 6–8 punti che riconosci sia sulla foto sia sulla mappa: il programma calcola da dove è stata scattata la foto e ci disegna sopra il progetto in prospettiva, con le ombre e le auto in primo piano davanti. Un doppio clic con il tasto destro apre Street View nel punto.</p>
       </div>
       <div class="funzione">
         <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19,3H14.82C14.4,1.84 13.3,1 12,1C10.7,1 9.6,1.84 9.18,3H5A2,2 0 0,0 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5A2,2 0 0,0 19,3M12,3A1,1 0 0,1 13,4A1,1 0 0,1 12,5A1,1 0 0,1 11,4A1,1 0 0,1 12,3M7,7H17V5H19V19H5V5H7V7Z"/></svg></div>
@@ -234,12 +234,27 @@ footer a{color:var(--grigio)}
       <div class="funzione">
         <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M2,19H22V21H2V19M4,15H8V18H4V15M10,13H14V18H10V13M16,15H20V18H16V15M7,6A2,2 0 0,1 9,8A2,2 0 0,1 7,10A2,2 0 0,1 5,8A2,2 0 0,1 7,6M17,6A2,2 0 0,1 19,8A2,2 0 0,1 17,10A2,2 0 0,1 15,8A2,2 0 0,1 17,6Z"/></svg></div>
         <h3>Sezioni stradali</h3>
-        <p>Tracci una linea attraverso la strada e vedi la sezione trasversale: ogni fascia con la sua larghezza, pedoni, ciclisti e auto in scala, il verde e le quote. Si salva come immagine.</p>
+        <p>Tracci una linea attraverso la strada e vedi la sezione trasversale: ogni fascia con la sua larghezza, pedoni, ciclisti e auto nelle loro misure vere, il verde e le quote. Si salva come immagine.</p>
       </div>
       <div class="funzione">
         <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21,16.5C21,16.88 20.79,17.21 20.47,17.38L12.57,21.82C12.41,21.94 12.21,22 12,22C11.79,22 11.59,21.94 11.43,21.82L3.53,17.38C3.21,17.21 3,16.88 3,16.5V7.5C3,7.12 3.21,6.79 3.53,6.62L11.43,2.18C11.59,2.06 11.79,2 12,2C12.21,2 12.41,2.06 12.57,2.18L20.47,6.62C20.79,6.79 21,7.12 21,7.5V16.5M12,4.15L6.04,7.5L12,10.85L17.96,7.5L12,4.15M5,15.91L11,19.29V12.58L5,9.21V15.91M19,15.91V9.21L13,12.58V19.29L19,15.91Z"/></svg></div>
         <h3>Vista 3D</h3>
-        <p>Con un clic la mappa diventa tridimensionale: ruoti, inclini e ti avvicini. Gli edifici che stanno davanti al progetto si nascondono da soli, così la strada resta sempre visibile.</p>
+        <p>Con un clic la mappa diventa tridimensionale: ruoti, inclini e ti avvicini. Edifici con facciate di 24 tipi, persone, biciclette e auto nel loro verso di marcia; quelli davanti al progetto si nascondono da soli.</p>
+      </div>
+      <div class="funzione">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11,2H13V7H11V2M11,9H13V14H11V9M11,16H13V22H11V16M4,10L8,6V8.5H9.5V11.5H8V14L4,10M20,10L16,14V11.5H14.5V8.5H16V6L20,10Z"/></svg></div>
+        <h3>Segnaletica orizzontale</h3>
+        <p>Stop, frecce e strisce pedonali, posate con un clic al centro della corsia e nel verso di marcia. Le strisce si disegnano anche di sbieco, con la larghezza che vuoi. Carreggiate e corsie possono essere a senso unico.</p>
+      </div>
+      <div class="funzione">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5,11L6.5,6.5H17.5L19,11M17.5,16A1.5,1.5 0 0,1 16,14.5A1.5,1.5 0 0,1 17.5,13A1.5,1.5 0 0,1 19,14.5A1.5,1.5 0 0,1 17.5,16M6.5,16A1.5,1.5 0 0,1 5,14.5A1.5,1.5 0 0,1 6.5,13A1.5,1.5 0 0,1 8,14.5A1.5,1.5 0 0,1 6.5,16M18.92,6C18.72,5.42 18.16,5 17.5,5H6.5C5.84,5 5.28,5.42 5.08,6L3,12V20A1,1 0 0,0 4,21H5A1,1 0 0,0 6,20V19H18V20A1,1 0 0,0 19,21H20A1,1 0 0,0 21,20V12L18.92,6Z"/></svg></div>
+        <h3>Ingombri dei mezzi</h3>
+        <p>Lo spazio che serve a un'auto o a un furgone per entrare e uscire da un passo carraio, o per fare una manovra lungo un percorso: in rosso le soste, i marciapiedi e gli edifici che invade, e le curve troppo strette.</p>
+      </div>
+      <div class="funzione">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12,2A2,2 0 0,1 14,4C14,4.74 13.6,5.39 13,5.73V7H14A7,7 0 0,1 21,14H22A1,1 0 0,1 23,15V18A1,1 0 0,1 22,19H21V20A2,2 0 0,1 19,22H5A2,2 0 0,1 3,20V19H2A1,1 0 0,1 1,18V15A1,1 0 0,1 2,14H3A7,7 0 0,1 10,7H11V5.73C10.4,5.39 10,4.74 10,4A2,2 0 0,1 12,2M7.5,13A2.5,2.5 0 0,0 5,15.5A2.5,2.5 0 0,0 7.5,18A2.5,2.5 0 0,0 10,15.5A2.5,2.5 0 0,0 7.5,13M16.5,13A2.5,2.5 0 0,0 14,15.5A2.5,2.5 0 0,0 16.5,18A2.5,2.5 0 0,0 19,15.5A2.5,2.5 0 0,0 16.5,13Z"/></svg></div>
+        <h3>Assistente AI</h3>
+        <p>Con il server MCP un assistente come Claude lavora sul progetto aperto: legge le misure, disegna e modifica elementi e gruppi, esporta. Basta tracciare con la penna una linea sulla mappa e chiedere che cosa farci.</p>
       </div>
     </div>
 
@@ -272,6 +287,9 @@ footer a{color:var(--grigio)}
       <button role="tab" aria-selected="false" data-i="4">Parcheggi</button>
       <button role="tab" aria-selected="false" data-i="5">Fotoinserimenti</button>
       <button role="tab" aria-selected="false" data-i="6">Vista ruotata</button>
+      <button role="tab" aria-selected="false" data-i="7">Vista 3D</button>
+      <button role="tab" aria-selected="false" data-i="8">Sezione</button>
+      <button role="tab" aria-selected="false" data-i="9">Ingombri</button>
     </div>
     <figure class="galleria">
       <div class="schermo"><div class="tetto"><i></i><i></i><i></i></div>
@@ -291,7 +309,7 @@ footer a{color:var(--grigio)}
     <div class="passi">
       <div class="passo"><h3>Apri i dati</h3><p>Apri un GeoPackage con la cartografia (in coordinate in metri) oppure un progetto già salvato, <code>.ciclo</code> o <code>.cicloz</code>. Se il file è molto grande, il programma propone di ritagliarlo.</p></div>
       <div class="passo"><h3>Conferma i livelli</h3><p>Indichi che cosa contiene ogni livello: muri degli edifici, marciapiedi esistenti, sfondo o edifici con l'altezza per il 3D. Il programma lo propone già, leggendo i nomi.</p></div>
-      <div class="passo"><h3>Aggiungi elementi</h3><p>Scegli il tipo (marciapiede, ciclabile, carreggiata…), poi se disegnarlo come linea o come contorno, e disegni sulla mappa. Larghezza, lato e opzioni si cambiano dopo.</p></div>
+      <div class="passo"><h3>Aggiungi elementi</h3><p>Scegli il tipo (marciapiede, ciclabile, carreggiata…), poi se disegnarlo con un bordo, due bordi, l'asse o il contorno, o se prendere i poligoni della mappa, e disegni. Larghezza, lato e opzioni si cambiano dopo.</p></div>
       <div class="passo"><h3>Esporta</h3><p>DXF per il CAD, PDF con tavole, sezioni e foto, CSV per il computo, GLB per i programmi di rendering.</p></div>
     </div>
   </div>
@@ -426,13 +444,16 @@ dotnet run -c Release</pre>
 
 <script>
 const viste = [
-  ["panoramica", "Il progetto sulla mappa: elementi colorati per tipo, elenco con le superfici e totali per tipo a sinistra."],
+  ["panoramica", "Il progetto sulla mappa: elementi colorati per tipo con i loro nomi; in alto i pulsanti per aggiungere elementi, segnaletica e ingombri."],
   ["livelli", "Primo passo dopo l'apertura: ruolo e visibilità di ogni livello del GeoPackage."],
   ["selezione", "Un elemento selezionato: a destra il suo riquadro con tipo, larghezza, linea, strisce di mezzeria e i pulsanti per affiancargli un altro elemento."],
   ["variatori", "Due variatori di sezione su una carreggiata: da 6,00 a 7,00 m e poi a 6,50 m, con il tratto di passaggio in arancione."],
   ["parcheggio", "Parcheggio in linea: le linee degli stalli si possono nascondere e la lunghezza dello stallo si sceglie."],
   ["fotoinserimenti", "Riquadro Fotoinserimenti e icona sulla mappa con la direzione della fotocamera."],
-  ["rotazione", "La vista si ruota di 5° alla volta, per esempio per avere la via in orizzontale."]
+  ["rotazione", "La vista si ruota di 5° alla volta, per esempio per avere la via in orizzontale."],
+  ["vista3d", "Vista 3D con facciate, persone, biciclette e auto: i veicoli vanno nel verso di marcia delle corsie e sostano nei parcheggi."],
+  ["sezione", "Sezione stradale: ogni fascia con la sua larghezza, pedoni, ciclisti e auto nelle misure vere e le quote."],
+  ["ingombri", "Passo carraio su una strada a doppio senso: in arancione lo spazio per entrare e uscire, in rosso la sosta che lo occupa."]
 ];
 const foto = document.getElementById("foto"), did = document.getElementById("didascalia");
 function mostra(i){
