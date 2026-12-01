@@ -269,12 +269,6 @@
             </MenuFlyout>
           </Button.Flyout>
         </Button>
-        <Button x:Name="ShowGroupsBtn" Classes="mapbtn" IsVisible="False" Padding="14,9" FontSize="13.5" ToolTip.Tip="Mostra o nasconde i bordi colorati dei gruppi">
-          <StackPanel Orientation="Horizontal" Spacing="7">
-            <PathIcon x:Name="ShowGroupsIcon" Data="{StaticResource IconEye}" Width="15" Height="15" />
-            <TextBlock Text="Gruppi" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
         <Button x:Name="SaveGroupBtn" Classes="accent" IsVisible="False" Padding="16,9" FontSize="13.5">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <PathIcon Data="{StaticResource IconFloppy}" Width="14" Height="14" />
@@ -315,6 +309,33 @@
             <TextBlock Text="Facciate" VerticalAlignment="Center" FontSize="13" />
           </StackPanel>
         </ToggleButton>
+      </StackPanel>
+      <!-- in basso a sinistra: che cosa mostrare sulla mappa -->
+      <StackPanel x:Name="ViewToggles" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,0,14" IsVisible="False">
+        <Button x:Name="ShowGroupsBtn" Classes="mapbtn" MinHeight="36" VerticalContentAlignment="Center" ToolTip.Tip="Bordi colorati degli elementi dei gruppi (spegnendolo si annulla anche la scelta di un singolo gruppo)">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon x:Name="ShowGroupsIcon" Data="{StaticResource IconEye}" Width="15" Height="15" />
+            <TextBlock Text="Gruppi" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="ShowLabelsBtn" Classes="mapbtn" MinHeight="36" VerticalContentAlignment="Center" ToolTip.Tip="Etichette con i nomi degli elementi e dei fotoinserimenti">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon x:Name="ShowLabelsIcon" Data="{StaticResource IconEye}" Width="15" Height="15" />
+            <TextBlock Text="Etichette" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="ShowSectionsBtn" Classes="mapbtn" MinHeight="36" VerticalContentAlignment="Center" ToolTip.Tip="Linee delle sezioni stradali (quella aperta resta visibile)">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon x:Name="ShowSectionsIcon" Data="{StaticResource IconEye}" Width="15" Height="15" />
+            <TextBlock Text="Sezioni" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="ShowPhotosBtn" Classes="mapbtn" MinHeight="36" VerticalContentAlignment="Center" ToolTip.Tip="Icone dei fotoinserimenti con la direzione della fotocamera">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon x:Name="ShowPhotosIcon" Data="{StaticResource IconEye}" Width="15" Height="15" />
+            <TextBlock Text="Foto ins." VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
       </StackPanel>
       <!-- all'avvio, al centro: da dove partire -->
       <Border x:Name="StartCard" Classes="card active" Background="#FF262B33" HorizontalAlignment="Center" VerticalAlignment="Center" Width="460" Padding="26,22" BoxShadow="0 8 30 0 #40000000">

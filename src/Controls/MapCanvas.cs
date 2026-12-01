@@ -142,6 +142,9 @@ public class MapCanvas : Control
         return false;
     }
 
+    /// <summary>Linee delle sezioni sulla mappa (spento: si vede solo quella aperta).</summary>
+    public bool ShowSections { get => _showSections; set { _showSections = value; InvalidateVisual(); } }
+    bool _showSections = true;
     public bool ShowLabels { get => _showLabels; set { _showLabels = value; InvalidateVisual(); } }
 
     const double TolPx = 9;
@@ -941,6 +944,7 @@ public class MapCanvas : Control
         foreach (var s in ed.Project.Sections)
         {
             if (PrintSections != null && !PrintSections.Contains(s)) continue;
+            if (PrintSections == null && !ShowSections && s != ed.SelectedSection) continue;
             bool sel = s == ed.SelectedSection;
             var a = ToScreen(s.A); var b = ToScreen(s.B);
             double w = sel ? 3.2 : 2.2;
@@ -1090,13 +1094,17 @@ public class MapCanvas : Control
         ctx.DrawText(ft, at);
     }
 
+    /// <summary>Di quanto si alza la scala grafica (sopra i pulsanti in basso a sinistra).</summary>
+    public double ScaleBarLift { get => _scaleLift; set { if (_scaleLift != value) { _scaleLift = value; InvalidateVisual(); } } }
+    double _scaleLift;
+
     void DrawScaleBar(DrawingContext ctx)
     {
         double target = 120 / _s;
         double mag = Math.Pow(10, Math.Floor(Math.Log10(target)));
         double len = new[] { 1, 2, 5, 10 }.Select(k => k * mag).Last(v => v <= target * 1.0001);
         double px = len * _s;
-        var o = new Point(16, Bounds.Height - 22);
+        var o = new Point(16, Bounds.Height - 22 - ScaleBarLift);
         var pen = new Pen(TextBrush, 2);
         ctx.DrawLine(pen, o, o + new Vector(px, 0));
         ctx.DrawLine(pen, o + new Vector(0, -5), o + new Vector(0, 3));
@@ -1205,7 +1213,7 @@ public class MapCanvas : Control
                 if (ed.HitDriveway(w, 4 / _s) is { } hd) { ed.SelectDriveway(hd); _dragDrive = hd; _driveLast = w; _driveMoved = false; e.Pointer.Capture(this); return; }
                 if (ed.HitMarking(w, 2 / _s) is { } hm) { ed.SelectMarking(hm); _dragMark = hm; _markLast = w; _markMoved = false; e.Pointer.Capture(this); return; }
                 if (ed.HitSectionEnd(w, Tol) is var se and >= 0) { _dragSecEnd = se; e.Pointer.Capture(this); return; }
-                if (ed.HitSection(w, Tol) is { } sec) { ed.SelectSection(sec); return; }
+                if ((ShowSections ? ed.HitSection(w, Tol) : null) is { } sec) { ed.SelectSection(sec); return; }
                 if (ed.HitVarHandle(w, Tol) is { } vh) { _dragVar = vh; ed.VarSel = vh.i; e.Pointer.Capture(this); ed.NotifyRedraw(); return; }
                 int cp = ed.HitCp(w, Tol);
                 if (cp >= 0)
@@ -1299,7 +1307,7 @@ public class MapCanvas : Control
                 else ed.HoverEdge = ed.NearestEdge(w, Tol)?.r;
                 break;
             case Mode.Idle:
-                Cursor = HitPhoto(sp) != null || ed.HitSection(w, Tol) != null ? new Cursor(StandardCursorType.Hand)
+                Cursor = HitPhoto(sp) != null || (ShowSections ? ed.HitSection(w, Tol) : null) != null ? new Cursor(StandardCursorType.Hand)
                     : ed.HitCrossVertex(w, 7 / _s) >= 0 || ed.HitMarking(w, 2 / _s) != null || ed.HitDrivewayHandle(w, 8 / _s) >= 0 || ed.HitManeuverVertex(w, 7 / _s) >= 0 || ed.HitManeuver(w, 5 / _s) != null || ed.HitDriveway(w, 4 / _s) != null ? new Cursor(StandardCursorType.SizeAll) : ed.HitSectionEnd(w, Tol) >= 0 || ed.HitVarHandle(w, Tol) != null || ed.HitCp(w, Tol) >= 0 ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default;
                 break;
         }

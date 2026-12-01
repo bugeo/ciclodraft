@@ -1,7 +1,8 @@
 # CicloDraft
 
-Programma desktop (Avalonia / .NET 8, Windows e macOS) per disegnare piste ciclabili, marciapiedi e
-carreggiate a partire da un GeoPackage, con esportazione DXF, 3D (glTF/GLB), CSV, PDF e fotoinserimento.
+Programma desktop (Avalonia 12 / .NET 10, Windows e macOS) per disegnare piste ciclabili, marciapiedi e
+carreggiate a partire da un GeoPackage, con segnaletica orizzontale, ingombri dei passi carrai e delle manovre,
+sezioni, vista 3D ed esportazione DXF, 3D (glTF/GLB), CSV, PDF e fotoinserimento.
 
 ## Struttura del repository
 
@@ -14,7 +15,8 @@ La guida d'uso è nel [wiki](https://github.com/bugeo/ciclodraft/wiki) e in [src
 
 ## Compilare
 
-Serve il .NET 8 SDK. Con Visual Studio 2022 (17.8 o successivo) apri `src/CicloDraft.sln` e premi F5; da riga di comando:
+Serve il .NET 10 SDK. Con Visual Studio 2026 (Visual Studio 2022 non supporta .NET 10) apri `src/CicloDraft.sln` e premi F5;
+da riga di comando:
 
 ```
 cd src
@@ -48,8 +50,9 @@ Su GitHub la compilazione è automatica (`.github/workflows/compila.yml`):
 
 ## Server MCP
 
-`CicloDraft --mcp` avvia un server [MCP](https://modelcontextprotocol.io) su stdin/stdout: un assistente AI
-può aprire, leggere, modificare ed esportare i progetti. Vedi [src/LEGGIMI.md](src/LEGGIMI.md#server-mcp-assistenti-ai).
+Con il programma aperto, un assistente AI (per esempio Claude Desktop, collegato dal menu *Assistente AI*) lavora sul
+progetto aperto tramite [MCP](https://modelcontextprotocol.io): legge, disegna, modifica ed esporta. `CicloDraft --mcp` è
+il ponte su stdin/stdout verso la finestra aperta, `CicloDraft --mcp-solo` il server a sé stante sui file `.ciclo`. Vedi [src/LEGGIMI.md](src/LEGGIMI.md#server-mcp-assistenti-ai).
 
 ## Licenza
 

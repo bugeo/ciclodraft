@@ -214,8 +214,8 @@ public partial class MainWindow : Window
         AddVarBtn.Click += (_, _) => { _ed.StartVariator(); Map.Focus(); };
         SelTabs.SelectionChanged += (_, _) => { if (SelTabs.SelectedIndex >= 0) _selTab = SelTabs.SelectedIndex; };
         CancelVarBtn.Click += (_, _) => _ed.CancelVariator();
-        MapLabelsMenu.Click += (_, _) => Map.ShowLabels = MapLabelsMenu.IsChecked;
-        PhotoIconsMenu.Click += (_, _) => Map.ShowPhotoIcons = PhotoIconsMenu.IsChecked;
+        MapLabelsMenu.Click += (_, _) => { Map.ShowLabels = MapLabelsMenu.IsChecked; UpdatePanels(); };
+        PhotoIconsMenu.Click += (_, _) => { Map.ShowPhotoIcons = PhotoIconsMenu.IsChecked; UpdatePanels(); };
         NotesMenu.Click += (_, _) => { Map.ShowNotes = NotesMenu.IsChecked; if (!NotesMenu.IsChecked) SetNoteTool(MapCanvas.NoteTool.None); };
         SetupNoteTools();
         RotMinusBtn.Click += (_, _) => { if (Map3D.IsVisible) Map3D.RotateBy(5); else Map.Rotate(-5); };
@@ -239,6 +239,9 @@ public partial class MainWindow : Window
             if (_ed.CurrentGroup != 0) { _ed.CurrentGroup = 0; _groupSig = ""; UpdateGroups(); }
             Map.ShowGroups = !Map.ShowGroups; UpdatePanels(); Map.Focus();
         };
+        ShowLabelsBtn.Click += (_, _) => { Map.ShowLabels = MapLabelsMenu.IsChecked = !Map.ShowLabels; UpdatePanels(); Map.Focus(); };
+        ShowSectionsBtn.Click += (_, _) => { Map.ShowSections = !Map.ShowSections; UpdatePanels(); Map.Focus(); };
+        ShowPhotosBtn.Click += (_, _) => { Map.ShowPhotoIcons = PhotoIconsMenu.IsChecked = !Map.ShowPhotoIcons; UpdatePanels(); Map.Focus(); };
         CreateAreaBtn.Click += (_, _) =>
         {
             // da «Aggiungi elemento › Seleziona poligoni esistenti» il tipo è già scelto
@@ -682,9 +685,13 @@ public partial class MainWindow : Window
             AddToGroupBtn.IsEnabled = p.Groups.Count > 0;
             MapAddBtn.IsVisible = hasData && _layersConfirmed && !_addOpen && _ed.Mode == Mode.Idle && !groupSel && !editGroup && _ed.SelectedMarking == null && _ed.SelectedDriveway == null && _ed.SelectedManeuver == null && !_ed.HasPick;
             MapDriveBtn.IsVisible = MapAddBtn.IsVisible;
-            ShowGroupsBtn.IsVisible = MapAddBtn.IsVisible;
+            // in basso a sinistra: che cosa mostrare (sempre, con i dati aperti e la mappa in 2D)
+            ViewToggles.IsVisible = hasData && _layersConfirmed && !Map3D.IsVisible;
+            foreach (var (ic, on) in new[] { (ShowGroupsIcon, Map.ShowGroups), (ShowLabelsIcon, Map.ShowLabels), (ShowSectionsIcon, Map.ShowSections), (ShowPhotosIcon, Map.ShowPhotoIcons) })
+                ic.Data = (Avalonia.Media.Geometry)this.FindResource(on ? "IconEye" : "IconEyeOff")!;
+            ViewToggles.Margin = new Avalonia.Thickness(14, 0, 0, SectionPanel.IsVisible ? 334 : 14);
+            Map.ScaleBarLift = ViewToggles.IsVisible && !SectionPanel.IsVisible ? 46 : 0;
             MapSignBtn.IsVisible = MapAddBtn.IsVisible;
-            ShowGroupsIcon.Data = (Avalonia.Media.Geometry)this.FindResource(Map.ShowGroups ? "IconEye" : "IconEyeOff")!;
             CreateAreaBtn.IsVisible = hasData && _layersConfirmed && _ed.Mode == Mode.Idle && _ed.HasPick && !groupSel && !editGroup;
             CreateAreaText.Text = _ed.PickType is { } ptt ? $"Crea {Element.TypeLabel(ptt).ToLowerInvariant()}" : "Crea elemento";
             if (CreateAreaBtn.IsVisible)
@@ -2064,6 +2071,8 @@ public partial class MainWindow : Window
         var sec = _ed.SelectedSection;
         SectionPanel.IsVisible = sec != null && !PhotoHost.IsVisible;
         SectionPanel.Margin = new Avalonia.Thickness(12, 0, RightPanel.IsVisible ? 384 : 12, 12);
+        ViewToggles.Margin = new Avalonia.Thickness(14, 0, 0, SectionPanel.IsVisible ? 334 : 14);
+        Map.ScaleBarLift = ViewToggles.IsVisible && !SectionPanel.IsVisible ? 46 : 0;
         if (sec == null) return;
         if (!SectionNameBox.IsFocused && SectionNameBox.Text != sec.Name) SectionNameBox.Text = sec.Name;
         var r = SectionCalc.Compute(sec, p, _ed.Data);

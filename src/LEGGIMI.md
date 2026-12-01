@@ -1,6 +1,6 @@
 # CicloDraft
 
-Programma desktop (Avalonia / .NET 8) per disegnare marciapiedi, piste ciclabili e carreggiate
+Programma desktop (Avalonia 12 / .NET 10) per disegnare marciapiedi, piste ciclabili e carreggiate
 partendo da un GeoPackage con i muri delle abitazioni, ed esportare il progetto in DXF (metri).
 
 ## Avvio
@@ -18,9 +18,9 @@ partendo da un GeoPackage con i muri delle abitazioni, ed esportare il progetto 
   ```
   Poi si apre con un normale doppio clic. I modelli per la rimozione delle auto si scaricano da soli la prima
   volta che si usa «Rimuovi auto».
-- **Da sorgente** (Windows, macOS, Linux): installa .NET 8 SDK, poi nella cartella `src` del repository
+- **Da sorgente** (Windows, macOS, Linux): installa .NET 10 SDK, poi nella cartella `src` del repository
   esegui `dotnet run -c Release`.
-  Con **Visual Studio 2022** (17.8 o successivo, carico di lavoro *Sviluppo di applicazioni desktop .NET*) apri
+  Con **Visual Studio 2026** (Visual Studio 2022 non supporta .NET 10; carico di lavoro *Sviluppo di applicazioni desktop .NET*) apri
   `src/CicloDraft.sln` e premi F5; con Rider o VS Code basta aprire la stessa soluzione o la cartella.
 - Per provare subito ci sono due GeoPackage in `samples`:
   - `esempio_via.gpkg`: via dritta di 200 m con edifici sui due lati (EPSG:3003);
@@ -57,9 +57,9 @@ In alto ci sono i menu: **File** (Apri progetto, Apri GeoPackage, Ritaglia dati,
 **Esporta** (DXF, 3D, CSV, PDF) e **Visualizza** (*Etichette con i nomi degli elementi*
 sulla mappa, attive o no; DXF con o senza contesto, con o senza etichette). Il riquadro con la **cornice verde** è quello su cui agire adesso (stessi colori e stessa
 guida di SpeedVision). A sinistra stanno *Livelli*, poi le schede **Gruppi (n) · Foto ins. (n) · Sezioni (n) · Elementi (n)** (tra
-parentesi quante voci ci sono; si vede un riquadro alla volta) e in fondo *Totali per tipo*. I riquadri per
+parentesi quante voci ci sono; si vede un riquadro alla volta). I riquadri per
 aggiungere o modificare un elemento compaiono a destra, sopra la mappa, solo quando servono: la mappa
-resta sempre a tutta larghezza. Sulla mappa: **+ Aggiungi elemento** in alto al centro; in basso a destra **3D**, **Adatta vista**, la rotazione
+resta sempre a tutta larghezza. Sulla mappa: **+ Aggiungi elemento**, **+ Segnaletica** e **+ Ingombri** in alto al centro; in basso a sinistra i pulsanti per mostrare o nascondere **Gruppi**, **Etichette**, **Sezioni** e **Foto ins.** (con sopra la scala); in basso a destra **3D**, **Adatta vista**, la rotazione
 e gli strumenti penna e testo.
 
 1. **Avvio** – al centro della mappa: *Apri progetto…* (un `.ciclo` salvato) oppure
@@ -78,29 +78,50 @@ e gli strumenti penna e testo.
 3. **Aggiungi elemento** – il pulsante in alto sulla mappa (o **+ Nuovo** nel riquadro *Elementi*, verde
    con il riquadro incorniciato finché non c'è ancora nessun elemento) apre il riquadro a destra, sopra la
    mappa (✕ lo chiude; dopo «Salva» si chiude da solo). Per prima cosa chiede il **tipo di elemento**
-   (marciapiede, pista ciclabile, carreggiata…, ognuno con il suo colore); poi come disegnarlo, **Tracciato** o
-   **Poligono**:
-   - **Poligono**: il contorno chiuso dell'elemento (un'aiuola, un'isola, una piazzola): clic su ogni vertice,
+   (marciapiede, pista ciclabile, carreggiata…, ognuno con il suo colore); poi come crearlo: **Disegna tracciato**,
+   **Disegna poligono** o **Seleziona poligoni esistenti** (in fondo all'elenco dei tipi il pulsante
+   **↻ tipo · modalità**, per esempio «Parcheggio · Tracciato › Bordo», ripete l'ultimo elemento creato: stesso tipo, stessa
+   modalità e sotto-modalità, e il disegno parte subito):
+   - **Disegna poligono**: il contorno chiuso dell'elemento (un'aiuola, un'isola, una piazzola): clic su ogni vertice,
      doppio clic o Invio per chiuderlo. **Appena chiuso il poligono si salva** e resta selezionato. Di un poligono
      si misurano superficie e perimetro.
-   - **Tracciato**: l'elemento si sviluppa lungo una linea. Compaiono tre pulsanti; un clic su uno di loro
+   - **Seleziona poligoni esistenti**: clic sui poligoni della mappa (aree libere, non gli edifici) o sugli elementi già
+     disegnati da usare; un altro clic li toglie (non servono Ctrl o il doppio clic). Le parti che si toccano diventano un
+     solo elemento. In alto compare **Crea «tipo»**: premuto, ogni gruppo di parti diventa un elemento poligono del tipo
+     scelto, come con *Crea elemento* dalla mappa. Esc o ✕ annullano.
+   - **Disegna tracciato**: l'elemento si sviluppa lungo una linea. Compaiono tre pulsanti; un clic su uno di loro
      vale subito e il disegno parte:
-     - **Bordo**: l'elemento sta da un lato della linea (es. un marciapiede lungo i muri, una ciclabile lungo
-       un marciapiede). Dopo il disegno il programma propone il lato libero; *Inverti lato* se serve.
-     - **Interasse**: l'elemento sta metà per parte (es. carreggiata).
-     - **Riempimento**: occupa lo spazio tra due elementi già disegnati: clicca il contorno del primo,
-       scegli il tratto, poi il contorno del secondo.
+     - **Un bordo** (`| ▢`): l'elemento sta da un lato della linea (es. un marciapiede lungo i muri, una ciclabile lungo
+       un marciapiede). L'elemento va **a destra** della linea (nel verso in cui l'hai disegnata); se a destra
+       c'è già qualcosa (edifici o altri elementi; la carreggiata non conta) e a sinistra no, va a sinistra. Lungo il
+       bordo di una carreggiata decide il tipo: parcheggi, corsie, corsie ciclabili e strisce gialle vanno dentro la
+       carreggiata; marciapiedi, piste ciclabili, aiuole e ciclopedonali fuori. *Inverti lato* se serve.
+     - **Due bordi** (`| ▢ |`): l'elemento sta tra due linee che disegni tu: prima la **linea di demarcazione a destra**, poi
+       quella **a sinistra** (ciascuna con clic per ogni punto, doppio clic o Invio per finire; possono agganciarsi agli
+       elementi già disegnati, con *Aggancia* e *Segui il contorno*, oppure essere libere). Finita la seconda linea
+       l'elemento si salva. Le due linee possono avere lunghezze e versi diversi; se una è agganciata a un elemento, il
+       nuovo elemento lo segue quando cambia. Le due linee si modificano **insieme**: doppio clic sull'elemento
+       (o *Modifica le linee* nel suo riquadro) mostra i punti di tutte e due; si lavora sulla linea di cui tocchi un punto
+       (quella attiva è continua, l'altra tratteggiata), e *Salva* chiude la modifica di entrambe. Esc durante il disegno annulla tutte e due.
+     - **Interasse** (`▢|▢`): l'elemento sta metà per parte (es. carreggiata).
 
-   Il poligono si comincia a disegnare subito; per il tracciato il disegno parte con il clic su Bordo,
-   Interasse o Riempimento. Il titolo del riquadro mostra il percorso delle scelte, per esempio
-   «Aggiungi › Pista ciclabile › Tracciato › Bordo»: clic su una voce per tornare a quella scelta. Se annulli il
+     **Trasforma in**: nel riquadro dell'elemento (scheda *Disegna*) un tracciato si trasforma da una modalità all'altra:
+     da un bordo a due bordi e viceversa, da interasse a un bordo o a due bordi. L'elemento resta dov'è: passando a
+     due bordi il bordo esterno diventa la seconda linea, da modificare a parte; passando a un bordo la larghezza
+     diventa costante (la distanza media di prima), e il lato è quello in cui stava l'elemento. Il bordo interno
+     resta quello di prima, così gli elementi agganciati non si spostano. Si annulla con Ctrl+Z.
+     I riempimenti fatti con le versioni precedenti si aprono e funzionano come prima, e si trasformano anche loro.
+
+   Il poligono si comincia a disegnare subito; per il tracciato il disegno parte con il clic su Un bordo,
+   Due bordi o Interasse. Il titolo del riquadro mostra il percorso delle scelte, per esempio
+   «Aggiungi › Pista ciclabile › Tracciato › Un bordo»: clic su una voce per tornare a quella scelta. Se annulli il
    disegno (Esc) torni alla scelta della modalità, con lo stesso tipo. Mentre disegni compaiono
    *Aggancia* e *Segui il contorno*. Durante il disegno: clic per ogni punto,
    doppio clic o Invio per finire, Backspace per togliere l'ultimo, Esc per annullare.
    Finito il disegno premi **Salva** (o doppio clic, o Invio): l'elemento si salva subito, con la larghezza
    predefinita del tipo e dal lato proposto, e si apre *Elemento selezionato*, dove cambi larghezza, lato
-   (*Inverti lato*), linea e tutto il resto. Per il riempimento l'elemento si salva appena scegli il secondo
-   contorno. In entrambe le modalità:
+   (*Inverti lato*), linea e tutto il resto. L'elemento a due bordi si salva appena finita la seconda
+   linea. In tutte le modalità:
    - *Aggancia*: il punto si attacca a vertici e lati dei muri, dei marciapiedi esistenti e degli
      **elementi già disegnati** (quadrato = vertice, X = lato).
    - *Segui il contorno*: con due clic sullo stesso edificio o elemento, la linea ne segue il profilo
@@ -148,6 +169,10 @@ numero) e **Info** (estensione, superficie e larghezze).
   nasconde le linee degli stalli e le due linee continue lungo i lati lunghi; *Lunghezza degli stalli* (5,00 m
   in modo predefinito) cambia la distanza tra le linee. Valgono sulla mappa, nel 3D, nel fotoinserimento
   e nel DXF (layer `CD_SEGNALETICA`) e si salvano nel progetto.
+- **Opzioni → Senso unico** (carreggiata e corsia tracciate): la strada si percorre dall'inizio alla fine della linea.
+  Sulla mappa compaiono delle frecce lungo l'elemento; nella vista 3D tutti i veicoli vanno in quel verso e la segnaletica
+  si orienta da sola. Per cambiare verso: *Inverti inizio e fine*. Senza senso unico vale il doppio senso con la guida a
+  destra (le corsie a destra della linea vanno avanti, quelle a sinistra indietro).
 - **Opzioni → Mista / Separata** (ciclopedonale): percorso misto, oppure separato da una striscia bianca
   continua a metà (sulla mappa, nel 3D, nel fotoinserimento e nel DXF).
 - **Opzioni → Altezza** (marciapiede, aiuola e ciclopedonale): quota del piano sopra la strada, 0,15 m se non indicata.
@@ -188,6 +213,11 @@ numero) e **Info** (estensione, superficie e larghezze).
 - **Tratto**: *Da/A* sulla linea di aggancio (solo per gli elementi riempiti tra due elementi e per
   i progetti precedenti).
 - *Inverti lato* (solo per gli elementi disegnati dal bordo).
+- **Inverti inizio e fine** (tutti gli elementi tracciati: bordo, interasse e riempimento): scambia l'inizio e la fine
+  della linea. L'elemento resta dov'è; cambiano il verso (le etichette «inizio» e «fine», destra e sinistra per
+  *Aggiungi a sinistra / a destra*) e quello del senso unico. Larghezze, variatori di sezione ed elementi agganciati
+  seguono. Se la linea è stata disegnata per l'elemento si inverte la linea stessa; se è condivisa con altri elementi
+  (o l'elemento è riempito tra due bordi), l'elemento la percorre al contrario.
 - **Converti in poligono** (elementi tracciati): l'elemento diventa un poligono con il contorno che ha in
   quel momento. Prima di convertire compare un avviso: **non si può tornare indietro**. Larghezza,
   variatori di sezione, strisce di mezzeria e lato non saranno più modificabili; restano tipo, nome e
@@ -219,7 +249,97 @@ numero) e **Info** (estensione, superficie e larghezze).
 
 Per ogni elemento il programma calcola **estensione** (lunghezza della linea disegnata),
 **superficie**, **larghezza minima, massima e media** (misurate tra il bordo interno reale e il
-bordo esterno, ogni 10 cm circa). In basso a destra ci sono i totali per tipo.
+bordo esterno, ogni 10 cm circa). I totali per tipo si leggono nell'esportazione CSV.
+
+## Segnaletica orizzontale
+
+In alto sulla mappa, accanto ad *Aggiungi elemento*, il pulsante **＋ Segnaletica** apre l'elenco dei segnali:
+
+- **Stop**: linea di arresto (50 cm) larga quanto la corsia e, prima, la scritta STOP (lettere alte 1,6 m);
+- **Freccia dritto**, **Freccia a destra**, **Freccia dritto e a destra** (frecce lunghe 4,5 m).
+- **Strisce pedonali**: strisce bianche da 50 cm ogni metro, parallele alla strada e profonde 2,5 m, per tutta la larghezza
+  dell'elemento su cui clicchi (carreggiata, corsia o pista); nel riquadro *Segnaletica* si cambiano la **larghezza
+  dell'attraversamento** (lunghezza delle strisce, da 1 a 10 m) e, per quello dritto, la lunghezza da bordo a bordo.
+  Le strisce si disegnano **come un tracciato**: clic sui punti della linea dell'attraversamento, da un lato all'altro
+  della strada (anche di sbieco o con una piega), doppio clic o Invio per finire, Backspace toglie l'ultimo punto; le
+  strisce seguono la linea. Un solo clic e Invio fanno invece un attraversamento dritto per tutta la larghezza della strada.
+
+Scelto il segnale, **clic sulla corsia** dove va dipinto: il programma lo mette al centro della corsia (secondo le strisce
+di mezzeria) e nel **verso di marcia**: quello del senso unico, oppure, con il doppio senso, quello della corsia di destra.
+Mentre muovi il puntatore se ne vede l'anteprima. Esc annulla.
+
+Il segnale posato resta selezionato e a destra si apre il riquadro **Segnaletica**:
+- la tendina cambia il tipo (lo stesso punto);
+- per lo stop, la lunghezza della linea di arresto; per le strisce pedonali, la **larghezza dell'attraversamento**
+  (lunghezza delle strisce) e, se è dritto, la lunghezza da bordo a bordo;
+- **⟲ 15°**, **⇅ 180°**, **⟳ 15°** lo girano; **Allinea alla corsia** lo rimette al centro della corsia, nel verso di marcia;
+- **trascinalo** sulla mappa per spostarlo; **Canc** (o *Elimina segnale*) lo toglie; un clic su un segnale lo seleziona.
+- strisce pedonali: sulla mappa compare il loro tracciato con i punti; **trascina un punto** per spostarlo, **doppio clic**
+  sulla linea per aggiungerne uno, **Ctrl+clic** su un punto per toglierlo (anche l'attraversamento dritto si modifica così).
+- mentre un segnale è selezionato i pulsanti in alto sulla mappa (*Aggiungi elemento*, *Segnaletica*, *Gruppi*) non ci sono:
+  si chiude il riquadro (✕ o Esc) per tornare.
+
+La segnaletica si salva nel progetto, si annulla con Ctrl+Z e compare nella vista 3D, nell'esportazione 3D e DXF
+(layer `CD_SEGNALETICA`, contorni chiusi), nel PDF e nei fotoinserimenti. Le misure sono quelle d'uso in città e sono
+indicative.
+
+## Ingombri: passi carrai e manovre dei mezzi
+
+Il pulsante **＋ Ingombri** (in alto sulla mappa) ha due strumenti: **Passo carraio** e **Manovra mezzo**.
+
+### Passo carraio
+
+*＋ Ingombri → Passo carraio* serve a capire dove una sosta impedirebbe di entrare o uscire da un
+ingresso carrabile, per esempio in una strada stretta. Si sceglie **Su strada a senso unico** o **Su strada a doppio senso**.
+
+Il passo carraio si disegna come una **T**:
+- **senso unico**: clic sul **cancello** (dove il veicolo entra nella proprietà), poi sulla **corsia**, nel punto davanti
+  al cancello. Il gambo della T va dal cancello alla corsia; sulla corsia compare un segmento con la **freccia** del verso
+  di marcia;
+- **doppio senso**: clic sul cancello, sulla **corsia vicina** e sulla **corsia dell'altro senso**: il gambo prosegue
+  fino alla seconda corsia, che ha la sua freccia nel verso opposto.
+
+Il verso proposto è quello del senso unico della strada sotto, altrimenti si tiene la destra; la direzione delle
+corsie segue la strada (con una carreggiata disegnata come poligono, il suo lato). Backspace toglie l'ultimo clic, Esc annulla.
+
+Poi si adatta tutto trascinando i **pallini**: il cancello (il gambo può essere storto, non serve che sia perpendicolare
+alla corsia), l'**incrocio** con ogni corsia (sposta la corsia: la distanza tra le corsie è libera), la **coda** e la
+**punta** della freccia (girano la corsia e ne cambiano la lunghezza). Trascinando una linea si sposta tutta la T.
+
+Il programma calcola l'**area di manovra**: in **entrata** il veicolo arriva lungo la corsia dalla coda della freccia,
+gira con il **raggio di sterzata minimo** e percorre il gambo fino a 5,5 m oltre il cancello; in **uscita** fa il
+contrario e se ne va verso la punta della freccia. Con il doppio senso valgono le due corsie (dalla corsia lontana il
+veicolo attraversa quella vicina). L'area è l'insieme delle sagome del veicolo lungo queste traiettorie (modello a
+bicicletta: l'asse posteriore segue la traiettoria, la carrozzeria sporge davanti e dietro).
+Misure usate: **Auto** 4,50 × 1,80 m, passo 2,70 m, raggio 3,3 m all'asse posteriore (circa 11 m di diametro di sterzata);
+**Furgone** 5,50 × 2,00 m, passo 3,40 m, raggio 3,6 m. Sono valori tipici e indicativi.
+
+Sulla mappa l'area è **arancione**; in **rosso** le parti dei **parcheggi** che il veicolo deve attraversare (lì la sosta
+va tolta o spostata). Nel riquadro **Passo carraio**: veicolo di riferimento, **Entrata** e **Uscita** (si possono
+considerare separatamente), **Senso unico / Doppio senso** (aggiunge o toglie la seconda corsia), **Inverti il senso di
+marcia**, la superficie dell'area e l'elenco dei parcheggi toccati con i m². Canc elimina il passo. L'area si ricalcola
+da sola quando cambi la T o i parcheggi. I passi carrai si salvano nel progetto, si annullano con Ctrl+Z, vanno nel PDF e
+nel DXF (layer `CD_PASSI_CARRAI` per la T, `CD_MANOVRE` per l'area).
+
+### Manovra mezzo
+
+*＋ Ingombri → Manovra mezzo* mostra lo spazio che occupa un mezzo lungo un percorso qualsiasi (una svolta in un incrocio,
+l'ingresso in un cortile, un'inversione). Clic sui punti del percorso, doppio clic o Invio per finire, Backspace toglie
+l'ultimo punto, Esc annulla. La linea è il percorso del **centro dell'asse anteriore** (dove il conducente porta il mezzo): i punti cliccati
+fanno da guida e in ogni angolo il percorso diventa una **curva** con il raggio di sterzata minimo del mezzo (la spezzata
+di guida resta tratteggiata quando la manovra è selezionata);
+il mezzo parte allineato al primo tratto e le ruote posteriori lo inseguono, quindi in curva tagliano all'interno
+(modello a bicicletta). L'**ingombro** (viola) è l'insieme delle sagome della carrozzeria lungo tutto il percorso; sono
+disegnate anche la sagoma di partenza e quella di arrivo.
+
+In **rosso** le parti che finiscono fuori dalla strada: marciapiedi, piste ciclabili, parcheggi, aiuole e gli **edifici**
+(livelli con ruolo *Muri abitazioni*). Un **cerchio rosso con il punto esclamativo** segna gli angoli dove i tratti vicini sono
+troppo corti per la curva (raggio minimo 3,3 m per l'auto, 3,6 m per il furgone all'asse posteriore): lì serve allontanare
+i punti o una manovra in più tempi. Nel riquadro **Manovra mezzo**: il mezzo (**Auto** o **Furgone**, le stesse misure del passo carraio),
+**Inverti il verso del percorso**, lunghezza, superficie dell'ingombro e l'elenco di ciò che attraversa con i m².
+Trascina i punti per modificare il percorso, doppio clic sulla linea per aggiungerne uno, Ctrl+clic su un punto per
+toglierlo, trascina la linea per spostarla; Canc elimina la manovra. Si salva nel progetto, si annulla con Ctrl+Z e va nel
+PDF e nel DXF (layer `CD_MANOVRE_TRACCIATI` per il percorso, `CD_MANOVRE` per l'ingombro).
 
 ## Gruppi
 
@@ -234,10 +354,12 @@ strada, e a tenerne **più versioni** nello stesso progetto, da accendere e speg
 - Ogni scheda della colonna di sinistra (Gruppi, Foto ins., Sezioni, Elementi) ha un riquadro **Cerca…**
   a sinistra di *+ Nuovo*: filtra l'elenco per nome (per gli elementi anche per tipo).
 - **+ Nuovo** crea un gruppo vuoto con un nome predefinito (*Gruppo 1*, *Gruppo 2*…); l'elemento selezionato, se
-  c'è, ci entra subito, e il nome è subito pronto da scrivere. Per cambiarlo dopo c'è la **matita** accanto al nome
+  c'è, ci entra subito, e il nome è subito pronto da scrivere. Per cambiarlo dopo c'è la **matita** (oppure doppio clic sul nome)
   (Invio conferma, Esc annulla).
-- **Gruppi** (in alto sulla mappa, accanto ad *Aggiungi elemento*, con l'occhio aperto o chiuso): mostra o nasconde i
-  bordi colorati degli elementi dei gruppi; con l'occhio chiuso la mappa appare come se i gruppi non ci fossero.
+- **Gruppi** (in basso a sinistra sulla mappa, con l'occhio aperto o chiuso): mostra o nasconde i
+  bordi colorati degli elementi dei gruppi; con l'occhio chiuso la mappa appare come se i gruppi non ci fossero. Se è selezionato un singolo gruppo, il pulsante annulla anche la selezione.
+- Ogni gruppo occupa due righe, separate da una linea sottile dal gruppo successivo: nella prima occhio, colore e nome;
+  nella seconda **E** con il numero di elementi (es. *E3*), poi i comandi (matita, +, nuova versione, cestino).
 - Accanto al numero di elementi, **P** con il numero dei **posti auto** dei parcheggi del gruppo (es. *P1* = 1 posto,
   *P10* = 10 posti). Per un parcheggio disegnato come tracciato sono gli stalli interi lungo la linea (lunghezza dello
   stallo, 5 m se non indicata); per uno disegnato come poligono, la superficie divisa per quella di uno stallo (2 m × la
@@ -262,6 +384,8 @@ strada, e a tenerne **più versioni** nello stesso progetto, da accendere e speg
   nascosto. Nella copia gli agganci tra elementi dello stesso gruppo passano alle copie (es. la striscia gialla
   segue la nuova carreggiata); quelli verso elementi fuori dal gruppo restano. Per confrontare le versioni
   accendi l'occhio dell'una e spegni quello dell'altra.
+- **Ordine dei gruppi**: trascina una riga in su o in giù (la maniglia ⠿ a destra del nome indica che si può spostare);
+  una linea verde mostra dove andrà. L'ordine si salva nel progetto, vale anche per l'esportazione PDF e si annulla con Ctrl+Z.
 - **Cestino**: elimina il gruppo; i suoi elementi restano, senza gruppo.
 - Nel riquadro dell'elemento (scheda *Disegna*) la tendina **Gruppo** sposta l'elemento in un altro gruppo o lo
   toglie da tutti (*Nessuno*).
@@ -283,12 +407,13 @@ Il riquadro **Sezioni** (a sinistra) raccoglie le sezioni del progetto.
 - **Elementi uno dentro l'altro** (es. parcheggi disegnati dentro la carreggiata): nella sezione l'elemento
   interno sta sopra e divide quello che lo contiene (carreggiata – parcheggio – carreggiata), nell'elenco è
   indicato «dentro Carreggiata 1» e la larghezza complessiva non conta due volte la stessa striscia. Per le
-  sovrapposizioni parziali vale l'elemento disegnato dopo. Anche sulla mappa gli elementi più piccoli stanno
+  sovrapposizioni parziali vale l'elemento disegnato dopo, tranne la **carreggiata**, che sta sempre sotto a tutti gli altri
+  elementi (sulla mappa, in sezione, nel 3D e nei fotoinserimenti) anche se l'hai disegnata per ultima. Anche sulla mappa gli elementi più piccoli stanno
   sopra a quelli più grandi e un clic seleziona quello più piccolo.
 - **Inverti verso**: guarda la sezione dall'altro lato della linea (le frecce sulla mappa si girano e nel
   disegno destra e sinistra si scambiano).
 - **Figure**: sopra ogni elemento il disegno mostra chi lo usa, visto di fronte e in scala: un **pedone** sul
-  marciapiede, un **ciclista** sulla pista e sulla corsia ciclabile, un'**auto** sulla carreggiata, sulle corsie e nei parcheggi, un **pedone e un ciclista** affiancati sul ciclopedonale. Sulle **aiuole** il verde dipende dalla larghezza:
+  marciapiede, un **ciclista** sulla pista e sulla corsia ciclabile, un'**auto** larga 1,80 m e alta 1,60 m sulle corsie e nei parcheggi, e sulla carreggiata solo se la sezione non taglia corsie disegnate (le figure sono nella stessa scala della strada, in larghezza e in altezza: il ciclista in sella è alto 1,90 m, il pedone 1,70 m; se il riquadro è basso, il disegno si rimpicciolisce e mostra un tratto più lungo della linea), un **pedone e un ciclista** affiancati sul ciclopedonale. Sulle **aiuole** il verde dipende dalla larghezza:
   fino a 40 cm una tappezzante, fino a 1,40 m un arbusto, oltre un albero.
   Se l'elemento è diviso in corsie dalle strisce di mezzeria, c'è una figura per corsia (es. due ciclisti su una
   ciclabile bidirezionale).
@@ -328,10 +453,13 @@ Twinmotion, Unreal, Unity, SketchUp, 3ds Max e nei visualizzatori web.
 **Aspetto** (materiali realistici, attivi in modo predefinito)
 - Texture generate dal programma e incorporate: asfalto, marciapiede in lastre di pietra, cordolo
   in granito, ciclabile in resina rossa, vernice della segnaletica, erba, coppi.
-- **Facciate**: piano terra con zoccolo in pietra, vetrine (alcune con tenda) e portoni; piani superiori
-  con finestre, persiane e marcapiano; il numero di piani e di campate si adatta a ogni muro.
-  Sei combinazioni di colore (ocra, rosa antico, rosso mattone, avorio, arancio, grigio caldo),
-  assegnate a ogni edificio. Cornice di gronda in cima, copertura in coppi.
+- **Facciate**: 24 varianti, assegnate a ogni edificio, che combinano dodici colori (ocra, rosa antico, rosso mattone,
+  avorio, arancio, grigio caldo, giallo Napoli, verde salvia, cipria, sabbia, terra di Siena e il mattone a vista) con
+  quattro stili dei piani (finestre con persiane aperte, a volte socchiuse; finestre ad arco con cornice in pietra;
+  portefinestre con balconcino in ferro; persiane chiuse con lesene e timpano) e quattro del piano terra (vetrine con
+  tende di colori diversi e portoni; bugnato con portone e finestra con inferriata; portico ad archi; serrande). La
+  larghezza delle finestre cambia da una variante all'altra; il numero di piani e di campate si adatta a ogni muro.
+  Cornice di gronda in cima, copertura in coppi. Le stesse facciate si vedono nella vista 3D e nei fotoinserimenti.
 - **Alberi** dai punti del livello alberi (DBGT: `ALBERO`, tra i livelli consigliati del ritaglio),
   con dimensioni e forme variabili; quelli che cadono sul progetto vengono tolti.
 - **Lampioni** ogni 25 m sui marciapiedi del progetto, verso la strada.
@@ -380,7 +508,8 @@ Il fotoinserimento disegna il progetto in prospettiva su una foto reale della vi
   dall'elenco (la foto e i suoi file restano dove sono).
 - Sulla mappa ogni fotoinserimento con la fotocamera calcolata ha un'**icona con l'occhio** nel punto di
   ripresa, con il cono verde nella direzione in cui guarda la fotocamera: clic sull'icona per aprirlo.
-  *Visualizza → Icone dei fotoinserimenti* le mostra o le nasconde.
+  *Foto ins.* (in basso a sinistra sulla mappa) o *Visualizza → Icone dei fotoinserimenti* le
+  mostra o le nasconde.
 - L'elenco si salva nel progetto (`.ciclo`, con il percorso della foto anche relativo alla cartella del
   progetto). Punti, fotocamera, maschera e foto senza auto si salvano da soli accanto alla foto.
 
@@ -469,14 +598,27 @@ Rotella = zoom · trascina con tasto destro o centrale = sposta · in assenza di
 trascinamento col tasto sinistro sposta la vista · Esc = annulla · *Adatta vista* = tutta la piantina (livelli visibili, elementi visibili e sezioni) al massimo
 ingrandimento possibile, anche con il disegno ruotato, senza finire sotto i pulsanti e i riquadri aperti sopra la mappa.
 
+**Street View**: **doppio clic con il tasto destro** su un punto della mappa apre Google Street View nel browser, in quel
+punto, guardando verso l'alto dello schermo (con la mappa ruotata, nella direzione in cui guardi la mappa). Se lì non ci
+sono foto, Google apre la più vicina. Il programma converte le coordinate in latitudine e longitudine per i sistemi di
+riferimento in uso in Italia (UTM WGS84, ETRS89 e RDN2008, Gauss-Boaga, ED50, Web Mercator, coordinate geografiche) e per le
+altre proiezioni di Gauss descritte nel GeoPackage; per gli altri la barra in basso avvisa che non è possibile.
+
+**Mostra e nascondi** (i pulsanti in basso a sinistra sulla mappa, sotto la scala): accendono e spengono al volo che cosa
+si vede; l'occhio aperto o chiuso dice se è acceso: **Gruppi** (i bordi colorati degli elementi dei gruppi; spegnendolo si annulla anche la scelta di un singolo
+gruppo), **Etichette** (i nomi degli elementi e dei fotoinserimenti), **Sezioni** (le linee delle sezioni: quella aperta
+resta visibile; spente, non si selezionano dalla mappa ma dall'elenco) e **Foto ins.** (le icone dei fotoinserimenti).
+Etichette e fotoinserimenti si accendono anche dal menu *Visualizza*. Quando si apre una sezione i pulsanti salgono sopra
+il suo riquadro.
+
 **Rotazione**: in basso a destra sulla mappa, accanto ad *Adatta vista*, i pulsanti **⟲ +5°** (antiorario) e **⟳ −5°** (orario) ruotano
 il disegno sullo schermo, per esempio per avere la via in orizzontale. Quando il disegno è ruotato compare
 un terzo pulsante con l'angolo (es. «+30° · N ↑»): premilo per tornare con il nord in alto. La rotazione
 cambia solo la vista (coordinate, DXF, 3D ed esportazioni non cambiano) e si salva nel progetto.
 
 **Vista 3D**: il pulsante **3D** in basso a destra, accanto ad *Adatta vista*, mostra la mappa in tre dimensioni: edifici
-con le altezze dei dati, elementi del progetto rialzati con i cordoli, segnaletica e alberi (gli stessi dell'esportazione 3D,
-senza texture). Si guarda e basta: per disegnare e modificare si torna al 2D (pulsante **2D**, oppure *Aggiungi elemento*).
+con le altezze dei dati e le facciate (finestre, persiane, vetrine e portoni, le stesse dell'esportazione 3D), elementi del progetto
+rialzati con i cordoli, segnaletica e alberi. Si guarda e basta: per disegnare e modificare si torna al 2D (pulsante **2D**, oppure *Aggiungi elemento*).
 - **trascina** con il tasto sinistro per ruotare attorno al centro e inclinare la vista;
 - **trascina** con il tasto destro o centrale per spostarti; **rotella** per avvicinarti o allontanarti;
 - *Adatta vista* inquadra il progetto, **⟲ +5°** e **⟳ −5°** ruotano la vista.
@@ -484,10 +626,13 @@ senza texture). Si guarda e basta: per disegnare e modificare si torna al 2D (pu
 Mentre ti sposti e ruoti, **gli edifici che coprono gli elementi disegnati si nascondono da soli**: al loro posto resta
 l'impronta grigia a terra, e ricompaiono appena non coprono più il progetto. Il pulsante in alto **Nascondi automaticamente
 edifici** (acceso in modo predefinito) attiva o spegne questo comportamento: spento, si vedono sempre tutti gli edifici.
-Il pulsante **Persone e veicoli** mette nella scena gli utenti della strada, fermi: auto, moto, camion e corriere sulle
-carreggiate e sulle corsie (nei due versi se ci sono più corsie), ciclisti sulle piste e sulle corsie ciclabili, pedoni sui
-marciapiedi, pedoni e ciclisti sui ciclopedonali, auto in sosta in circa due stalli su tre dei parcheggi. Sono figure
-semplici a blocchi e, per lo stesso progetto, stanno sempre negli stessi posti; si aggiornano quando cambi il progetto. La scena si aggiorna da sola quando il progetto cambia.
+Il pulsante **Facciate** (acceso in modo predefinito) mostra o toglie le facciate disegnate: spento, gli edifici hanno colori
+uniformi e la vista è più leggera. Il pulsante **Persone e veicoli** mette nella scena gli utenti della strada, fermi: auto, moto, camion e corriere sulle
+corsie e sulle carreggiate che non hanno corsie disegnate sopra (le corsie e le carreggiate a senso unico nel verso della loro linea, dall'inizio alla fine; le carreggiate a doppio senso tenendo la destra), ciclisti sulle piste e sulle corsie ciclabili, pedoni sui
+marciapiedi, pedoni e ciclisti sui ciclopedonali, auto in sosta in circa due stalli su tre dei parcheggi, rivolte nel verso della linea del parcheggio. Sono modelli
+a poche facce ma riconoscibili: auto (berline, utilitarie e SUV) con vetri inclinati, ruote, fari e luci posteriori; camion e
+corriere con finestrini; pedoni in cammino con braccia, gambe e capelli; biciclette con le ruote vuote e moto con il pilota.
+Per lo stesso progetto stanno sempre negli stessi posti; si aggiornano quando cambi il progetto. La scena si aggiorna da sola quando il progetto cambia.
 
 Durante lo zoom e lo spostamento lo sfondo (edifici, marciapiedi esistenti, livelli di sfondo, alberi)
 viene ingrandito come un'immagine già pronta, così la mappa resta fluida anche con molti edifici;
@@ -511,28 +656,42 @@ disegnati sono sempre nitidi.
 ## Server MCP (assistenti AI)
 
 CicloDraft include un server [MCP](https://modelcontextprotocol.io) (Model Context Protocol): un assistente
-AI come Claude può aprire un progetto, leggere elementi e misure, modificarli, disegnarne di nuovi ed
-esportare DXF, CSV e 3D, usando lo stesso motore del programma. Si avvia con lo stesso eseguibile:
+AI come Claude lavora **sul progetto aperto nella finestra del programma**, come in Fusion 360. Legge elementi
+e misure, li modifica, ne disegna di nuovi ed esporta DXF, CSV e 3D; ogni modifica compare subito sulla mappa
+e si annulla con Ctrl+Z come le altre.
+
+**Collegare Claude Desktop (un clic).** Menu **Assistente AI → Collega a Claude Desktop…**, poi chiudi del tutto
+Claude Desktop (anche dall'icona vicino all'orologio) e riaprilo. Se sposti o rinomini CicloDraft, ripeti il
+passaggio. Il programma deve essere aperto mentre usi l'assistente; se è chiuso, l'assistente riceve un
+messaggio che chiede di aprirlo.
+
+**Menu Assistente AI**
+
+| Voce | Cosa fa |
+|---|---|
+| Server MCP attivo | acceso di default; spento, nessun assistente può toccare il progetto |
+| Collega a Claude Desktop… | aggiunge CicloDraft a `claude_desktop_config.json` (la versione precedente resta in `.bak`) |
+| Copia indirizzo del server | copia `http://127.0.0.1:47821/mcp`, per gli assistenti che si collegano via HTTP |
+| Come collegare altri assistenti… | apre questa pagina |
+
+**Altri assistenti.** Quelli che supportano il trasporto *Streamable HTTP* (Claude Code, Cursor, VS Code…)
+si collegano direttamente all'indirizzo copiato, per esempio:
 
 ```
-CicloDraft.exe --mcp
+claude mcp add --transport http ciclodraft http://127.0.0.1:47821/mcp
 ```
 
-(su Mac: `CicloDraft.app/Contents/MacOS/CicloDraft --mcp`). Comunica su stdin/stdout e non apre finestre.
+Quelli che avviano un programma (stdio) usano `CicloDraft.exe --mcp` (su Mac
+`CicloDraft.app/Contents/MacOS/CicloDraft --mcp`): è un ponte che inoltra tutto alla finestra aperta.
 
-**Configurazione in Claude Desktop** (`claude_desktop_config.json`, menu *Impostazioni → Sviluppatore →
-Modifica configurazione*):
+**Come funziona.** Quando il programma è aperto ascolta su `127.0.0.1` (porta 47821, o la prima libera dopo)
+e scrive porta e numero di processo in `mcp.json`, nella cartella delle impostazioni (`%APPDATA%\CicloDraft`).
+Accetta solo connessioni dal computer stesso e rifiuta le richieste di pagine web di altri siti. Ogni richiesta
+viene eseguita sulla finestra: Annulla e l'avviso delle modifiche non salvate funzionano come sempre.
+L'assistente non apre un altro file se ci sono modifiche non salvate.
 
-```json
-{
-  "mcpServers": {
-    "ciclodraft": {
-      "command": "E:\\claude cowork\\ciclodraft\\CicloDraft.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
+**Senza finestra.** `CicloDraft.exe --mcp-solo` è il vecchio server a sé stante: non apre finestre e lavora
+sui file `.ciclo` (si salvano con `salva_progetto`; se il progetto è aperto nel programma, questo lo ricarica).
 
 **Strumenti**
 
@@ -541,14 +700,21 @@ Modifica configurazione*):
 | `apri_progetto` | apre un `.ciclo` (con il suo GeoPackage) e ne restituisce il riepilogo |
 | `apri_geopackage` | inizia un progetto vuoto su un GeoPackage |
 | `elenco_livelli` | livelli con geometria, numero di elementi, ruolo e visibilità |
-| `elenco_elementi` | elementi con tipo, modalità, larghezza, estensione, superficie e larghezze |
+| `elenco_elementi` | elementi con tipo, gruppo, modalità, larghezza, estensione, superficie e larghezze |
 | `dettaglio_elemento` | tutto di un elemento: linea, misure, variatori, strisce, stalli |
 | `totali` | superfici e lunghezze per tipo |
 | `disegna_elemento` | nuovo elemento da punti [E, N]: dal bordo, dall'interasse o come poligono |
-| `modifica_elemento` | nome, tipo, larghezza, lato, strisce di mezzeria, stalli del parcheggio |
+| `modifica_elemento` | nome, tipo, larghezza, lato, inizio e fine, senso unico, strisce di mezzeria, stalli del parcheggio |
 | `aggiungi_variatore` / `elimina_variatore` | variatori di sezione (progressive in metri lungo la linea) |
 | `affianca_elemento` | nuovo elemento a destra o a sinistra, lungo come quello indicato |
 | `elimina_elemento` | elimina un elemento |
+| `aggiungi_segnaletica` / `elenco_segnaletica` / `elimina_segnaletica` | stop, frecce e strisce pedonali sulla strada sotto un punto (stop e frecce nel verso di marcia) |
+| `elenco_gruppi` | i gruppi con colore, visibilità, gruppo corrente, elementi, posti auto e superfici per tipo; gli elementi senza gruppo |
+| `crea_gruppo` | nuovo gruppo (con nome ed elementi, facoltativi), che diventa il gruppo corrente |
+| `modifica_gruppo` | rinomina, sposta nell'elenco, mostra o nasconde, rende corrente o mostra solo quel gruppo |
+| `assegna_gruppo` | sposta elementi in un gruppo (0 = nessun gruppo) |
+| `nuova_versione_gruppo` | copia il gruppo in «Nome – versione N» e nasconde l'originale |
+| `elimina_gruppo` | elimina il gruppo; gli elementi restano, senza gruppo |
 | `salva_progetto` | salva il `.ciclo` (stesso file o un altro) |
 | `condividi_progetto` / `apri_cicloz` | crea un pacchetto `.cicloz` (progetto, GeoPackage, fotoinserimenti) o ne estrae e apre uno |
 | `progetti_recenti` | i progetti aperti di recente nel programma (per trovare quello su cui lavori) |
@@ -557,20 +723,18 @@ Modifica configurazione*):
 | `aggiungi_nota` / `elimina_nota` | scrive o toglie una nota sulla mappa |
 | `esporta_dxf` / `esporta_csv` / `esporta_3d` | esportazioni, come dal menu Esporta |
 
-Le coordinate sono in metri nel sistema di riferimento del GeoPackage. Le modifiche restano in memoria
-finché non si chiama `salva_progetto`; il server lavora sui file. Se il progetto è aperto nel programma,
-dopo il salvataggio il programma lo ricarica da solo.
+Le coordinate sono in metri nel sistema di riferimento del GeoPackage. Le modifiche si vedono subito nel
+programma; il file si salva con Ctrl+S o con `salva_progetto`.
 
 **Disegnare e chiedere all'assistente.** Il modo più comodo di lavorare insieme a un assistente:
 
 1. nel programma disegna con la **penna** la linea lungo cui vuoi l'intervento (es. in rosso lungo la via) e,
-   se vuoi, scrivi una nota con il **testo**; poi **salva** il progetto (Ctrl+S);
+   se vuoi, scrivi una nota con il **testo**;
 2. nella chat scrivi cosa vuoi, per esempio: «nel mio progetto CicloDraft, lungo la linea rossa voglio una
    ciclabile bidirezionale da 2,50 m con un'aiuola da 1 m verso la carreggiata»;
-3. l'assistente trova il progetto (`progetti_recenti`), legge i disegni (`elenco_note`), crea gli elementi
-   (`disegna_lungo_nota`, `affianca_elemento`, `modifica_elemento`…) e salva;
-4. il programma si accorge che il file è cambiato e **lo ricarica da solo**, mantenendo la vista (se avevi
-   modifiche non salvate chiede prima). Gli elementi nuovi compaiono sulla mappa e si modificano come gli altri.
+3. l'assistente legge i disegni (`elenco_note`) e crea gli elementi
+   (`disegna_lungo_nota`, `affianca_elemento`, `modifica_elemento`…);
+4. gli elementi nuovi compaiono subito sulla mappa e si modificano (o si annullano) come gli altri.
 
 ## Annulla e ripeti
 
@@ -742,13 +906,23 @@ Nel repository il codice sta nella cartella `src` e il sito web nella cartella `
 | `Model/Editor.cs` | logica di interazione (tracciamento, aggancio, scelta tratto, modifica) |
 | `Controls/MapCanvas.cs` | vista planimetrica e mouse |
 | `Controls/View3D.cs` | vista 3D della mappa (edifici che si nascondono davanti al progetto) |
+| `Controls/View3DUsers.cs` | persone e veicoli nella vista 3D |
+| `Model/CrossSection.cs`, `Controls/SectionView.cs` | sezioni stradali: calcolo e disegno (figure in scala) |
+| `Model/EditorAreas.cs` | scelta di aree ed elementi, *Crea elemento*, *Seleziona poligoni esistenti* |
+| `Model/EditorConvert.cs` | *Trasforma in*: un bordo, due bordi, interasse |
+| `Model/EditorGroups.cs` | gruppi e versioni |
+| `Model/RoadMarking.cs`, `Model/EditorMarkings.cs` | segnaletica orizzontale (stop, frecce, strisce pedonali), inverti inizio e fine, senso unico |
+| `Model/Driveway.cs`, `Model/EditorDriveways.cs` | passi carrai e area di manovra |
+| `Model/Maneuver.cs`, `Model/EditorManeuvers.cs` | manovra di un mezzo lungo un tracciato |
+| `IO/Wgs84.cs` | conversione in latitudine e longitudine (Street View) |
+| `IO/McpServer.cs`, `McpHost.cs`, `IO/McpBridge.cs`, `MainWindowMcp.cs`, `IO/ClaudeDesktopConfig.cs` | server MCP per gli assistenti AI |
 | `IO/` | lettura GeoPackage, scrittura DXF/CSV, file di progetto |
 | `IO/SourceData.cs`, `IO/ShpReader.cs` | lettura di file grandi (indice spaziale del GeoPackage) e shapefile |
 | `IO/GpkgClipper.cs` | ritaglio e scrittura del GeoPackage ridotto |
 | `IO/ProjectPackage.cs`, `SharePackageWindow.axaml`, `FileAssociations.cs` | pacchetto `.cicloz` (creazione ed estrazione), finestra «Condividi progetto», doppio clic sui file su Windows |
 | `ClipWindow.axaml`, `Controls/ClipCanvas.cs` | finestra *Ritaglia dati* |
 | `IO/Export3D.cs`, `IO/Textures.cs`, `Export3DWindow.axaml` | esportazione 3D in glTF/GLB, texture generate, finestra |
-| `IO/PhotoMatch.cs`, `IO/PhotoRender.cs`, `PhotoWindow.axaml`, `Controls/PhotoCanvas.cs`, `Controls/PickMapCanvas.cs` | fotoinserimento: calcolo della fotocamera, disegno sulla foto, finestra |
+| `IO/PhotoMatch.cs`, `IO/PhotoRender.cs`, `PhotoView.axaml`, `Controls/PhotoCanvas.cs`, `Controls/PickMapCanvas.cs` | fotoinserimento: calcolo della fotocamera, disegno sulla foto, finestra |
 | `IO/CarRemoval.cs` | rimozione delle auto: rilevamento (YOLOX), sagome (SAM), appoggio a terra e confronto con il progetto, ricostruzione (LaMa) con ONNX Runtime |
 | `IO/ModelDownloader.cs`, `ModelDownloadWindow.axaml` | download dei modelli per «Rimuovi auto» la prima volta che servono |
 | `MainWindow.axaml` | interfaccia |
