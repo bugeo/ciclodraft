@@ -209,6 +209,7 @@ public partial class Editor
             e.Id = elMap[e.Id]; e.Group = ng.Id;
             e.Base = Map(e.Base);
             if (e.Other is { } o) e.Other = Map(o);
+            e.LeftBounds = e.LeftBounds.Select(Map).ToList(); e.RightBounds = e.RightBounds.Select(Map).ToList();
             Project.Elements.Add(e);
         }
         Project.Groups.Insert(Project.Groups.IndexOf(g) + 1, ng);

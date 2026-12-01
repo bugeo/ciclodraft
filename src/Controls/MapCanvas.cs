@@ -39,6 +39,8 @@ public class MapCanvas : Control
     public event Action<V2?>? PointerWorldMoved;
     /// <summary>Clic sull'icona di un fotoinserimento.</summary>
     public event Action<PhotoInsertRef>? PhotoClicked;
+    /// <summary>Doppio clic con il tasto destro: punto della mappa e direzione «in alto» sullo schermo (gradi da nord).</summary>
+    public event Action<V2, double>? StreetViewRequested;
     public double Scale => _s;
     bool _showLabels = true;
     bool _showPhotoIcons = true;
@@ -412,6 +414,21 @@ public class MapCanvas : Control
         }
     }
 
+    static readonly IBrush BoundRight = B("#EF6C00"), BoundLeft = B("#7E57C2");
+
+    /// <summary>Etichetta piccola su fondo colorato, alla posizione in coordinate del progetto.</summary>
+    void DrawLabel(DrawingContext ctx, V2 w, string text, IBrush bg)
+    {
+        var ft = new FormattedText(text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold), 11, Brushes.White);
+        using (ctx.PushTransform(WorldToScreen.Invert()))
+        {
+            var sp = ToScreen(w);
+            var r = new Rect(sp.X - ft.Width / 2 - 4, sp.Y - ft.Height / 2 - 2, ft.Width + 8, ft.Height + 4);
+            ctx.FillRectangle(bg, r, 3);
+            ctx.DrawText(ft, new Point(r.X + 4, r.Y + 2));
+        }
+    }
+
     static readonly IBrush DriveTBrush = B("#D32F2F"), ManFill = B("#7E57C2", 0x50), ManLine = B("#5E35B1");
 
     /// <summary>Manovre dei mezzi: ingombro (viola), parti su elementi ed edifici (rosso), tracciato con la freccia, sagome del mezzo.</summary>
@@ -647,9 +664,29 @@ public class MapCanvas : Control
 
             if (!Print) {
             // Bordo sotto il puntatore
-            if (ed.Mode is Mode.PickBase or Mode.PickOther || (ed.Mode == Mode.PickRange && ed.RangeFixed))
+            if (ed.Mode is Mode.PickBase or Mode.PickOther or Mode.PickBounds || (ed.Mode == Mode.PickRange && ed.RangeFixed))
                 if (ed.HoverEdge is { } he && ed.Project.GetEdge(he) is { } hl)
                     ctx.DrawGeometry(null, P(Hover, 5), Line(hl));
+            // riempimento: bordi scelti a destra (arancio) e a sinistra (viola), con le etichette
+            if (ed.Mode == Mode.PickBounds)
+            {
+                // da che parte è la destra della linea disegnata
+                if (ed.DraftBase is { } dbb && ed.Project.GetEdge(dbb) is { Count: >= 2 } gl)
+                {
+                    double gL = PL.Length(gl); var gm = PL.PointAt(gl, gL / 2); var gn = PL.TangentAt(gl, gL / 2).LeftNormal;
+                    double off = 70 / _s;
+                    DrawLabel(ctx, gm - gn * off, ed.BoundSide < 0 ? "▶ destra" : "destra", BoundRight);
+                    DrawLabel(ctx, gm + gn * off, ed.BoundSide > 0 ? "▶ sinistra" : "sinistra", BoundLeft);
+                }
+                foreach (var (list, br, lab) in new[] { (ed.DraftRight, BoundRight, "destra"), (ed.DraftLeft, BoundLeft, "sinistra") })
+                    foreach (var bref in list)
+                        if (ed.Project.GetEdge(bref) is { } bl2)
+                        {
+                            ctx.DrawGeometry(null, P(br, 4, null, PenLineCap.Round), Line(bl2));
+                            var mid = PL.PointAt(bl2, PL.Length(bl2) * (lab == "destra" ? 0.3 : 0.7));
+                            DrawLabel(ctx, mid, lab, br);
+                        }
+            }
 
             // Tratto evidenziato
             if (ed.Mode is Mode.PickRange or Mode.SetWidth or Mode.PickOther && ed.DraftBase is { } db && !IsDrawnLine(ed, db) && ed.Project.GetEdge(db) is { } bl)
@@ -704,6 +741,19 @@ public class MapCanvas : Control
         if (ed.Mode == Mode.Idle && ed.CanAddAlongside && ed.Selected is { } se && se.Guide.Count >= 2)
             DrawDirection(ctx, se);
 
+        // «due bordi»: anche l'altra linea, con i suoi punti (un clic su un punto la rende quella attiva)
+        if (ed.Mode == Mode.EditLine && ed.EditEdge2 is { Anchors: { } an2 } eed2 && eed2.Points.Count >= 2)
+        {
+            ctx.DrawGeometry(null, new Pen(SelBrush, 1.8, new DashStyle(new double[] { 5, 3 }, 0)), ScreenLine(eed2.Points));
+            foreach (var a2 in an2)
+            {
+                if (a2.Auto) continue;
+                var sp2 = ToScreen(new V2(a2.X, a2.Y));
+                IBrush f2 = a2.El >= 0 ? SnapBrush : Brushes.White;
+                if (a2.Curve) ctx.DrawEllipse(f2, new Pen(SelBrush, 1.4), sp2, 4, 4);
+                else ctx.DrawRectangle(f2, new Pen(SelBrush, 1.4), new Rect(sp2.X - 4, sp2.Y - 4, 8, 8));
+            }
+        }
         if (ed.Mode == Mode.EditLine && ed.EditEdge is { Anchors: { } an } eed)
         {
             bool closedEdit = ed.EditIsPolygon;
@@ -1071,6 +1121,12 @@ public class MapCanvas : Control
         var sp = pt.Position; var w = ToWorld(sp);
         _lastScreen = sp;
 
+        if (pt.Properties.IsRightButtonPressed && e.ClickCount == 2)
+        {
+            var up = ToWorld(new Point(sp.X, sp.Y - 50)) - w;
+            StreetViewRequested?.Invoke(w, Math.Atan2(up.X, up.Y) * 180 / Math.PI);
+            e.Handled = true; return;
+        }
         if (pt.Properties.IsMiddleButtonPressed || pt.Properties.IsRightButtonPressed)
         {
             _panLast = sp; e.Pointer.Capture(this); return;
@@ -1083,6 +1139,9 @@ public class MapCanvas : Control
             case Mode.Trace:
                 if (e.ClickCount >= 2) ed.TraceFinish();
                 else ed.TraceClick(w, Tol);
+                break;
+            case Mode.PickBounds:
+                ed.BoundsClick(w, Tol);
                 break;
             case Mode.PickBase:
             case Mode.PickRange:
@@ -1126,6 +1185,7 @@ public class MapCanvas : Control
                 break;
             }
             case Mode.Idle:
+                if (ed.PickType != null) { ed.PickAt(w, true); return; }   // scelta dei poligoni per «Aggiungi elemento»
                 if (ed.AssignGroup != 0) { ed.AssignAt(w); return; }   // aggiunta di elementi a un blocco
                 if (HitPhoto(sp) is { } ph) { PhotoClicked?.Invoke(ph); return; }
                 if (ed.HitCrossVertex(w, 7 / _s) is var cv and >= 0)
@@ -1231,7 +1291,8 @@ public class MapCanvas : Control
                 break;
             case Mode.PickBase:
             case Mode.PickOther:
-                ed.HoverEdge = ed.NearestEdge(w, Tol, ed.Mode == Mode.PickOther ? ed.DraftBase : null)?.r;
+            case Mode.PickBounds:
+                ed.HoverEdge = ed.NearestEdge(w, Tol, ed.Mode is Mode.PickOther or Mode.PickBounds ? ed.DraftBase : null)?.r;
                 break;
             case Mode.PickRange:
                 if (!ed.RangeFixed) ed.HoverRange(w);

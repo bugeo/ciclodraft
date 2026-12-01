@@ -77,7 +77,7 @@ public partial class Editor
 
     /// <summary>Area della mappa sotto il punto: il più piccolo poligono dei livelli visibili (non gli edifici),
     /// altrimenti lo spazio libero tra edifici ed elementi disegnati.</summary>
-    List<V2>? AreaAt(V2 w)
+    public List<V2>? AreaAt(V2 w)
     {
         if (Data != null)
         {
@@ -115,7 +115,8 @@ public partial class Editor
             else if (AreaAt(w) is { } ring) AreaParts.Add(ring);
         }
         UpdatePick();
-        Message = HasPick && PickBlocker() is { } why && why != "Niente di scelto." ? why : "";
+        Message = HasPick && PickBlocker() is { } why && why != "Niente di scelto." ? why
+            : PickType is { } pt ? $"Scelti {AreaParts.Count + MultiSel.Count}: altri clic per aggiungere o togliere, poi «Crea {Element.TypeLabel(pt).ToLowerInvariant()}» in alto. Esc annulla." : "";
         NotifyAll();
     }
 
@@ -139,6 +140,23 @@ public partial class Editor
         }
         catch { PickedRings.Clear(); }
     }
+
+    /// <summary>
+    /// «Aggiungi elemento › Seleziona poligoni esistenti»: il tipo è già scelto e un clic semplice sulla mappa sceglie o
+    /// toglie un'area o un elemento; «Crea …» li unisce in elementi di questo tipo.
+    /// </summary>
+    public ElementType? PickType;
+
+    public void StartPickFor(ElementType t)
+    {
+        if (Mode != Mode.Idle) CancelDraft(false);
+        Selected = null; SelectedSection = null; SelectedMarking = null; SelectedDriveway = null; SelectedManeuver = null;
+        ClearPick(); PickType = t;
+        Message = $"Clic sui poligoni della mappa o sugli elementi da unire in un «{Element.TypeLabel(t)}» (un altro clic li toglie); poi «Crea» in alto. Esc annulla.";
+        NotifyAll();
+    }
+
+    public void StopPickFor() { if (PickType == null) return; PickType = null; ClearPick(); Message = ""; NotifyAll(); }
 
     public void ClearPick() { AreaParts.Clear(); MultiSel.Clear(); PickedRings.Clear(); PickHole = false; GroupSel.Clear(); }
 

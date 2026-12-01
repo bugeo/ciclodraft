@@ -131,6 +131,11 @@ public static class ProjectFile
         public List<double[]>? Variators { get; set; }
         public EdgeKind? OtherKind { get; set; }
         public int? OtherId { get; set; }
+        /// <summary>Riempimento dall'interasse: bordi a sinistra e a destra, come «tipo:id» (es. «Outer:3»).</summary>
+        public List<string>? LeftBounds { get; set; }
+        /// <summary>«Due bordi»: tra la linea Base (destra) e la linea Other (sinistra).</summary>
+        public bool? TwoLines { get; set; }
+        public List<string>? RightBounds { get; set; }
         public bool Centered { get; set; }
         public int Dividers { get; set; } = -1;
         public DividerStyle DividerStyle { get; set; }
@@ -208,6 +213,9 @@ public static class ProjectFile
                 Profile = e.Profile.Select(w => new[] { w.T, w.W }).ToList(),
                 Variators = e.Variators.Count == 0 ? null : e.Variators.Select(v => new[] { v.T1, v.T2, v.Delta }).ToList(),
                 OtherKind = e.Other?.Kind, OtherId = e.Other?.Id, Centered = e.Centered,
+                TwoLines = e.TwoLines ? true : null,
+                LeftBounds = e.LeftBounds.Count == 0 ? null : e.LeftBounds.Select(b => $"{b.Kind}:{b.Id}").ToList(),
+                RightBounds = e.RightBounds.Count == 0 ? null : e.RightBounds.Select(b => $"{b.Kind}:{b.Id}").ToList(),
                 Dividers = e.Dividers, DividerStyle = e.DividerStyle,
                 StallLines = e.Type == ElementType.Parcheggio ? e.StallLines : null,
                 StallLength = e.Type == ElementType.Parcheggio ? e.StallLength : null,
@@ -278,6 +286,17 @@ public static class ProjectFile
         JsonSerializer.Deserialize<Dto>(File.ReadAllText(path), Opts) ?? throw new InvalidDataException("File di progetto non valido");
 
     /// <summary>Riempie il progetto dal DTO, convertendo in coordinate locali rispetto a origin.</summary>
+    static List<EdgeRef> ParseRefs(List<string>? l)
+    {
+        var res = new List<EdgeRef>();
+        foreach (var x in l ?? new())
+        {
+            var parts = x.Split(':');
+            if (parts.Length == 2 && Enum.TryParse<EdgeKind>(parts[0], out var k) && int.TryParse(parts[1], out var id)) res.Add(new EdgeRef(k, id));
+        }
+        return res;
+    }
+
     public static Project ToProject(Dto dto, V2 origin)
     {
         var p = new Project { NextId = Math.Max(1, dto.NextId), ViewRotation = dto.ViewRotation };
@@ -300,6 +319,7 @@ public static class ProjectFile
                 Profile = d.Profile.Select(a => new WidthPoint { T = a[0], W = a[1] }).ToList(),
                 Variators = d.Variators?.Where(a => a.Length >= 3).Select(a => new SectionVariator { T1 = a[0], T2 = a[1], Delta = a[2] }).ToList() ?? new(),
                 Other = d.OtherKind is { } k && d.OtherId is { } id ? new EdgeRef(k, id) : null,
+                LeftBounds = ParseRefs(d.LeftBounds), RightBounds = ParseRefs(d.RightBounds), TwoLines = d.TwoLines == true,
                 Centered = d.Centered, Dividers = d.Dividers, DividerStyle = d.DividerStyle,
                 StallLines = d.StallLines ?? true, StallLength = d.StallLength is > 0 ? d.StallLength.Value : 5.0,
                 Height = d.Height is >= 0 ? d.Height.Value : 0.15,

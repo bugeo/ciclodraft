@@ -52,9 +52,15 @@ public class SectionView : Control
     };
 
     /// <summary>Disegna le figure sopra il tratto (una per corsia); restituisce la loro altezza in pixel.</summary>
-    double DrawUsers(DrawingContext ctx, SectionPiece p, double x0, double x1, double top, double s)
+    /// <summary>
+    /// Figure sopra il tratto. s = pixel per metro delle figure (in verticale), sx = pixel per metro in orizzontale: le auto
+    /// sono larghe come nella realtà rispetto alla strada. Auto solo sulle corsie e nei parcheggi; sulla carreggiata solo se
+    /// nella sezione non ci sono corsie disegnate («noLanesOnRoad» falso).
+    /// </summary>
+    double DrawUsers(DrawingContext ctx, SectionPiece p, double x0, double x1, double top, double s, double sx, bool lanesDrawn)
     {
         var e = p.Element!; var u = UserOf(e.Type);
+        if (u == User.Car && e.Type == ElementType.Carreggiata && lanesDrawn) return 0;
         if (u == User.None || s <= 0) return 0;
         if (u == User.Green) return Planting(ctx, p.Width, x0, x1, top, s);
         if (u == User.Both)
@@ -62,26 +68,27 @@ public class SectionView : Control
             // ciclopedonale: un pedone e un ciclista affiancati (se non c'è spazio, solo il ciclista)
             double wb = x1 - x0;
             if (wb < 0.62 * s * 0.6) return 0;
-            if (wb >= 1.25 * s) { Pedestrian(ctx, x0 + wb * 0.27, top, s); Cyclist(ctx, x0 + wb * 0.73, top, s); }
-            else Cyclist(ctx, (x0 + x1) / 2, top, s);
-            return 1.78 * s;
+            if (wb >= 1.25 * s) { Pedestrian(ctx, x0 + wb * 0.27, top, s); Cyclist(ctx, x0 + wb * 0.73, top, s * CyclistScale); }
+            else Cyclist(ctx, (x0 + x1) / 2, top, s * CyclistScale);
+            return CyclistH * s;
         }
-        double figW = u switch { User.Car => 1.8, User.Cyclist => 0.62, _ => 0.5 };
-        double figH = u switch { User.Car => 1.45, _ => 1.78 };
+        double figW = u switch { User.Car => CarW, User.Cyclist => 0.62 * CyclistScale, _ => 0.5 };
+        double figH = u switch { User.Car => CarH, User.Cyclist => CyclistH, _ => 1.75 };
+        double fx = u == User.Car ? sx : s;                   // scala orizzontale della figura
         int lanes = e.EffectiveDividers + 1;
         double laneW = e.Metrics.WMean > 0 ? e.Metrics.WMean / lanes : p.Width;
         int k = Math.Clamp((int)Math.Round(p.Width / Math.Max(0.1, laneW)), 1, lanes);
         double w = x1 - x0;
-        if (w < figW * s * 0.6) return 0;                  // troppo stretto: niente figure
-        k = Math.Max(1, Math.Min(k, (int)Math.Floor(w / (figW * s * 1.05))));   // le figure non si sovrappongono
+        if (w < figW * fx * (u == User.Car ? 1.0 : 0.6)) return 0;   // troppo stretto: niente figure
+        k = Math.Max(1, Math.Min(k, (int)Math.Floor(w / (figW * fx * 1.05))));   // le figure non si sovrappongono
         for (int i = 0; i < k; i++)
         {
             double cx = x0 + w * (i + 0.5) / k;
             switch (u)
             {
                 case User.Pedestrian: Pedestrian(ctx, cx, top, s); break;
-                case User.Cyclist: Cyclist(ctx, cx, top, s); break;
-                case User.Car: Car(ctx, cx, top, s); break;
+                case User.Cyclist: Cyclist(ctx, cx, top, s * CyclistScale); break;
+                case User.Car: Car(ctx, cx, top, sx, s, (int)(p.From * 7 + i)); break;
             }
         }
         return figH * s;
@@ -134,6 +141,9 @@ public class SectionView : Control
         ctx.DrawGeometry(Shirt, null, Shape(cx, b, s, (-0.17, 0.92), (-0.2, 1.36), (-0.17, 1.43), (-0.1, 1.47), (0.1, 1.47), (0.17, 1.43), (0.2, 1.36), (0.17, 0.92)));
         Head(ctx, cx, b, s, 1.6, true);
     }
+
+    /// <summary>Il disegno del ciclista arriva a 1,70 m (cima del casco): si ingrandisce fino a 1,90 m.</summary>
+    const double CyclistScale = CyclistH / 1.70;
 
     void Cyclist(DrawingContext ctx, double cx, double b, double s)
     {
@@ -205,37 +215,42 @@ public class SectionView : Control
         return H * s;
     }
 
-    void Car(DrawingContext ctx, double cx, double b, double s)
+    /// <summary>Utilitaria vista di fronte: larga 1,80 m (specchietti esclusi), alta 1,50 m.</summary>
+    const double CarW = 1.8, CarH = 1.6;
+    /// <summary>Altezza del ciclista in sella, casco compreso.</summary>
+    const double CyclistH = 1.9;
+    static readonly string[] CarColors = { "#FF8E9AA8", "#FFB23A3A", "#FFE8E6E1", "#FF2F3A4A", "#FF5E6B4F", "#FF3F6FA0" };
+
+    void Car(DrawingContext ctx, double cx, double b, double sx, double sy, int seed)
     {
-        Rect R(double xa, double y0, double xb, double y1) => new(cx + xa * s, b - y1 * s, (xb - xa) * s, (y1 - y0) * s);
-        // ruote, carrozzeria, abitacolo con parabrezza, fari
-        ctx.FillRectangle(FigureDark, R(-0.88, 0, -0.62, 0.36), (float)(0.04 * s));
-        ctx.FillRectangle(FigureDark, R(0.62, 0, 0.88, 0.36), (float)(0.04 * s));
-        ctx.FillRectangle(Figure, R(-0.9, 0.22, 0.9, 0.92), (float)(0.12 * s));
-        var cab = new StreamGeometry();
-        using (var g = cab.Open())
+        Point P(double x, double y) => new(cx + x * sx, b - y * sy);
+        Rect R(double xa, double y0, double xb, double y1) => new(cx + xa * sx, b - y1 * sy, (xb - xa) * sx, (y1 - y0) * sy);
+        StreamGeometry Poly(params (double x, double y)[] q)
         {
-            g.BeginFigure(new Point(cx - 0.78 * s, b - 0.9 * s), true);
-            g.LineTo(new Point(cx - 0.6 * s, b - 1.45 * s));
-            g.LineTo(new Point(cx + 0.6 * s, b - 1.45 * s));
-            g.LineTo(new Point(cx + 0.78 * s, b - 0.9 * s));
-            g.EndFigure(true);
+            var g = new StreamGeometry();
+            using (var c = g.Open()) { c.BeginFigure(P(q[0].x, q[0].y), true); foreach (var v in q.Skip(1)) c.LineTo(P(v.x, v.y)); c.EndFigure(true); }
+            return g;
         }
-        ctx.DrawGeometry(Figure, null, cab);
-        var glass = new StreamGeometry();
-        using (var g = glass.Open())
-        {
-            g.BeginFigure(new Point(cx - 0.66 * s, b - 0.96 * s), true);
-            g.LineTo(new Point(cx - 0.53 * s, b - 1.37 * s));
-            g.LineTo(new Point(cx + 0.53 * s, b - 1.37 * s));
-            g.LineTo(new Point(cx + 0.66 * s, b - 0.96 * s));
-            g.EndFigure(true);
-        }
-        ctx.DrawGeometry(FigureDark, null, glass);
-        var lamp = Light ? C("#FFF2C94C") : C("#FFFFE08A");
-        ctx.DrawEllipse(lamp, null, new Point(cx - 0.6 * s, b - 0.7 * s), 0.13 * s, 0.07 * s);
-        ctx.DrawEllipse(lamp, null, new Point(cx + 0.6 * s, b - 0.7 * s), 0.13 * s, 0.07 * s);
-        ctx.FillRectangle(FigureDark, R(-0.35, 0.42, 0.35, 0.56), (float)(0.03 * s));
+        var body = Light ? C(CarColors[((seed % CarColors.Length) + CarColors.Length) % CarColors.Length]) : Figure;
+        var dark = FigureDark;
+        // gomme (carreggiata 1,55 m), sotto la carrozzeria
+        ctx.FillRectangle(dark, R(-0.9, 0, -0.63, 0.62), (float)(0.05 * sx));
+        ctx.FillRectangle(dark, R(0.63, 0, 0.9, 0.62), (float)(0.05 * sx));
+        // carrozzeria: fianchi leggermente bombati, paraurti in basso
+        ctx.DrawGeometry(body, null, Poly((-0.86, 0.18), (-0.9, 0.5), (-0.89, 0.86), (-0.8, 0.95), (0.8, 0.95), (0.89, 0.86), (0.9, 0.5), (0.86, 0.18)));
+        ctx.FillRectangle(dark, R(-0.84, 0.16, 0.84, 0.3), (float)(0.03 * sx));
+        // abitacolo con montanti inclinati e parabrezza
+        ctx.DrawGeometry(body, null, Poly((-0.78, 0.93), (-0.62, CarH - 0.02), (-0.55, CarH), (0.55, CarH), (0.62, CarH - 0.02), (0.78, 0.93)));
+        ctx.DrawGeometry(dark, null, Poly((-0.68, 0.98), (-0.55, CarH - 0.07), (0.55, CarH - 0.07), (0.68, 0.98)));
+        // specchietti retrovisori
+        ctx.FillRectangle(body, R(-1.0, 0.92, -0.8, 1.04), (float)(0.03 * sx));
+        ctx.FillRectangle(body, R(0.8, 0.92, 1.0, 1.04), (float)(0.03 * sx));
+        // fari, mascherina e targa
+        var lamp = Light ? C("#FFF2E8C4") : C("#FFFFE08A");
+        ctx.FillRectangle(lamp, R(-0.78, 0.62, -0.5, 0.74), (float)(0.03 * sx));
+        ctx.FillRectangle(lamp, R(0.5, 0.62, 0.78, 0.74), (float)(0.03 * sx));
+        ctx.FillRectangle(dark, R(-0.4, 0.5, 0.4, 0.72), (float)(0.03 * sx));
+        ctx.FillRectangle(Light ? C("#FFF4F4F2") : C("#FFB8C0CA"), R(-0.26, 0.31, 0.26, 0.42));
     }
 
     public override void Render(DrawingContext ctx)
@@ -252,14 +267,26 @@ public class SectionView : Control
         x0 = Math.Max(0, x0 - pad); x1 = Math.Min(r.Length, x1 + pad);
         if (x1 - x0 < 1) { x0 = 0; x1 = Math.Max(1, r.Length); }
 
-        const double left = 26, right = 26;
-        double sc = (W - left - right) / (x1 - x0);          // pixel per metro, in orizzontale
-        double vsc = Math.Min(sc * 4, 90);                     // le quote in altezza si esagerano per leggerle
+        double left = 26, right = 26;
         double yRoad = H * (Light ? 0.5 : 0.42);
+        // figure (pedoni, ciclisti, auto) nella stessa scala della strada, in orizzontale e in verticale: le misure sono
+        // vere (auto 1,80 × 1,60 m, ciclista alto 1,90 m). Se in altezza non c'è posto si riduce la scala di tutto il disegno
+        // e si mostra un tratto più lungo della linea.
+        double sc = (W - left - right) / (x1 - x0);          // pixel per metro
+        double fitH = (yRoad - 34 * TextScale) / (CyclistH + 0.05);
+        if (fitH > 0 && fitH < sc)
+        {
+            sc = fitH;
+            double extra = (W - left - right) / sc - (x1 - x0);
+            double a0 = Math.Max(0, x0 - extra / 2), a1 = Math.Min(r.Length, x1 + extra / 2);
+            // se da un lato la linea finisce, il resto va dall'altro
+            if (a0 == 0) a1 = Math.Min(r.Length, x1 + extra - x0); else if (a1 == r.Length) a0 = Math.Max(0, x0 - (extra - (r.Length - x1)));
+            x0 = a0; x1 = a1;
+            left = (W - (x1 - x0) * sc) / 2;
+        }
+        double vsc = Math.Min(sc * 4, 90);                     // le quote in altezza si esagerano per leggerle
         double X(double t) => left + (t - x0) * sc;
-
-        // figure (pedoni, ciclisti, auto): stessa scala in orizzontale e in verticale, così le proporzioni sono vere
-        double fs = Math.Min(sc, (yRoad - 34 * TextScale) / 1.9);
+        double fs = sc;
 
         using (ctx.PushClip(new Rect(Bounds.Size)))
         {
@@ -280,6 +307,8 @@ public class SectionView : Control
 
             // elementi: fasce colorate (spessore 30 cm, rialzate di 15 cm marciapiedi e aiuole)
             int n = 0;
+            // con corsie disegnate le auto vanno sulle corsie, non sulla carreggiata sotto
+            bool lanesDrawn = r.Pieces.Any(q => q.Element?.Type is ElementType.Corsia or ElementType.CorsiaDoppia);
             foreach (var p in r.Pieces)
             {
                 n++;
@@ -289,7 +318,7 @@ public class SectionView : Control
                 ctx.FillRectangle(fill, rect);
                 ctx.DrawRectangle(new Pen(stroke, 1), rect);
                 // chi usa l'elemento: pedoni sul marciapiede, ciclisti sulla ciclabile, auto sulle corsie (una per corsia)
-                double figH = DrawUsers(ctx, p, X(p.From), X(p.To), top, fs);
+                double figH = DrawUsers(ctx, p, X(p.From), X(p.To), top, fs, sc, lanesDrawn);
                 // numero dell'elemento sopra la fascia (e sopra le figure)
                 var c = new Point(rect.Center.X, Math.Max(12 * TextScale, top - 14 * TextScale - figH));
                 ctx.DrawEllipse(Badge, null, c, 9 * TextScale, 9 * TextScale);

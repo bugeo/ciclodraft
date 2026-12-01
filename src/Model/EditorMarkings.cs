@@ -270,6 +270,8 @@ public partial class Editor
         double Lg = PL.Length(e.Guide);
         var oldInner = e.Inner; var oldOuter = e.Outer;
         var own = e.Mode == ElementMode.Offset && e.Base.Kind == EdgeKind.Road && Project.FindEdge(e.Base.Id) is { Points.Count: >= 2 } ed0 && ed0.Owner == e.Id ? ed0 : null;
+        // riempimento dall'interasse: invertendo la linea destra e sinistra si scambiano
+        if (e.IsBounded) (e.LeftBounds, e.RightBounds) = (e.RightBounds, e.LeftBounds);
 
         if (own != null)
         {
@@ -329,6 +331,11 @@ public partial class Editor
             }
             if (swapSides && o.Other is { } ot && ot.Kind != EdgeKind.Road && ot.Id == e.Id)
                 o.Other = new EdgeRef(ot.Kind == EdgeKind.Inner ? EdgeKind.Outer : EdgeKind.Inner, e.Id);
+            if (swapSides)
+            {
+                EdgeRef Sw(EdgeRef r) => r.Kind != EdgeKind.Road && r.Id == e.Id ? new EdgeRef(r.Kind == EdgeKind.Inner ? EdgeKind.Outer : EdgeKind.Inner, e.Id) : r;
+                o.LeftBounds = o.LeftBounds.Select(Sw).ToList(); o.RightBounds = o.RightBounds.Select(Sw).ToList();
+            }
         }
         Project.Regenerate();
         Message = $"{e.Name}: inizio e fine invertiti" + (e.IsOneWay ? " (il senso unico ora va nell'altro verso)." : ".");

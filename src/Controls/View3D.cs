@@ -313,10 +313,10 @@ public partial class View3D : Control
     /// </summary>
     static class Atlas
     {
-        const int Pw = 128, Gw = 256, Th = 128, Pad = 2;
-        public static readonly SKPoint White = new(6 * (Pw + Pad) + 8, 8);
+        const int Pw = 128, Gw = 256, Th = 128, Pad = 2, Nv = Export3D.FacadeVariants;
+        public static readonly SKPoint White = new(Nv * (Pw + Pad) + 8, 8);
         // tre punti distinti nel quadratino bianco: con coordinate tutte uguali Skia scarterebbe il triangolo
-        public static readonly SKPoint W0 = new(6 * (Pw + Pad) + 3, 3), W1 = new(6 * (Pw + Pad) + 13, 3), W2 = new(6 * (Pw + Pad) + 8, 13);
+        public static readonly SKPoint W0 = new(Nv * (Pw + Pad) + 3, 3), W1 = new(Nv * (Pw + Pad) + 13, 3), W2 = new(Nv * (Pw + Pad) + 8, 13);
         static readonly Dictionary<string, SKRect> Tiles = new();
         static SKImage? _img;
         static readonly object Lock = new();
@@ -336,17 +336,24 @@ public partial class View3D : Control
             lock (Lock)
             {
                 if (_img != null) return;
-                int W = 6 * (Gw + Pad), H = 2 * (Th + Pad);
+                int W = Nv * (Gw + Pad), H = 2 * (Th + Pad);
                 var px = new byte[W * H * 4];
                 void Put(Tex t, int x0, int y0)
                 {
                     for (int y = 0; y < t.H; y++)
                         Array.Copy(t.Px, y * t.W * 4, px, ((y0 + y) * W + x0) * 4, t.W * 4);
                 }
-                for (int k = 0; k < 6; k++)
+                // le texture si generano in parallelo: sono parecchie
+                var texs = new (Tex p, Tex g)[Nv];
+                Parallel.For(0, Nv, k =>
                 {
                     var p = Export3D.MakeTexture($"piano_{k}"); while (p.W > Pw) p = p.Half();
                     var g = Export3D.MakeTexture($"terra_{k}"); while (g.H > Th) g = g.Half();
+                    texs[k] = (p, g);
+                });
+                for (int k = 0; k < Nv; k++)
+                {
+                    var (p, g) = texs[k];
                     int px0 = k * (Pw + Pad), gx0 = k * (Gw + Pad);
                     Put(p, px0, 0); Put(g, gx0, Th + Pad);
                     // mezzo pixel dentro il bordo, per non prendere il colore della casella accanto
@@ -354,7 +361,7 @@ public partial class View3D : Control
                     Tiles[$"terra_{k}"] = new SKRect(gx0 + 0.5f, Th + Pad + 0.5f, gx0 + g.W - 0.5f, Th + Pad + g.H - 0.5f);
                 }
                 for (int y = 0; y < 16; y++)
-                    for (int x = 0; x < 16; x++) { int i = (y * W + 6 * (Pw + Pad) + x) * 4; px[i] = px[i + 1] = px[i + 2] = px[i + 3] = 255; }
+                    for (int x = 0; x < 16; x++) { int i = (y * W + Nv * (Pw + Pad) + x) * 4; px[i] = px[i + 1] = px[i + 2] = px[i + 3] = 255; }
                 var info = new SKImageInfo(W, H, SKColorType.Rgba8888, SKAlphaType.Unpremul);
                 var h = System.Runtime.InteropServices.GCHandle.Alloc(px, System.Runtime.InteropServices.GCHandleType.Pinned);
                 try { _img = SKImage.FromPixelCopy(info, h.AddrOfPinnedObject(), W * 4); }

@@ -3,7 +3,7 @@ using CicloDraft.IO;
 
 namespace CicloDraft.Model;
 
-public enum Mode { Idle, Trace, PickBase, PickRange, SetWidth, PickOther, EditLine, PickVar, PickSection, PlaceMarking, PlaceDriveway, PlaceManeuver }
+public enum Mode { Idle, Trace, PickBase, PickRange, SetWidth, PickOther, EditLine, PickVar, PickSection, PlaceMarking, PlaceDriveway, PlaceManeuver, PickBounds }
 
 /// <summary>Punto agganciato: su un muro/livello dei dati (Layer, Ring) oppure su una linea del progetto (Line, Key).</summary>
 public record SnapInfo(V2 P, GpkgLayer? Layer, int Ring, double RingStation, bool Vertex, Ring? Line = null, string? Key = null)
@@ -53,6 +53,21 @@ public partial class Editor
     public int EditExtend;
     Mode _editReturn = Mode.Idle;
     public RoadEdge? EditEdge => EditEdgeId >= 0 ? Project.FindEdge(EditEdgeId) : null;
+    /// <summary>«Due bordi»: la seconda linea, modificata insieme alla prima (si lavora su quella toccata per ultima).</summary>
+    public int EditEdgeId2 = -1;
+    public RoadEdge? EditEdge2 => EditEdgeId2 >= 0 ? Project.FindEdge(EditEdgeId2) : null;
+
+    /// <summary>Passa all'altra linea se la prova fallisce sulla linea attiva e riesce sull'altra.</summary>
+    T OnEitherLine<T>(Func<T> test, Func<T, bool> ok)
+    {
+        var r = test();
+        if (ok(r) || EditEdgeId2 < 0) return r;
+        (EditEdgeId, EditEdgeId2) = (EditEdgeId2, EditEdgeId);
+        var r2 = test();
+        if (ok(r2)) { EditSel = -1; return r2; }
+        (EditEdgeId, EditEdgeId2) = (EditEdgeId2, EditEdgeId);
+        return r;
+    }
     public Element? Preview;
 
     // Puntatore
@@ -218,9 +233,15 @@ public partial class Editor
     public RoadEdge? EditableLine()
     {
         if (Mode == Mode.SetWidth && DraftBase is { Kind: EdgeKind.Road } db && Project.FindEdge(db.Id) is { Owner: -2 } d) return d;
+        if (Mode == Mode.Idle && EditOtherLine && Selected is { TwoLines: true, Other: { Kind: EdgeKind.Road } o2 } s2 && Project.FindEdge(o2.Id) is { } e2 && e2.Owner == s2.Id) return e2;
         if (Mode == Mode.Idle && Selected is { } s && s.Base.Kind == EdgeKind.Road && Project.FindEdge(s.Base.Id) is { } e && e.Owner == s.Id) return e;
+        // due bordi con la prima linea presa da un altro elemento: si modifica la seconda
+        if (Mode == Mode.Idle && Selected is { TwoLines: true, Other: { Kind: EdgeKind.Road } o3 } s3 && Project.FindEdge(o3.Id) is { } e3 && e3.Owner == s3.Id) return e3;
         return null;
     }
+
+    /// <summary>«Due bordi»: la prossima modifica della linea riguarda la linea a sinistra.</summary>
+    public bool EditOtherLine;
 
     public void StartEditLine()
     {
@@ -229,7 +250,14 @@ public partial class Editor
         // linea senza punti chiave memorizzati: i suoi vertici diventano i punti chiave
         edge.Anchors ??= edge.Points.Select(p => new EdgeAnchor { X = p.X, Y = p.Y }).ToList();
         _editReturn = Mode;
-        EditEdgeId = edge.Id; EditSel = -1; EditExtend = 0;
+        EditEdgeId = edge.Id; EditSel = -1; EditExtend = 0; EditEdgeId2 = -1;
+        // elemento a due bordi: si modificano tutte e due le linee insieme
+        if (!EditOtherLine && Mode == Mode.Idle && Selected is { TwoLines: true, Other: { Kind: EdgeKind.Road } o2 } s2
+            && Project.FindEdge(o2.Id) is { } e2 && e2.Owner == s2.Id && e2.Id != edge.Id)
+        {
+            e2.Anchors ??= e2.Points.Select(p => new EdgeAnchor { X = p.X, Y = p.Y }).ToList();
+            EditEdgeId2 = e2.Id;
+        }
         Mode = Mode.EditLine;
         Message = EditIsPolygon
             ? "Modifica il poligono: trascina un punto per spostarlo, Canc per eliminarlo, doppio clic sul contorno per inserirne uno, doppio clic su un punto per farlo curvo."
@@ -242,7 +270,7 @@ public partial class Editor
         if (Mode != Mode.EditLine) return;
         EditExtend = 0; EditSel = -1;
         Mode = _editReturn;
-        var edge = EditEdge; EditEdgeId = -1;
+        var edge = EditEdge; EditEdgeId = -1; EditEdgeId2 = -1;
         if (Mode == Mode.SetWidth) BuildPreview();
         Message = edge != null ? $"Linea modificata: {PL.Length(edge.Points):0.00} m." : "Modifica terminata.";
         NotifyAll();
@@ -273,7 +301,9 @@ public partial class Editor
         if (_editReturn == Mode.SetWidth) { DraftStart = 0; DraftEnd = PL.Length(edge.Points); BuildPreview(); }
     }
 
-    public int HitKeyPoint(V2 w, double tol)
+    public int HitKeyPoint(V2 w, double tol) => OnEitherLine(() => HitKeyPoint1(w, tol), i => i >= 0);
+
+    int HitKeyPoint1(V2 w, double tol)
     {
         var an = EditEdge?.Anchors; if (an == null) return -1;
         int best = -1; double bd = tol;
@@ -361,7 +391,9 @@ public partial class Editor
     }
 
     /// <summary>Maniglia di una curva sotto il punto: (indice del punto, +1 = verso il successivo, −1 = verso il precedente).</summary>
-    public (int i, int sign)? HitCurveHandle(V2 w, double tol)
+    public (int i, int sign)? HitCurveHandle(V2 w, double tol) => OnEitherLine(() => HitCurveHandle1(w, tol), h => h != null);
+
+    (int i, int sign)? HitCurveHandle1(V2 w, double tol)
     {
         var an = EditEdge?.Anchors; if (an == null) return null;
         for (int i = 0; i < an.Count; i++)
@@ -416,6 +448,14 @@ public partial class Editor
 
     /// <summary>Doppio clic sulla linea: nuovo punto chiave in quel punto, tra i due vicini.</summary>
     public bool InsertKeyPoint(V2 w, double tol)
+    {
+        // sulla linea più vicina al punto
+        if (EditEdge2 is { Points.Count: >= 2 } e2 && EditEdge is { Points.Count: >= 2 } e1 && PL.Project(e2.Points, w).Distance < PL.Project(e1.Points, w).Distance)
+        { (EditEdgeId, EditEdgeId2) = (EditEdgeId2, EditEdgeId); EditSel = -1; }
+        return InsertKeyPoint1(w, tol);
+    }
+
+    bool InsertKeyPoint1(V2 w, double tol)
     {
         var edge = EditEdge; var an = edge?.Anchors; if (an == null || edge!.Points.Count < 2) return false;
         var pr = PL.Project(edge.Points, w);
@@ -480,8 +520,43 @@ public partial class Editor
     }
 
     /// <summary>Linea del nuovo elemento pronta: si passa alla larghezza con l'anteprima.</summary>
+    void DropTwoFirst()
+    {
+        if (TwoFirst is { Owner: -2 } f) Project.Edges.Remove(f);
+        TwoFirst = null;
+    }
+
     void EnterWidthStep(RoadEdge edge)
     {
+        if (DraftTwoLines && !DraftPolygon)
+        {
+            if (TwoFirst == null)
+            {
+                // finita la linea a destra: si disegna subito quella a sinistra
+                TwoFirst = edge;
+                TracePts.Clear(); TraceSnaps.Clear(); TraceAuto.Clear();
+                int n = 1; while (Project.Edges.Any(x => x.Name == $"Linea {n}")) n++;
+                var e2 = Project.AddEdge($"Linea {n}"); e2.Owner = -2;
+                StartTrace(e2.Id);
+                DrawingElement = true;
+                Message = $"Ora disegna la linea di demarcazione a SINISTRA (linea a destra: {PL.Length(edge.Points):0.00} m), doppio clic o Invio per finire.";
+                NotifyAll();
+                return;
+            }
+            // finita anche la sinistra: l'elemento sta tra le due linee
+            DrawingElement = false;
+            Project.Regenerate();
+            TracePts.Clear(); TraceSnaps.Clear(); TraceAuto.Clear();
+            var first = TwoFirst;
+            DraftMode = ElementMode.Fill; DraftBase = new EdgeRef(EdgeKind.Road, first.Id); DraftOther = new EdgeRef(EdgeKind.Road, edge.Id);
+            DraftStart = 0; DraftEnd = PL.Length(first.Points); RangeFixed = true; DraftSmooth = 0;
+            Mode = Mode.SetWidth;
+            BuildPreview();
+            Message = $"Elemento tra due bordi: {Preview?.Metrics.Area ?? 0:0.00} m². Premi «Salva».";
+            if (AutoCommit && Preview is { Error: null }) { Commit(); return; }
+            NotifyAll();
+            return;
+        }
         DrawingElement = false;
         Project.Regenerate();
         TracePts.Clear(); TraceSnaps.Clear(); TraceAuto.Clear();
@@ -492,6 +567,14 @@ public partial class Editor
         DraftSmooth = 0;
         Mode = Mode.SetWidth;
         DraftSide = DraftCentered ? 1 : SuggestSide();
+        if (DraftBounded && DraftCentered && !DraftPolygon)
+        {
+            Mode = Mode.PickBounds; BoundSide = -1; DraftLeft.Clear(); DraftRight.Clear();
+            BuildPreview();
+            Message = BoundsMessage();
+            NotifyAll();
+            return;
+        }
         BuildPreview();
         Message = DraftPolygon
             ? $"Poligono di {Preview?.Metrics.Area ?? 0:0.00} m² (perimetro {Preview?.Metrics.Length ?? 0:0.00} m). Premi «Salva» per confermarlo."
@@ -596,6 +679,7 @@ public partial class Editor
             DrawingElement = false;
             var tmp = Project.FindEdge(TraceEdgeId);
             if (tmp is { Owner: -2 }) Project.Edges.Remove(tmp);
+            DropTwoFirst();
         }
         Mode = Mode.Idle; TracePts.Clear(); TraceSnaps.Clear(); TraceAuto.Clear(); Message = "Tracciamento annullato.";
         NotifyAll();
@@ -750,10 +834,84 @@ public partial class Editor
     // ───────────────────────── Nuovo elemento ─────────────────────────
 
     /// <summary>Nuovo elemento: si disegna sulla mappa il suo bordo (l'elemento sta da un lato) o il suo interasse.</summary>
+    /// <summary>
+    /// Riempimento: si disegna l'interasse, poi si scelgono i bordi a destra e quelli a sinistra a cui l'elemento si allinea.
+    /// </summary>
+    public bool DraftBounded;
+    /// <summary>Lato di cui si scelgono i bordi: −1 destra, +1 sinistra.</summary>
+    public int BoundSide = -1;
+    public readonly List<EdgeRef> DraftLeft = new(), DraftRight = new();
+
+    /// <summary>«Due bordi»: si disegna la linea a destra, poi quella a sinistra; l'elemento sta tra le due.</summary>
+    public bool DraftTwoLines;
+    /// <summary>Linea a destra già disegnata (in attesa della sinistra).</summary>
+    public RoadEdge? TwoFirst;
+
+    public void StartTwoLines(ElementType t)
+    {
+        StartDrawElement(t, false);
+        DraftTwoLines = true; TwoFirst = null;
+        Message = $"«{Element.TypeLabel(t)}» tra due bordi: disegna la linea di demarcazione a DESTRA (si aggancia agli elementi se vuoi), doppio clic o Invio per finire.";
+        NotifyAll();
+    }
+
+    public void StartBoundedFill(ElementType t)
+    {
+        StartDrawElement(t, true);
+        DraftBounded = true; DraftLeft.Clear(); DraftRight.Clear();
+        Message = $"Riempimento «{Element.TypeLabel(t)}»: disegna l'interasse (clic per ogni punto, doppio clic o Invio per finire); poi sceglierai i bordi a destra e a sinistra.";
+        NotifyAll();
+    }
+
+    /// <summary>Clic su un bordo mentre si scelgono gli allineamenti: lo aggiunge (o lo toglie) dal lato corrente.</summary>
+    public void BoundsClick(V2 w, double tol)
+    {
+        if (Mode != Mode.PickBounds) return;
+        var hit = NearestEdge(w, tol, DraftBase);
+        if (hit == null) { Message = "Clicca su un bordo (di un elemento o della mappa)."; NotifyAll(); return; }
+        var r = hit.Value.r;
+        var list = BoundSide < 0 ? DraftRight : DraftLeft;
+        if (!list.Remove(r)) { (BoundSide < 0 ? DraftLeft : DraftRight).Remove(r); list.Add(r); }
+        BuildPreview();
+        Message = BoundsMessage();
+        NotifyAll();
+    }
+
+    public void BoundsUndo()
+    {
+        var list = BoundSide < 0 ? DraftRight : DraftLeft;
+        if (Mode != Mode.PickBounds || list.Count == 0) return;
+        list.RemoveAt(list.Count - 1); BuildPreview(); Message = BoundsMessage(); NotifyAll();
+    }
+
+    string BoundsMessage()
+    {
+        var list = BoundSide < 0 ? DraftRight : DraftLeft;
+        string side = BoundSide < 0 ? "destra" : "sinistra";
+        return list.Count == 0
+            ? $"Clicca i bordi degli elementi a {side} della linea a cui allinearsi (anche più di uno); poi «{(BoundSide < 0 ? "Avanti" : "Salva")}». Senza bordi quel lato sta a metà larghezza."
+            : $"Bordi a {side}: " + string.Join(", ", list.Select(Project.EdgeName)) + $". Un altro clic su un bordo lo toglie; poi «{(BoundSide < 0 ? "Avanti" : "Salva")}».";
+    }
+
+    /// <summary>Destra fatta: si passa alla sinistra; sinistra fatta: si salva.</summary>
+    public void BoundsNext()
+    {
+        if (Mode != Mode.PickBounds) return;
+        if (BoundSide < 0) { BoundSide = 1; Message = BoundsMessage(); NotifyAll(); return; }
+        Commit();
+    }
+
+    public void BoundsBack()
+    {
+        if (Mode != Mode.PickBounds || BoundSide < 0) return;
+        BoundSide = -1; Message = BoundsMessage(); NotifyAll();
+    }
+
     public void StartDrawElement(ElementType t, bool centered, bool polygon = false)
     {
         if (Mode == Mode.Trace) TraceCancel();
         CancelDraft(false);
+        DraftBounded = false; DraftTwoLines = false; DropTwoFirst();
         DraftType = t; DraftCentered = centered && !polygon; DraftPolygon = polygon; DraftMode = polygon ? ElementMode.Polygon : ElementMode.Offset;
         DraftWidth = Element.DefaultWidth(t);
         Selected = null;
@@ -914,6 +1072,8 @@ public partial class Editor
             Id = -1, Type = DraftType, Mode = DraftMode, Base = b,
             Start = Math.Min(DraftStart, DraftEnd), End = Math.Max(DraftStart, DraftEnd),
             Side = DraftSide, Width = DraftWidth, Smooth = DraftSmooth, Other = DraftOther,
+            LeftBounds = DraftBounded ? new List<EdgeRef>(DraftLeft) : new(), RightBounds = DraftBounded ? new List<EdgeRef>(DraftRight) : new(),
+            TwoLines = DraftTwoLines && DraftMode == ElementMode.Fill,
             Centered = DraftMode == ElementMode.Offset && DraftCentered && DraftBase is { Kind: EdgeKind.Road } bb && Project.FindEdge(bb.Id) is { Owner: -2 },
             ToEnd = Math.Max(DraftStart, DraftEnd) >= DraftBaseLength - 0.01,
             Name = Project.NewName(DraftType)
@@ -927,11 +1087,13 @@ public partial class Editor
         if (Preview.Error != null) { Message = Preview.Error; NotifyAll(); return; }
         var e = Preview;
         e.Id = Project.NextId++;
-        if (e.Base.Kind == EdgeKind.Road && Project.FindEdge(e.Base.Id) is { Owner: -2 } own) { own.Owner = e.Id; own.Name = "Linea di " + e.Name; }
+        if (e.Base.Kind == EdgeKind.Road && Project.FindEdge(e.Base.Id) is { Owner: -2 } own) { own.Owner = e.Id; own.Name = (e.TwoLines ? "Linea destra di " : "Linea di ") + e.Name; }
+        if (e.TwoLines && e.Other is { Kind: EdgeKind.Road } ol && Project.FindEdge(ol.Id) is { Owner: -2 } own2) { own2.Owner = e.Id; own2.Name = "Linea sinistra di " + e.Name; }
+        TwoFirst = null;
         Adopt(e);
         Project.Elements.Add(e);
         Project.Regenerate();
-        Selected = e; Preview = null; DraftBase = null; DraftOther = null;
+        Selected = e; Preview = null; DraftBase = null; DraftOther = null; DraftBounded = false; DraftTwoLines = false;
         Mode = Mode.Idle;
         Message = $"{e.Name} disegnato: {e.Metrics.Area:0.00} m². Puoi modificarne la larghezza o aggiungere un nuovo elemento.";
         NotifyAll();
@@ -945,50 +1107,92 @@ public partial class Editor
         if (Mode == Mode.PlaceManeuver) { Mode = Mode.Idle; ManeuverPts.Clear(); Message = "Manovra annullata."; }
         ClearPick();
         if (Mode == Mode.PickVar) { Mode = Mode.Idle; VarStart = null; Message = "Variatore annullato."; }
-        if (Mode is Mode.PickBase or Mode.PickRange or Mode.SetWidth or Mode.PickOther)
+        if (Mode is Mode.PickBase or Mode.PickRange or Mode.SetWidth or Mode.PickOther or Mode.PickBounds)
         {
             // la linea disegnata per un elemento non confermato si butta
             if (DraftBase is { Kind: EdgeKind.Road } db && Project.FindEdge(db.Id) is { Owner: -2 } tmp) Project.Edges.Remove(tmp);
+            if (DraftOther is { Kind: EdgeKind.Road } dob && Project.FindEdge(dob.Id) is { Owner: -2 } tmp2) Project.Edges.Remove(tmp2);
+            DropTwoFirst();
             Mode = Mode.Idle; Preview = null; DraftBase = null; DraftOther = null;
             Message = "Inserimento annullato.";
         }
         if (notify) NotifyAll();
     }
 
+    /// <summary>Punto occupato da un edificio o da un elemento disegnato (la carreggiata non conta: gli altri elementi ci stanno sopra).</summary>
     bool Blocked(V2 q)
     {
         if (Data?.InsideBuilding(q) == true) return true;
         foreach (var e in Project.Shown)
-            if (e.Polygon.Count >= 3 && PL.PointInRing(e.Polygon, q)) return true;
+            if (e.Type != ElementType.Carreggiata && e.Polygon.Count >= 3 && PL.PointInRing(e.Polygon, q)) return true;
         return false;
     }
 
-    /// <summary>Sceglie il lato dell'offset: verso la strada, lontano dai muri e dagli elementi già disegnati.</summary>
+    /// <summary>Tipi che lungo il bordo di una carreggiata stanno dentro (sulla strada) o fuori (oltre il bordo).</summary>
+    static bool GoesInsideRoad(ElementType t) => t is ElementType.Parcheggio or ElementType.Corsia or ElementType.CorsiaDoppia
+        or ElementType.CorsiaCiclabile or ElementType.Separatore;
+    static bool GoesOutsideRoad(ElementType t) => t is ElementType.Marciapiede or ElementType.Ciclabile or ElementType.Aiuola
+        or ElementType.Ciclopedonale;
+
+    /// <summary>
+    /// Sceglie il lato dell'offset: di norma a destra della linea; a sinistra se a destra c'è già qualcosa (edifici o elementi,
+    /// non la carreggiata) e a sinistra no. Lungo il bordo di una carreggiata decide il tipo: parcheggi, corsie, corsie
+    /// ciclabili e strisce gialle vanno dentro la carreggiata; marciapiedi, piste, aiuole e ciclopedonali fuori.
+    /// </summary>
     public int SuggestSide()
     {
-        if (DraftBase is not { } r) return 1;
-        if (r.Kind == EdgeKind.Outer && Project.Find(r.Id) is { Mode: ElementMode.Offset } po) return po.Side;
-        if (r.Kind == EdgeKind.Inner && Project.Find(r.Id) is { Mode: ElementMode.Offset } pi) return -pi.Side;
+        if (DraftBase is not { } r) return -1;
+        bool baseIsRoad = Project.Find(r.Id) is { Type: ElementType.Carreggiata } && r.Kind is EdgeKind.Outer or EdgeKind.Inner;
+        if (!baseIsRoad)
+        {
+            if (r.Kind == EdgeKind.Outer && Project.Find(r.Id) is { Mode: ElementMode.Offset } po) return po.Side;
+            if (r.Kind == EdgeKind.Inner && Project.Find(r.Id) is { Mode: ElementMode.Offset } pi) return -pi.Side;
+        }
         var line = Project.GetEdge(r);
-        if (line == null) return 1;
+        if (line == null) return -1;
         var b = PL.Sub(line, Math.Min(DraftStart, DraftEnd), Math.Max(DraftStart, DraftEnd));
         double L = PL.Length(b);
+        if (L < 0.05) return -1;
+        double w = Math.Clamp(DraftWidth, 0.3, 4);
         int Score(int side)
         {
             int c = 0;
             for (int k = 1; k <= 9; k++)
             {
                 var P = PL.PointAt(b, L * k / 10); var n = PL.TangentAt(b, L * k / 10).LeftNormal;
-                if (Blocked(P + n * (side * Math.Min(DraftWidth, 1.0) * 0.5))) c++;
+                if (Blocked(P + n * (side * w * 0.25))) c++;
+                if (Blocked(P + n * (side * w * 0.75))) c++;
             }
             return c;
         }
-        int sl = Score(1), sr = Score(-1);
-        if (sl != sr) return sl < sr ? 1 : -1;
-        var mid = PL.PointAt(b, L / 2); var nm = PL.TangentAt(b, L / 2).LeftNormal;
-        foreach (var e in Project.Edges)
-            if (e.Points.Count >= 2 && !(r.Kind == EdgeKind.Road && r.Id == e.Id))
-                return V2.Dot(PL.Project(e.Points, mid).Point - mid, nm) >= 0 ? 1 : -1;
+        int sR = Score(-1), sL = Score(1);
+        // lungo il bordo di una carreggiata: da che parte sta la carreggiata?
+        int roadSide = 0;
+        if (GoesInsideRoad(DraftType) || GoesOutsideRoad(DraftType))
+        {
+            var roads = Project.Shown.Where(e => e.Type == ElementType.Carreggiata && e.Error == null && e.Polygon.Count >= 3).ToList();
+            int vote = 0, near = 0;
+            for (int k = 1; k <= 9 && roads.Count > 0; k++)
+            {
+                var P = PL.PointAt(b, L * k / 10); var n = PL.TangentAt(b, L * k / 10).LeftNormal;
+                foreach (var e in roads)
+                {
+                    var ring = e.Polygon.Append(e.Polygon[0]).ToList();
+                    if (PL.Project(ring, P).Distance > 0.4) continue;
+                    bool inL = PL.PointInRing(e.Polygon, P + n * 0.3), inR = PL.PointInRing(e.Polygon, P - n * 0.3);
+                    if (inL == inR) continue;
+                    near++; vote += inL ? 1 : -1;
+                    break;
+                }
+            }
+            if (near >= 5 && vote != 0) roadSide = Math.Sign(vote);
+        }
+        if (roadSide != 0)
+        {
+            int want = GoesInsideRoad(DraftType) ? roadSide : -roadSide;
+            if (Score(want) <= Score(-want)) return want;
+        }
+        if (sR == 0 || sR <= sL) return -1;
         return 1;
     }
 

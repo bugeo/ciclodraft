@@ -64,6 +64,11 @@ public class GpkgData
     public string Crs = "";
     public bool Geographic;
     public BBox Box = BBox.Empty;
+    /// <summary>Codice del sistema di riferimento (es. EPSG) e sua definizione WKT, per la conversione in WGS84.</summary>
+    public int SrsCode;
+    public string SrsDefinition = "";
+    /// <summary>Coordinate geografiche: centro e fattori della proiezione locale in metri.</summary>
+    public double GeoLon0, GeoLat0, GeoKx, GeoKy;
 
     public IEnumerable<(GpkgLayer layer, int idx, Ring ring)> RingsWithRole(params LayerRole[] roles)
     {
@@ -112,6 +117,8 @@ public static class GpkgReader
             if (rd.Read())
             {
                 def = rd.IsDBNull(3) ? "" : rd.GetString(3);
+                data.SrsDefinition = def;
+                data.SrsCode = rd.IsDBNull(2) ? srs : (int.TryParse(Convert.ToString(rd.GetValue(2), System.Globalization.CultureInfo.InvariantCulture), out var oc) ? oc : srs);
                 data.Crs = $"{(rd.IsDBNull(1) ? "" : rd.GetString(1))}:{(rd.IsDBNull(2) ? "" : rd.GetValue(2))} {(rd.IsDBNull(0) ? "" : rd.GetString(0))}".Trim();
             }
         }
@@ -207,6 +214,7 @@ public static class GpkgReader
             double sl = Math.Sin(lat0 * Math.PI / 180), w = 1 - E2 * sl * sl;
             double kx = R / Math.Sqrt(w) * Math.Cos(lat0 * Math.PI / 180) * Math.PI / 180, ky = R * (1 - E2) / (w * Math.Sqrt(w)) * Math.PI / 180;
             proj = (x, y) => new V2(kx * (x - lon0), ky * (y - lat0));
+            data.GeoLon0 = lon0; data.GeoLat0 = lat0; data.GeoKx = kx; data.GeoKy = ky;
             foreach (var (_, rings) in raw)
                 foreach (var (pts, _) in rings)
                     for (int i = 0; i < pts.Count; i++)

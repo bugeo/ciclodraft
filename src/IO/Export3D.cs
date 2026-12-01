@@ -71,7 +71,7 @@ public static class Export3D
     public static readonly Mat Metallo = new("Lampione (metallo)", "#34383C", 0.45, Metal: 0.7);
     public static readonly Mat VetroLampada = new("Lampione (vetro)", "#EEE8D6", 0.2);
 
-    const int FacadeVariants = 6;
+    public const int FacadeVariants = 24;
     const double BayW = 3.6, FloorH = 3.2, GroundH = 3.5;
     static readonly Mat[] FacciataPiani = Enumerable.Range(0, FacadeVariants)
         .Select(i => new Mat($"Facciata {i + 1} (piani)", Pal(i).Plaster, 0.9, $"piano_{i}", BayW, FloorH)).ToArray();
@@ -80,11 +80,14 @@ public static class Export3D
     static readonly Mat[] Intonaco = Enumerable.Range(0, FacadeVariants)
         .Select(i => new Mat($"Intonaco {i + 1}", Pal(i).Plaster, 0.92, $"intonaco_{i}", 3, 3)).ToArray();
     static TextureFactory.Palette Pal(int i) => TextureFactory.Palettes[i % TextureFactory.Palettes.Length];
+    /// <summary>Stile dei piani e del piano terra della variante: combinazioni diverse per lo stesso colore.</summary>
+    static int FloorStyle(int i) => (i + i / TextureFactory.Palettes.Length) % 4;
+    static int GroundStyle(int i) => (i * 3 + 1 + i / TextureFactory.Palettes.Length) % 4;
 
     public static Tex MakeTexture(string key)
     {
-        if (key.StartsWith("piano_")) { int i = int.Parse(key[6..]); return TextureFactory.FacadeFloor(Pal(i), i); }
-        if (key.StartsWith("terra_")) { int i = int.Parse(key[6..]); return TextureFactory.FacadeGround(Pal(i), i); }
+        if (key.StartsWith("piano_")) { int i = int.Parse(key[6..]); return TextureFactory.FacadeFloor(Pal(i), i, FloorStyle(i)); }
+        if (key.StartsWith("terra_")) { int i = int.Parse(key[6..]); return TextureFactory.FacadeGround(Pal(i), i, GroundStyle(i)); }
         if (key.StartsWith("intonaco_")) { int i = int.Parse(key[9..]); return TextureFactory.PlainPlaster(Pal(i), i); }
         return key switch
         {

@@ -242,6 +242,15 @@ public class Element
     public double Smooth { get; set; } = 0;
     public List<WidthPoint> Profile { get; set; } = new();
     public EdgeRef? Other { get; set; }
+    /// <summary>
+    /// Riempimento dall'interasse: bordi a cui si allinea l'elemento a sinistra e a destra della linea. Ogni lato si allarga
+    /// fino al bordo più vicino tra quelli scelti (dove non ne trova, metà larghezza).
+    /// </summary>
+    public List<EdgeRef> LeftBounds { get; set; } = new();
+    public List<EdgeRef> RightBounds { get; set; } = new();
+    /// <summary>«Due bordi»: l'elemento sta tra due linee disegnate per lui (Base = linea a destra, Other = linea a sinistra).</summary>
+    public bool TwoLines { get; set; }
+    public bool IsBounded => Mode == ElementMode.Offset && Centered && (LeftBounds.Count > 0 || RightBounds.Count > 0);
 
     // Geometria calcolata
     public List<V2> Inner = new();
@@ -418,7 +427,8 @@ public class Project
 
     /// <summary>Elementi agganciati direttamente a un bordo strada.</summary>
     public List<Element> UsersOfEdge(int id) => Elements.Where(e =>
-        (e.Base.Kind == EdgeKind.Road && e.Base.Id == id) || (e.Other is { Kind: EdgeKind.Road } o && o.Id == id)).ToList();
+        (e.Base.Kind == EdgeKind.Road && e.Base.Id == id) || (e.Other is { Kind: EdgeKind.Road } o && o.Id == id)
+        || e.LeftBounds.Concat(e.RightBounds).Any(b => b.Kind == EdgeKind.Road && b.Id == id)).ToList();
 
     public List<V2>? GetEdge(EdgeRef r)
     {
@@ -447,7 +457,8 @@ public class Project
 
     public bool DependsOn(Element e, int id) =>
         (e.Base.Kind != EdgeKind.Road && e.Base.Id == id) ||
-        (e.Other is { } o && o.Kind != EdgeKind.Road && o.Id == id);
+        (e.Other is { } o && o.Kind != EdgeKind.Road && o.Id == id) ||
+        e.LeftBounds.Concat(e.RightBounds).Any(b => b.Kind != EdgeKind.Road && b.Id == id);
 
     public string NewName(ElementType t)
     {
@@ -472,7 +483,7 @@ public class Project
     public bool ElementDependsOnEdge(Element e, int edgeId, int depth = 0)
     {
         if (depth > 50) return true;
-        foreach (var r in new[] { (EdgeRef?)e.Base, e.Other })
+        foreach (var r in new[] { (EdgeRef?)e.Base, e.Other }.Concat(e.LeftBounds.Select(x => (EdgeRef?)x)).Concat(e.RightBounds.Select(x => (EdgeRef?)x)))
         {
             if (r is not { } rr) continue;
             if (rr.Kind == EdgeKind.Road)
@@ -670,10 +681,19 @@ public class Project
         {
             // interasse: metà larghezza da ciascun lato; Inner = lato sinistro, Outer = lato destro
             var guide = PL.Simplify(b, e.Smooth);
+            if (e.IsBounded)
+            {
+                var (bl, br) = BoundedSides(e, guide);
+                if (bl.Count < 2 || br.Count < 2) { e.Error = "Non trovo i bordi a cui allinearsi"; return; }
+                e.Inner = bl; e.Guide = guide; e.Outer = br;
+            }
+            else
+            {
             double maxLoop = Math.Max(5, 2 * e.MaxProfileWidth);
             var left = PL.OffsetProfile(guide, t => e.WidthAt(t) / 2, 1, e.WidthBreaks, maxLoop);
             var right = PL.OffsetProfile(guide, t => e.WidthAt(t) / 2, -1, e.WidthBreaks, maxLoop);
             e.Inner = left; e.Guide = guide; e.Outer = right;
+            }
         }
         else if (e.Mode == ElementMode.Offset)
         {
@@ -686,6 +706,19 @@ public class Project
         {
             var other = e.Other is { } oref ? GetEdge(oref) : null;
             if (other == null) { e.Error = "Il secondo bordo non esiste più"; return; }
+            if (e.TwoLines)
+            {
+                // due linee disegnate: si usano intere, la seconda girata nello stesso verso della prima
+                var o2 = PL.Dedup(other);
+                if (o2.Count < 2) { e.Error = "La linea a sinistra è troppo corta"; return; }
+                if (V2.Dist(b[0], o2[0]) + V2.Dist(b[^1], o2[^1]) > V2.Dist(b[0], o2[^1]) + V2.Dist(b[^1], o2[0])) o2.Reverse();
+                if (e.Reverse) { b.Reverse(); o2.Reverse(); }
+                e.Inner = b; e.Guide = b; e.Outer = o2;
+                var tp = new List<V2>(b); for (int i = o2.Count - 1; i >= 0; i--) tp.Add(o2[i]);
+                e.Polygon = PL.Dedup(tp);
+                ComputeMetrics(e);
+                return;
+            }
             double pa0 = PL.Project(other, b[0]).Station;
             double pa1 = PL.Project(other, b[^1]).Station;
             var bsub = PL.Dedup(PL.Sub(other, pa0, pa1));
@@ -698,6 +731,69 @@ public class Project
         for (int i = e.Outer.Count - 1; i >= 0; i--) poly.Add(e.Outer[i]);
         e.Polygon = PL.Dedup(poly);
         ComputeMetrics(e);
+    }
+
+    /// <summary>
+    /// Lati di un riempimento dall'interasse: lungo la linea, ogni 25 cm, si cerca in perpendicolare il bordo scelto più
+    /// vicino a sinistra e a destra (entro 60 m). Dove non c'è, quel lato sta a metà larghezza; un salto improvviso
+    /// (bordo che finisce) prende la misura dei punti vicini.
+    /// </summary>
+    (List<V2> left, List<V2> right) BoundedSides(Element e, List<V2> g)
+    {
+        var L = e.LeftBounds.Select(GetEdge).Where(x => x is { Count: >= 2 }).Cast<List<V2>>().ToList();
+        var R = e.RightBounds.Select(GetEdge).Where(x => x is { Count: >= 2 }).Cast<List<V2>>().ToList();
+        const double Max = 60, Step = 0.25;
+        double half = Math.Max(0.1, e.Width / 2);
+        double? Hit(List<List<V2>> lines, V2 p, V2 d)
+        {
+            double best = double.MaxValue;
+            foreach (var line in lines)
+                for (int i = 0; i + 1 < line.Count; i++)
+                {
+                    var a = line[i]; var b = line[i + 1]; var s = b - a;
+                    double den = d.X * s.Y - d.Y * s.X;
+                    if (Math.Abs(den) < 1e-12) continue;
+                    var w = a - p;
+                    double t = (w.X * s.Y - w.Y * s.X) / den, u = (w.X * d.Y - w.Y * d.X) / den;
+                    if (t > 0.02 && t < Max && u >= -1e-9 && u <= 1 + 1e-9 && t < best) best = t;
+                }
+            return best < double.MaxValue ? best : null;
+        }
+        // campioni lungo la guida, con i vertici (normale = bisettrice)
+        var samples = new List<(V2 p, V2 n)>();
+        for (int i = 0; i + 1 < g.Count; i++)
+        {
+            var a = g[i]; var b = g[i + 1]; double len = V2.Dist(a, b);
+            if (len < 1e-9) continue;
+            var n = (b - a).Norm().LeftNormal;
+            if (i > 0)
+            {
+                var n0 = (g[i] - g[i - 1]).Norm().LeftNormal; var bis = (n0 + n).Norm();
+                samples.Add((a, bis.Len > 0.5 ? bis : n));
+            }
+            else samples.Add((a, n));
+            int k = Math.Max(1, (int)Math.Ceiling(len / Step));
+            for (int j = 1; j < k; j++) samples.Add((a + (b - a) * (j / (double)k), n));
+        }
+        samples.Add((g[^1], (g[^1] - g[^2]).Norm().LeftNormal));
+        double[] dl = samples.Select(x => L.Count == 0 ? half : Hit(L, x.p, x.n) ?? double.NaN).ToArray();
+        double[] dr = samples.Select(x => R.Count == 0 ? half : Hit(R, x.p, x.n * -1) ?? double.NaN).ToArray();
+        void Fill(double[] d)
+        {
+            // dove non c'è il bordo: la misura dei campioni vicini (o metà larghezza se manca del tutto)
+            int first = Array.FindIndex(d, x => !double.IsNaN(x));
+            if (first < 0) { for (int i = 0; i < d.Length; i++) d[i] = half; return; }
+            for (int i = 0; i < first; i++) d[i] = d[first];
+            for (int i = first + 1; i < d.Length; i++) if (double.IsNaN(d[i])) d[i] = d[i - 1];
+        }
+        Fill(dl); Fill(dr);
+        var left = new List<V2>(); var right = new List<V2>();
+        for (int i = 0; i < samples.Count; i++)
+        {
+            left.Add(samples[i].p + samples[i].n * dl[i]);
+            right.Add(samples[i].p - samples[i].n * dr[i]);
+        }
+        return (PL.Simplify(PL.Dedup(left), 0.01), PL.Simplify(PL.Dedup(right), 0.01));
     }
 
     public static Polygon? ToNts(List<V2> ring)
