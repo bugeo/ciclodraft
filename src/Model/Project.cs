@@ -4,7 +4,7 @@ using NetTopologySuite.Geometries;
 namespace CicloDraft.Model;
 
 /// <summary>Indefinito: poligono appena disegnato, il tipo si sceglie dopo (sempre ultimo nell'elenco).</summary>
-public enum ElementType { Marciapiede, Ciclabile, Carreggiata, Corsia, Parcheggio, Aiuola, Separatore, CorsiaCiclabile, CorsiaDoppia, Ciclopedonale, Indefinito }
+public enum ElementType { Marciapiede, Ciclabile, Carreggiata, Corsia, Parcheggio, Aiuola, Separatore, CorsiaCiclabile, CorsiaDoppia, Ciclopedonale, SostaBus, Albero, FilareAlberi, Rotatoria, ParcheggioPettine, ParcheggioLisca, Intersezione, Indefinito }
 
 /// <summary>Offset = larghezza impostata; Fill = riempie lo spazio fino a un secondo bordo.</summary>
 /// <summary>Offset/Fill = elementi «a tracciato» (bordo o interasse / riempimento); Polygon = poligono chiuso disegnato a mano.</summary>
@@ -17,6 +17,9 @@ public readonly record struct EdgeRef(EdgeKind Kind, int Id);
 
 /// <summary>Tipo delle strisce di mezzeria.</summary>
 public enum DividerStyle { Tratteggiata, Continua, DoppiaContinua }
+
+/// <summary>Colore delle linee degli stalli: blu (sosta a pagamento, predefinito), bianco (libera), giallo (riservata).</summary>
+public enum StallColor { Blu, Bianco, Giallo }
 
 public class RoadEdge
 {
@@ -54,6 +57,18 @@ public class EdgeAnchor
     /// <summary>Maniglia della curva: verso il punto successivo è P + H, verso il precedente P − H (metri).</summary>
     public double Hx { get; set; }
     public double Hy { get; set; }
+}
+
+/// <summary>
+/// Testata di una corsia collegata a un'intersezione: l'elemento, quale capo (0 inizio, 1 fine della sua linea;
+/// −1 = lato di un poligono, quello più vicino al punto X, Y) e il punto cliccato (coordinate del progetto).
+/// </summary>
+public class JunctionLeg
+{
+    public int El { get; set; }
+    public int End { get; set; } = -1;
+    public double X { get; set; }
+    public double Y { get; set; }
 }
 
 public class WidthPoint
@@ -134,6 +149,8 @@ public class Element
     public bool StallLines { get; set; } = true;
     /// <summary>Parcheggio: lunghezza di ogni stallo lungo la linea (m).</summary>
     public double StallLength { get; set; } = 5.0;
+    /// <summary>Parcheggio: colore delle linee degli stalli (blu se non indicato).</summary>
+    public StallColor StallColor { get; set; } = StallColor.Blu;
     /// <summary>Marciapiede e aiuola: altezza sopra la strada (m).</summary>
     public double Height { get; set; } = 0.15;
     public bool HasHeight => Type is ElementType.Marciapiede or ElementType.Aiuola or ElementType.Ciclopedonale;
@@ -146,32 +163,220 @@ public class Element
     public bool SupportsOneWay => Type is ElementType.Carreggiata or ElementType.Corsia && Mode != ElementMode.Polygon;
     public bool IsOneWay => OneWay && SupportsOneWay;
 
-    public bool HasStalls => Type == ElementType.Parcheggio && Mode == ElementMode.Offset && StallLines && Error == null && Guide.Count >= 2;
+    public bool HasStalls => IsParking && Mode == ElementMode.Offset && StallLines && Error == null && Guide.Count >= 2;
+
+    // ── parcheggi: in filare (stalli lungo la strada), a pettine (perpendicolari), a lisca (inclinati) ──
+    public static bool IsParkingType(ElementType t) => t is ElementType.Parcheggio or ElementType.ParcheggioPettine or ElementType.ParcheggioLisca;
+    public bool IsParking => IsParkingType(Type);
+    /// <summary>Pettine e lisca: larghezza dello stallo (misurata di traverso all'auto).</summary>
+    public double StallWidth { get; set; } = 2.5;
+    /// <summary>Lisca: angolo degli stalli rispetto alla strada (gradi).</summary>
+    public double StallAngle { get; set; } = 45;
+    /// <summary>Distanza tra due linee degli stalli, lungo la linea del parcheggio.</summary>
+    public double StallStep => Type switch
+    {
+        ElementType.ParcheggioPettine => Math.Max(1.5, StallWidth),
+        ElementType.ParcheggioLisca => Math.Max(1.5, StallWidth) / Math.Sin(Math.Clamp(StallAngle, 20, 90) * Math.PI / 180),
+        _ => Math.Max(0.5, StallLength)
+    };
+    /// <summary>Lisca: di quanto la linea dello stallo avanza dal bordo verso la strada al bordo verso il marciapiede.</summary>
+    double StallSkew(double s) => Type == ElementType.ParcheggioLisca ? WidthAt(s) / Math.Tan(Math.Clamp(StallAngle, 20, 90) * Math.PI / 180) : 0;
+    /// <summary>Pettine e lisca: progressive delle linee trasversali (stalli interi tra una linea e la successiva).</summary>
+    List<double> StallLineStations()
+    {
+        var res = new List<double>();
+        if (Guide.Count < 2) return res;
+        double L = PL.Length(Guide), step = StallStep;
+        for (double s = 0; s + StallSkew(s) <= L + 1e-6; s += step) res.Add(s);
+        return res;
+    }
 
     /// <summary>Linee bianche del parcheggio: le linee trasversali tra gli stalli e la linea lungo il lato verso la strada.</summary>
-    public List<List<V2>> StallMarkings()
+    /// <summary>Lunghezza occupata dagli stalli interi (dall'inizio della linea): oltre resta uno spezzone più corto di uno stallo.</summary>
+    public double FullStallsLength
+    {
+        get
+        {
+            if (Guide.Count < 2) return 0;
+            double L = PL.Length(Guide), step = StallStep;
+            if (Type != ElementType.Parcheggio)
+            {
+                var st = StallLineStations();
+                return st.Count >= 2 ? Math.Min(L, st[^1] + StallSkew(st[^1])) : 0;
+            }
+            return Math.Min(L, Math.Floor((L + 0.25) / step) * step);
+        }
+    }
+
+    /// <param name="fullOnly">Solo gli stalli interi (fotoinserimento): niente spezzone finale, con la linea di chiusura dell'ultimo stallo.</param>
+    public List<List<V2>> StallMarkings(bool fullOnly = false)
     {
         var res = new List<List<V2>>();
         if (!HasStalls) return res;
-        double L = PL.Length(Guide), step = Math.Max(0.5, StallLength);
-        for (double s = step; s < L - 0.5; s += step)
+        double L = PL.Length(Guide), step = StallStep;
+        var guide = Guide;
+        if (Type != ElementType.Parcheggio)
         {
-            var P = PL.PointAt(Guide, s); var n = PL.TangentAt(Guide, s).LeftNormal; double w = WidthAt(s);
+            // pettine e lisca: una linea all'inizio e una alla fine di ogni stallo; con la lisca la linea è inclinata
+            // (dal bordo verso la strada avanza verso il marciapiede nel verso della linea)
+            V2 Edge(double s, double d) { s = Math.Clamp(s, 0, L); var P = PL.PointAt(Guide, s); var n = PL.TangentAt(Guide, Math.Min(s, L - 0.01)).LeftNormal; return Centered ? P + n * (WidthAt(s) / 2 - d) : P + n * (Side * d); }
+            foreach (var s in StallLineStations())
+            {
+                double sk = StallSkew(s), w = WidthAt(s);
+                res.Add(Centered ? new List<V2> { Edge(s, w), Edge(s + sk, 0) } : new List<V2> { Edge(s, w), Edge(s + sk, 0.05) });
+            }
+            double Lf = FullStallsLength;
+            var g2 = fullOnly && Lf > 0.5 && Lf < L - 1e-6 ? PL.Sub(Guide, 0, Lf) : Guide;
+            if (!Centered) res.Add(PL.OffsetProfile(g2, _ => 0.06, Side, WidthBreaks, 5));   // fondo degli stalli, verso il marciapiede
+            else res.Add(PL.OffsetProfile(g2, _ => 0.06, 0, WidthBreaks, 5));
+            return res;
+        }
+        if (fullOnly)
+        {
+            double Lf = FullStallsLength;
+            if (Lf < step - 1e-6) return res;
+            if (Lf < L - 1e-6) guide = PL.Sub(Guide, 0, Lf);
+            L = Lf;
+        }
+        for (double s = step; fullOnly ? s <= L + 1e-6 : s < L - 0.5; s += step)
+        {
+            double sc = Math.Min(s, L);
+            var P = PL.PointAt(Guide, sc); var n = PL.TangentAt(Guide, Math.Min(sc, L - 0.01)).LeftNormal; double w = WidthAt(sc);
             res.Add(Centered ? new List<V2> { P + n * (w / 2), P - n * (w / 2) } : new List<V2> { P + n * (Side * 0.05), P + n * (Side * w) });
         }
         // linee continue lungo i due lati lunghi, appena dentro ai bordi
         if (!Centered)
         {
-            res.Add(PL.OffsetProfile(Guide, t => Math.Max(0.1, WidthAt(t) - 0.06), Side, WidthBreaks, 5));   // verso la carreggiata
-            res.Add(PL.OffsetProfile(Guide, _ => 0.06, Side, WidthBreaks, 5));                               // verso il marciapiede
+            res.Add(PL.OffsetProfile(guide, t => Math.Max(0.1, WidthAt(t) - 0.06), Side, WidthBreaks, 5));   // verso la carreggiata
+            res.Add(PL.OffsetProfile(guide, _ => 0.06, Side, WidthBreaks, 5));                               // verso il marciapiede
         }
         else
         {
-            res.Add(PL.OffsetProfile(Guide, t => Math.Max(0.05, WidthAt(t) / 2 - 0.06), 1, WidthBreaks, 5));
-            res.Add(PL.OffsetProfile(Guide, t => Math.Max(0.05, WidthAt(t) / 2 - 0.06), -1, WidthBreaks, 5));
+            res.Add(PL.OffsetProfile(guide, t => Math.Max(0.05, WidthAt(t) / 2 - 0.06), 1, WidthBreaks, 5));
+            res.Add(PL.OffsetProfile(guide, t => Math.Max(0.05, WidthAt(t) / 2 - 0.06), -1, WidthBreaks, 5));
         }
         return res;
     }
+    // ── alberi e rotatoria ──
+    /// <summary>Albero e rotatoria si mettono con un punto (il centro); il loro contorno è un cerchio.</summary>
+    public bool IsPoint => Type is ElementType.Albero or ElementType.Rotatoria;
+    public bool IsTree => Type is ElementType.Albero or ElementType.FilareAlberi;
+    /// <summary>Intersezione: le testate delle corsie che unisce (il contorno si ricalcola da loro).</summary>
+    public List<JunctionLeg> Legs { get; set; } = new();
+    public bool IsJunction => Legs.Count > 0;
+
+    /// <summary>Copia dell'elemento con un altro identificativo (liste copiate, geometria da ricalcolare).</summary>
+    public Element CloneAs(int id)
+    {
+        var c = (Element)MemberwiseClone();
+        c.Id = id;
+        c.Profile = Profile.Select(p => new WidthPoint { T = p.T, W = p.W }).ToList();
+        c.Variators = Variators.Select(v => new SectionVariator { T1 = v.T1, T2 = v.T2, Delta = v.Delta }).ToList();
+        c.LeftBounds = new(LeftBounds); c.RightBounds = new(RightBounds);
+        c.Legs = Legs.Select(l => new JunctionLeg { El = l.El, End = l.End, X = l.X, Y = l.Y }).ToList();
+        c.Inner = new(); c.Guide = new(); c.Outer = new(); c.Polygon = new(); c.Metrics = new();
+        c.LabelCache = null; c.LabelKey = null; c._divCache = null;
+        return c;
+    }
+    /// <summary>Aiuola: gli alberi dei livelli di base che ci cadono dentro restano (sì, se non indicato).</summary>
+    public bool KeepTrees { get; set; } = true;
+    /// <summary>Altezza degli alberi (m).</summary>
+    public double TreeHeight { get; set; } = 8;
+    /// <summary>Filare: distanza tra un albero e l'altro (m).</summary>
+    public double TreeSpacing { get; set; } = 8;
+    /// <summary>Rotatoria: raggio dell'isola centrale (m); il raggio esterno è la «larghezza».</summary>
+    public double InnerRadius { get; set; } = 7;
+    /// <summary>Centro (albero, rotatoria), calcolato con il contorno.</summary>
+    public V2 Center;
+    /// <summary>Raggio della chioma (alberi) o raggio esterno (rotatoria).</summary>
+    public double Radius => IsTree ? Width / 2 : Width;
+    public double IslandRadius => Math.Clamp(InnerRadius, 0, Math.Max(0, Width - 2.5));
+
+    /// <summary>Posizioni degli alberi: il centro, oppure lungo la linea del filare, a distanze uguali (circa TreeSpacing), estremi compresi.</summary>
+    public List<V2> TreePositions()
+    {
+        var res = new List<V2>();
+        if (!IsTree || Error != null) return res;
+        if (Type == ElementType.Albero) { res.Add(Center); return res; }
+        if (Guide.Count < 2) return res;
+        double L = PL.Length(Guide);
+        int n = Math.Max(1, (int)Math.Round(L / Math.Max(1, TreeSpacing)));
+        for (int i = 0; i <= n; i++) res.Add(PL.PointAt(Guide, L * i / n));
+        return res;
+    }
+
+    public bool HasBusMarkings => Type == ElementType.SostaBus && Mode == ElementMode.Offset && Error == null && Guide.Count >= 2 && PL.Length(Guide) >= 2;
+
+    /// <summary>
+    /// Sosta bus: segnaletica gialla (poligoni da dipingere): striscia continua verso la carreggiata e sulle due testate,
+    /// zig-zag lungo il lato verso la carreggiata e la scritta BUS a metà, letta da chi arriva dall'inizio della linea.
+    /// </summary>
+    public List<NetTopologySuite.Geometries.Polygon> BusMarkings()
+    {
+        var res = new List<NetTopologySuite.Geometries.Polygon>();
+        if (!HasBusMarkings) return res;
+        var gf = new NetTopologySuite.Geometries.GeometryFactory();
+        const double W = 0.12;
+        double L = PL.Length(Guide);
+        // posizione trasversale: distanza d dalla linea verso l'elemento (0 = linea, w = bordo esterno)
+        V2 At(double s, double d)
+        {
+            var P = PL.PointAt(Guide, s); var n = PL.TangentAt(Guide, s).LeftNormal; double w = WidthAt(s);
+            return Centered ? P + n * (w / 2 - d) : P + n * (Side * d);
+        }
+        void Band(IReadOnlyList<V2> line)
+        {
+            if (line.Count < 2) return;
+            var g = gf.CreateLineString(line.Select(q => new NetTopologySuite.Geometries.Coordinate(q.X, q.Y)).ToArray())
+                      .Buffer(W / 2, new NetTopologySuite.Operation.Buffer.BufferParameters { EndCapStyle = NetTopologySuite.Operation.Buffer.EndCapStyle.Flat, JoinStyle = NetTopologySuite.Operation.Buffer.JoinStyle.Mitre });
+            for (int i = 0; i < g.NumGeometries; i++) if (g.GetGeometryN(i) is NetTopologySuite.Geometries.Polygon p && p.Area > 1e-4) res.Add(p);
+        }
+        double Wd(double s) => Centered ? WidthAt(s) : WidthAt(s);
+        // striscia continua verso la carreggiata (bordo esterno; con l'interasse il lato destro)
+        var edge = new List<V2>();
+        for (double s = 0; ; s = Math.Min(L, s + 0.5)) { edge.Add(At(s, Wd(s) - W / 2)); if (s >= L) break; }
+        Band(edge);
+        // testate
+        Band(new List<V2> { At(W / 2, 0.05), At(W / 2, Wd(0) - W / 2) });
+        Band(new List<V2> { At(L - W / 2, 0.05), At(L - W / 2, Wd(L) - W / 2) });
+        // zig-zag: fascia larga 1 m (al massimo metà dell'elemento) lungo il lato verso la carreggiata, un dente ogni metro
+        var zz = new List<V2>();
+        bool hi = false;
+        for (double s = W; ; s = Math.Min(L - W, s + 1.0))
+        {
+            double w = Wd(s), band = Math.Min(1.0, w * 0.45);
+            zz.Add(At(s, hi ? w - band : w - W));
+            hi = !hi;
+            if (s >= L - W) break;
+        }
+        Band(zz);
+        // scritta BUS al centro, nella parte verso il marciapiede; lettere alte fino a 1,6 m
+        double wm = Wd(L / 2), free = wm - Math.Min(1.0, wm * 0.45) - 0.3;
+        double H = Math.Min(1.6, L * 0.4), LW = 0.5, Gap = 0.16, total = 3 * LW + 2 * Gap;
+        if (free > 0.6 && H > 0.5)
+        {
+            double k = Math.Min(1, free / total); LW *= k; Gap *= k; total *= k;
+            double dc = 0.15 + free / 2;                       // centro della scritta, distanza dalla linea
+            var C = At(L / 2, dc); var t = PL.TangentAt(Guide, L / 2); var nl = t.LeftNormal;
+            double x0 = -H / 2;
+            NetTopologySuite.Geometries.Geometry? g = null;
+            const string word = "BUS";
+            for (int i = 0; i < word.Length; i++)
+            {
+                double yl = total / 2 - i * (LW + Gap);
+                foreach (var (u0, v0, u1, v1) in RoadMarking.Letter(word[i]))
+                {
+                    var q = new[] { (x0 + v0 * H, yl - u1 * LW), (x0 + v1 * H, yl - u1 * LW), (x0 + v1 * H, yl - u0 * LW), (x0 + v0 * H, yl - u0 * LW), (x0 + v0 * H, yl - u1 * LW) }
+                        .Select(a => { var w = C + t * a.Item1 + nl * a.Item2; return new NetTopologySuite.Geometries.Coordinate(w.X, w.Y); }).ToArray();
+                    var r = gf.CreatePolygon(q);
+                    g = g == null ? r : g.Union(r);
+                }
+            }
+            if (g != null) for (int i = 0; i < g.NumGeometries; i++) if (g.GetGeometryN(i) is NetTopologySuite.Geometries.Polygon p && p.Area > 1e-4) res.Add(p);
+        }
+        return res;
+    }
+
     /// <summary>
     /// Posti auto del parcheggio: gli stalli interi lungo la linea (lunghezza dello stallo, 5 m se non indicata);
     /// per un parcheggio disegnato come poligono, la superficie divisa per quella di uno stallo in linea (2,0 × lunghezza).
@@ -180,7 +385,12 @@ public class Element
     {
         get
         {
-            if (Type != ElementType.Parcheggio || Error != null || Polygon.Count < 3) return 0;
+            if (!IsParking || Error != null || Polygon.Count < 3) return 0;
+            if (Type != ElementType.Parcheggio)
+            {
+                if (Mode != ElementMode.Polygon && Guide.Count >= 2) return Math.Max(0, StallLineStations().Count - 1);
+                return (int)Math.Floor(Metrics.Area / (Math.Max(1.5, StallWidth) * 5.0));
+            }
             double step = Math.Max(0.5, StallLength);
             var line = Guide.Count >= 2 ? Guide : Inner;
             if (Mode != ElementMode.Polygon && line.Count >= 2) return (int)Math.Floor((PL.Length(line) + 0.25) / step);
@@ -325,12 +535,19 @@ public class Element
         ElementType.Ciclabile => "Pista ciclabile",
         ElementType.Carreggiata => "Carreggiata",
         ElementType.Corsia => "Corsia",
-        ElementType.Parcheggio => "Parcheggio",
+        ElementType.Parcheggio => "Parcheggio filare",
+        ElementType.ParcheggioPettine => "Parcheggio a pettine",
+        ElementType.ParcheggioLisca => "Parcheggio a lisca",
         ElementType.Aiuola => "Aiuola / verde",
         ElementType.Ciclopedonale => "Ciclopedonale",
         ElementType.Separatore => "Striscia gialla",
         ElementType.CorsiaCiclabile => "Corsia ciclabile",
         ElementType.CorsiaDoppia => "Corsia doppia",
+        ElementType.SostaBus => "Sosta bus",
+        ElementType.Albero => "Albero",
+        ElementType.FilareAlberi => "Filare di alberi",
+        ElementType.Rotatoria => "Rotatoria",
+        ElementType.Intersezione => "Intersezione",
         ElementType.Indefinito => "Indefinito",
         _ => t.ToString()
     };
@@ -342,11 +559,16 @@ public class Element
         ElementType.Carreggiata => 6.00,
         ElementType.Corsia => 3.00,
         ElementType.Parcheggio => 2.00,
+        ElementType.ParcheggioPettine => 5.00,
+        ElementType.ParcheggioLisca => 5.30,
         ElementType.Aiuola => 1.00,
         ElementType.Ciclopedonale => 3.00,
         ElementType.Separatore => 0.50,
         ElementType.CorsiaCiclabile => 1.50,
         ElementType.CorsiaDoppia => 6.00,
+        ElementType.SostaBus => 3.00,
+        ElementType.Albero or ElementType.FilareAlberi => 6.00,   // diametro della chioma
+        ElementType.Rotatoria => 14.00,                           // raggio esterno
         _ => 1.5
     };
 }
@@ -477,6 +699,9 @@ public class Project
             foreach (var e in Elements) Build(e);
             if (!UpdateLinkedEdges()) break;
         }
+        // filare: la superficie è quella delle chiome
+        foreach (var e in Elements.Where(x => x.Type == ElementType.FilareAlberi && x.Error == null))
+            e.Metrics.Area = e.TreePositions().Count * Math.PI * e.Radius * e.Radius;
     }
 
     /// <summary>L'elemento dipende (direttamente o tramite altri elementi) dal bordo strada edgeId?</summary>
@@ -652,6 +877,39 @@ public class Project
     public void Build(Element e)
     {
         e.Error = null; e.Inner = new(); e.Guide = new(); e.Outer = new(); e.Polygon = new(); e.Metrics = new();
+        if (e.IsJunction)
+        {
+            // intersezione: le testate delle corsie unite da raccordi curvi
+            var jr = Junction.Ring(this, e, out var jerr);
+            if (jr == null) { e.Error = jerr; return; }
+            var jc = new List<V2>(jr) { jr[0] };
+            e.Inner = jc; e.Outer = jc; e.Guide = jc; e.Polygon = jr;
+            var jm = new Metrics { Length = PL.Length(jc) };
+            var jp = ToNts(jr);
+            if (jp != null) { try { jm.Area = jp.IsValid ? jp.Area : jp.Buffer(0).Area; } catch { jm.Area = Math.Abs(PL.RingArea(jr)); } }
+            e.Metrics = jm;
+            return;
+        }
+        if (e.IsPoint && e.Mode == ElementMode.Polygon)
+        {
+            // albero e rotatoria: il primo punto della linea è il centro, il contorno è un cerchio
+            if (e.Base.Kind != EdgeKind.Road || FindEdge(e.Base.Id) is not { Points.Count: >= 1 } pedge) { e.Error = "Il centro non esiste più"; return; }
+            var c = pedge.Points[0]; e.Center = c;
+            double R = Math.Max(0.2, e.Radius);
+            int nseg = e.Type == ElementType.Rotatoria ? 72 : 24;
+            var circ = new List<V2>();
+            for (int i = 0; i < nseg; i++) { double a = 2 * Math.PI * i / nseg; circ.Add(c + new V2(Math.Cos(a), Math.Sin(a)) * R); }
+            var cl = new List<V2>(circ) { circ[0] };
+            e.Inner = cl; e.Outer = cl; e.Guide = cl; e.Polygon = circ;
+            double ri = e.Type == ElementType.Rotatoria ? e.IslandRadius : 0;
+            e.Metrics = new Metrics
+            {
+                Length = e.Type == ElementType.Rotatoria ? 2 * Math.PI * R : 0,
+                Area = Math.PI * (R * R - ri * ri),
+                WMin = e.Type == ElementType.Rotatoria ? R - ri : 2 * R, WMax = e.Type == ElementType.Rotatoria ? R - ri : 2 * R, WMean = e.Type == ElementType.Rotatoria ? R - ri : 2 * R
+            };
+            return;
+        }
         var baseLine = GetEdge(e.Base);
         if (baseLine == null) { e.Error = e.Mode == ElementMode.Polygon ? "Il contorno del poligono non esiste più" : "Il bordo di aggancio non esiste più"; return; }
         if (e.Mode == ElementMode.Polygon)

@@ -78,7 +78,7 @@ public static class DrivewayCalc
 
     static bool IsRoad(Element e) => e.Type is ElementType.Carreggiata or ElementType.Corsia or ElementType.CorsiaDoppia
         && e.Error == null && e.Mode != ElementMode.Polygon && e.Guide.Count >= 2 && e.Polygon.Count >= 3;
-    static bool IsRoadPoly(Element e) => e.Type is ElementType.Carreggiata or ElementType.Corsia or ElementType.CorsiaDoppia
+    static bool IsRoadPoly(Element e) => e.Type is ElementType.Carreggiata or ElementType.Corsia or ElementType.CorsiaDoppia or ElementType.Rotatoria or ElementType.Intersezione
         && e.Error == null && e.Mode == ElementMode.Polygon && e.Polygon.Count >= 3;
 
     /// <summary>
@@ -130,7 +130,7 @@ public static class DrivewayCalc
         var h = new HashCode();
         h.Add(d.G); h.Add(d.Vehicle); h.Add(d.In); h.Add(d.Out);
         foreach (var l in d.Lanes) { h.Add(l.J); h.Add(l.Dir); h.Add(l.Back); h.Add(l.Ahead); }
-        foreach (var e in p.Shown.Where(x => x.Type == ElementType.Parcheggio)) h.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(e.Polygon));
+        foreach (var e in p.Shown.Where(x => x.IsParking)) h.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(e.Polygon));
         var key = h.ToHashCode();
         if (d.Key is int k && k == key) return;
         d.Key = key;
@@ -159,7 +159,7 @@ public static class DrivewayCalc
         catch { area = Gf.BuildGeometry(pieces).Buffer(0); }
         try { var sm = area.Buffer(0.25).Buffer(-0.25); if (!sm.IsEmpty) area = sm; } catch { }   // chiude le fessure tra le sagome
         d.Area = area;
-        foreach (var pk in p.Shown.Where(x => x.Type == ElementType.Parcheggio && x.Error == null && x.Polygon.Count >= 3))
+        foreach (var pk in p.Shown.Where(x => x.IsParking && x.Error == null && x.Polygon.Count >= 3))
         {
             var pg = Project.ToNts(pk.Polygon); if (pg == null) continue;
             NtsGeometry pv = pg.IsValid ? pg : pg.Buffer(0);

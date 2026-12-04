@@ -1,4 +1,4 @@
-using CicloDraft.Geometry;
+﻿using CicloDraft.Geometry;
 using CicloDraft.Model;
 using SkiaSharp;
 
@@ -469,6 +469,15 @@ public partial class View3D
         }
     }
 
+    /// <summary>Persone e veicoli per il visore: triangoli (x, y, quota) e colore già ombreggiato (RGBA in un uint, little-endian).</summary>
+    public static (float[] P, uint[] C) UsersForVr(Project p)
+    {
+        var m = BuildUsers(p, out _, out _);
+        var c = new uint[m.C.Length];
+        for (int i = 0; i < c.Length; i++) { var k = m.C[i]; c[i] = k.Red | (uint)k.Green << 8 | (uint)k.Blue << 16 | 0xFF000000u; }
+        return (m.P, c);
+    }
+
     static Mesh BuildUsers(Project p, out int count, out List<(double x, double y, double z, double h)> pts)
     {
         var b = new Builder();
@@ -479,7 +488,7 @@ public partial class View3D
         {
             if (e.Error != null || e.Polygon.Count < 3) continue;
             if (e.Type is not (ElementType.Carreggiata or ElementType.Corsia or ElementType.CorsiaDoppia or ElementType.Ciclabile
-                or ElementType.CorsiaCiclabile or ElementType.Ciclopedonale or ElementType.Marciapiede or ElementType.Parcheggio)) continue;
+                or ElementType.CorsiaCiclabile or ElementType.Ciclopedonale or ElementType.Marciapiede or ElementType.Parcheggio or ElementType.ParcheggioPettine or ElementType.ParcheggioLisca or ElementType.SostaBus)) continue;
             Zone zone;
             try { zone = new Zone(e, p); } catch { continue; }
             var rnd = new Random(e.Id * 7919 + 13);
@@ -579,6 +588,35 @@ public partial class View3D
                             var c2 = t < 0.5 ? c + d : c - d;
                             if (zone.Fits(c2, f, 0.5, 0.6)) Person(b, c2, f, z, Shirts[rnd.Next(Shirts.Length)], Dark, rnd.Next());
                         }
+                    }
+                    break;
+                }
+                case ElementType.SostaBus when e.Mode == ElementMode.Offset && e.Guide.Count >= 2:
+                {
+                    // un autobus fermo a metà della sosta, nel verso della linea
+                    double G = PL.Length(e.Guide), sc = G / 2;
+                    var P = PL.PointAt(e.Guide, sc); var tg = PL.TangentAt(e.Guide, sc); var n = tg.LeftNormal; double w = e.WidthAt(sc);
+                    var c = e.Centered ? P : P + n * (e.Side * w / 2);
+                    if (G >= 12.5 && w >= 2.6 && zone.Fits(c, tg, 12, 2.5))
+                        Bus(b, c, tg, z, rnd.NextDouble() < 0.5 ? new SKColor(0xD8, 0x8A, 0x2B) : new SKColor(0x2F, 0x7D, 0xC2));
+                    break;
+                }
+                case ElementType.ParcheggioPettine or ElementType.ParcheggioLisca when e.Mode == ElementMode.Offset && e.Guide.Count >= 2 && !e.Centered:
+                {
+                    // auto in sosta di muso verso il marciapiede, una per stallo (circa due su tre)
+                    double G = PL.Length(e.Guide), step = e.StallStep;
+                    double ang = e.Type == ElementType.ParcheggioLisca ? Math.Clamp(e.StallAngle, 20, 90) * Math.PI / 180 : Math.PI / 2;
+                    for (double s = 0; s + step <= G + 0.01; s += step)
+                    {
+                        double w = e.WidthAt(s + step / 2), sk = w / Math.Tan(ang);
+                        if (s + step + sk > G + 0.01) break;
+                        if (rnd.NextDouble() > 0.65) continue;
+                        double sc = s + step / 2 + sk / 2;
+                        var P = PL.PointAt(e.Guide, sc); var tg = PL.TangentAt(e.Guide, sc); var n = tg.LeftNormal * e.Side;
+                        var c = P + n * (w / 2);
+                        var f = (tg * Math.Cos(ang) - n * Math.Sin(ang)).Norm();   // dalla strada verso il marciapiede
+                        if (w < 4.3 || !zone.Fits(c, f, 4.2, 1.7)) continue;
+                        Car(b, c, f, z, CarColors[rnd.Next(CarColors.Length)], rnd.Next(5) switch { 0 => 1, 1 => 2, _ => 0 });
                     }
                     break;
                 }

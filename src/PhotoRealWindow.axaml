@@ -1,0 +1,52 @@
+﻿<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CicloDraft.PhotoRealWindow"
+        Title="CicloDraft · Immagine fotorealistica"
+        Width="1100" Height="760" MinWidth="640" MinHeight="460"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{StaticResource RailBackground}" Padding="16,10">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="Immagine fotorealistica dell'inquadratura" FontWeight="SemiBold" FontSize="15" />
+          <TextBlock Text="Luce del sole e del cielo, ombre, rimbalzi della luce e texture. Le passate in più rendono lisci i bordi, le texture lontane e i bordi delle ombre (si vede ingrandendo)" Foreground="{StaticResource TextSecondary}" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Classes="k" Text="Larghezza" VerticalAlignment="Center" />
+          <ComboBox x:Name="SizeBox" SelectedIndex="0" FontSize="12" MinWidth="110">
+            <ComboBoxItem Content="1920 px" />
+            <ComboBoxItem Content="2560 px" />
+            <ComboBoxItem Content="3840 px (4K)" />
+          </ComboBox>
+          <TextBlock Classes="k" Text="Qualità" VerticalAlignment="Center" />
+          <ComboBox x:Name="QualityBox" SelectedIndex="1" FontSize="12" MinWidth="140">
+            <ComboBoxItem Content="Anteprima (1 passata)" />
+            <ComboBoxItem Content="Buona (8 passate)" />
+            <ComboBoxItem Content="Alta (32 passate)" />
+          </ComboBox>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Padding="14,10" Background="{StaticResource RailBackground}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="6" VerticalAlignment="Center">
+          <TextBlock x:Name="StatusText" FontSize="12.5" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" />
+          <ProgressBar x:Name="Progress" Minimum="0" Maximum="1" Height="6" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button x:Name="StopBtn" Content="Ferma qui" />
+          <Button x:Name="CopyBtn" IsEnabled="False" ToolTip.Tip="Copia l'immagine negli appunti: si incolla con Ctrl+V in Word, PowerPoint, nelle email…">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="M16,1H4C2.9,1 2,1.9 2,3V17H4V3H16V1M19,5H8C6.9,5 6,5.9 6,7V21C6,22.1 6.9,23 8,23H19C20.1,23 21,22.1 21,21V7C21,5.9 20.1,5 19,5M19,21H8V7H19V21Z" Width="13" Height="13" />
+              <TextBlock Text="Copia" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button x:Name="SaveBtn" Content="Salva immagine…" Classes="accent" IsEnabled="False" />
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border Background="#FF101215">
+      <Image x:Name="Preview" Stretch="Uniform" />
+    </Border>
+  </DockPanel>
+</Window>

@@ -78,6 +78,20 @@ public class PhotoCanvas : Control
     public event Action<Point>? PhotoClicked;
     public event Action? MaskChanged;
 
+    // ── punti di controllo: si scelgono con un clic e si spostano trascinandoli ──
+    public event Action<int>? MarkSelected;
+    public event Action<int, Point>? MarkMoved;
+    int _dragMark = -1; Point _markFrom; bool _markMoved;
+
+    // ── maschere a poligono (pixel della foto): dove ci sono, la foto resta davanti al progetto ──
+    public List<List<Point>> MaskPolys = new();
+    /// <summary>Modalità «Maschere»: si disegnano, si modificano (trascinando i vertici) e si eliminano.</summary>
+    public bool MaskMode;
+    public readonly List<Point> MaskDraft = new();
+    public int MaskSel = -1;
+    public event Action? MasksChanged, MaskDraftChanged;
+    int _dragMaskPoly = -1, _dragMaskVert = -1; bool _dragMaskWhole; Point _maskDragFrom; List<Point>? _maskStart;
+
     double _s = 1, _ox, _oy;   // scala e spostamento (pixel schermo per pixel foto)
     Point? _panLast;
     bool _painting;
@@ -161,6 +175,7 @@ public class PhotoCanvas : Control
 
         if (Mode == PhotoMode.Verify)
             foreach (var (a, b, col, w) in Wire) ctx.DrawLine(new Pen(col, w), ToScreen(a), ToScreen(b));
+        if (MaskMode) DrawMasks(ctx);
 
         if (Mode != PhotoMode.Insert)
             foreach (var (n, p, pred, sel) in Marks)
@@ -192,6 +207,95 @@ public class PhotoCanvas : Control
             ctx.DrawEllipse(null, new Pen(Brushes.White, 1.5), _mouse, BrushRadius * _s, BrushRadius * _s);
             ctx.DrawEllipse(null, new Pen(Brushes.Black, 0.8), _mouse, BrushRadius * _s + 1.5, BrushRadius * _s + 1.5);
         }
+    }
+
+    static readonly IBrush MaskFill = B("#00B8D4", 60), MaskFillSel = B("#00B8D4", 105), MaskLine = B("#00E5FF");
+
+    void DrawMasks(DrawingContext ctx)
+    {
+        for (int k = 0; k < MaskPolys.Count; k++)
+        {
+            var poly = MaskPolys[k];
+            if (poly.Count < 3) continue;
+            var g = new StreamGeometry();
+            using (var c = g.Open()) { c.BeginFigure(ToScreen(poly[0]), true); foreach (var q in poly.Skip(1)) c.LineTo(ToScreen(q)); c.EndFigure(true); }
+            bool sel = k == MaskSel;
+            ctx.DrawGeometry(sel ? MaskFillSel : MaskFill, new Pen(MaskLine, sel ? 2.5 : 1.6, new DashStyle(new double[] { 4, 3 }, 0)), g);
+            foreach (var q in poly) ctx.DrawEllipse(sel ? Brushes.White : MaskLine, new Pen(Brushes.Black, 1), ToScreen(q), sel ? 5.5 : 4, sel ? 5.5 : 4);
+        }
+        if (MaskDraft.Count > 0)
+        {
+            var pen = new Pen(MaskLine, 2);
+            for (int i = 0; i + 1 < MaskDraft.Count; i++) ctx.DrawLine(pen, ToScreen(MaskDraft[i]), ToScreen(MaskDraft[i + 1]));
+            ctx.DrawLine(new Pen(MaskLine, 1.5, new DashStyle(new double[] { 4, 3 }, 0)), ToScreen(MaskDraft[^1]), _mouse);
+            if (MaskDraft.Count >= 2) ctx.DrawLine(new Pen(MaskLine, 1, new DashStyle(new double[] { 2, 3 }, 0)), _mouse, ToScreen(MaskDraft[0]));
+            for (int i = 0; i < MaskDraft.Count; i++) ctx.DrawEllipse(i == 0 ? Brushes.White : MaskLine, new Pen(Brushes.Black, 1), ToScreen(MaskDraft[i]), i == 0 ? 6 : 4.5, i == 0 ? 6 : 4.5);
+        }
+    }
+
+    static bool InRing(List<Point> poly, Point p)
+    {
+        bool inside = false;
+        for (int i = 0, j = poly.Count - 1; i < poly.Count; j = i++)
+        {
+            var a = poly[i]; var b = poly[j];
+            if ((a.Y > p.Y) != (b.Y > p.Y) && p.X < (b.X - a.X) * (p.Y - a.Y) / (b.Y - a.Y) + a.X) inside = !inside;
+        }
+        return inside;
+    }
+
+    static double Dist(Point a, Point b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+    /// <summary>Chiude la maschera che si sta disegnando (almeno tre vertici).</summary>
+    public bool FinishMaskDraft()
+    {
+        if (MaskDraft.Count < 3) return false;
+        MaskPolys.Add(new List<Point>(MaskDraft));
+        MaskSel = MaskPolys.Count - 1;
+        MaskDraft.Clear();
+        MasksChanged?.Invoke();
+        InvalidateVisual();
+        return true;
+    }
+
+    /// <summary>Clic in modalità «Maschere»: vertice da trascinare, maschera da scegliere o nuovo vertice.</summary>
+    void MaskPress(Point sp, int clicks, IPointer pointer)
+    {
+        var p = ToPhoto(sp);
+        if (MaskDraft.Count > 0)
+        {
+            // doppio clic o clic sul primo vertice: si chiude
+            if (clicks >= 2 || MaskDraft.Count >= 3 && Dist(ToScreen(MaskDraft[0]), sp) <= 10) { FinishMaskDraft(); return; }
+            MaskDraft.Add(p); MaskDraftChanged?.Invoke(); InvalidateVisual(); return;
+        }
+        for (int k = MaskPolys.Count - 1; k >= 0; k--)
+            for (int i = 0; i < MaskPolys[k].Count; i++)
+                if (Dist(ToScreen(MaskPolys[k][i]), sp) <= 9)
+                {
+                    MaskSel = k; _dragMaskPoly = k; _dragMaskVert = i; _maskDragFrom = p; _maskStart = new List<Point>(MaskPolys[k]);
+                    pointer.Capture(this); InvalidateVisual(); MaskDraftChanged?.Invoke(); return;
+                }
+        for (int k = MaskPolys.Count - 1; k >= 0; k--)
+            if (InRing(MaskPolys[k], p))
+            {
+                // dentro una maschera: la si sceglie (e la si sposta trascinando)
+                MaskSel = k; _dragMaskPoly = k; _dragMaskWhole = true; _maskDragFrom = p; _maskStart = new List<Point>(MaskPolys[k]);
+                pointer.Capture(this); InvalidateVisual(); MaskDraftChanged?.Invoke(); return;
+            }
+        MaskSel = -1;
+        MaskDraft.Add(p); MaskDraftChanged?.Invoke(); InvalidateVisual();
+    }
+
+    int HitMark(Point sp)
+    {
+        int best = -1; double bd = 12;
+        for (int i = 0; i < Marks.Count; i++)
+        {
+            var c = ToScreen(Marks[i].p);
+            double d = Math.Min(Dist(c, sp), Dist(c + new Vector(13, -13), sp));   // la croce o il numero
+            if (d < bd) { bd = d; best = i; }
+        }
+        return best;
     }
 
     static readonly IBrush HandleFill = new SolidColorBrush(Color.Parse("#FF2FCB79"));
@@ -285,6 +389,7 @@ public class PhotoCanvas : Control
             _panLast = pt.Position; e.Pointer.Capture(this); return;
         }
         if (!pt.Properties.IsLeftButtonPressed) return;
+        if (MaskMode && Mode == PhotoMode.Insert) { MaskPress(pt.Position, e.ClickCount, e.Pointer); return; }
         if (Brush != BrushMode.None)
         {
             _painting = true; e.Pointer.Capture(this);
@@ -320,6 +425,14 @@ public class PhotoCanvas : Control
             return;
         }
         if (FreeTransform) return;   // passo 3 fuori dalla modalità «Deforma»: il clic sinistro non fa nulla
+        if (Mode is PhotoMode.Points or PhotoMode.Verify && Pending == null && HitMark(pt.Position) is var hm and >= 0)
+        {
+            // un punto di controllo: si sceglie, e trascinandolo si sposta
+            _dragMark = hm; _markFrom = Marks[hm].p; _markMoved = false;
+            e.Pointer.Capture(this);
+            MarkSelected?.Invoke(hm);
+            return;
+        }
         if (Mode is PhotoMode.Points or PhotoMode.Verify)
         {
             var p = ToPhoto(pt.Position);
@@ -336,6 +449,23 @@ public class PhotoCanvas : Control
             var d = _mouse - last; _ox += d.X; _oy += d.Y; _panLast = _mouse;
         }
         else if (_painting) PaintAt(_mouse);
+        else if (_dragMark >= 0 && _dragMark < Marks.Count)
+        {
+            var p = ToPhoto(_mouse);
+            if (_markMoved || Dist(ToScreen(_markFrom), _mouse) > 3)
+            {
+                _markMoved = true;
+                var m = Marks[_dragMark]; Marks[_dragMark] = (m.n, p, m.predicted, m.selected);
+            }
+        }
+        else if (_dragMaskPoly >= 0 && _maskStart != null && _dragMaskPoly < MaskPolys.Count)
+        {
+            var p = ToPhoto(_mouse);
+            double dx = p.X - _maskDragFrom.X, dy = p.Y - _maskDragFrom.Y;
+            if (_dragMaskWhole) MaskPolys[_dragMaskPoly] = _maskStart.Select(q => new Point(q.X + dx, q.Y + dy)).ToList();
+            else MaskPolys[_dragMaskPoly][_dragMaskVert] = new Point(_maskStart[_dragMaskVert].X + dx, _maskStart[_dragMaskVert].Y + dy);
+        }
+        else if (MaskMode && Mode == PhotoMode.Insert) Cursor = new Cursor(StandardCursorType.Cross);
         else if (_polyStart != null && (_dragVertex >= 0 || _dragPoly))
         {
             var p = ToPhoto(_mouse);
@@ -354,6 +484,18 @@ public class PhotoCanvas : Control
     {
         base.OnPointerReleased(e);
         if (_painting) { _painting = false; MaskChanged?.Invoke(); }
+        if (_dragMark >= 0)
+        {
+            int k = _dragMark; _dragMark = -1;
+            if (_markMoved && k < Marks.Count) MarkMoved?.Invoke(k, Marks[k].p);
+            _markMoved = false;
+        }
+        if (_dragMaskPoly >= 0)
+        {
+            bool moved = _maskStart != null && _dragMaskPoly < MaskPolys.Count && MaskPolys[_dragMaskPoly].Zip(_maskStart).Any(z => Dist(z.First, z.Second) > 0.5);
+            _dragMaskPoly = -1; _dragMaskVert = -1; _dragMaskWhole = false; _maskStart = null;
+            if (moved) MasksChanged?.Invoke();
+        }
         if (_polyStart != null && (_dragVertex >= 0 || _dragPoly))
         {
             _polyStart = null; _dragVertex = -1; _dragPoly = false;

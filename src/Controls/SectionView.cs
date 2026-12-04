@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using CicloDraft.Geometry;
 using CicloDraft.Model;
 
 namespace CicloDraft.Controls;
@@ -39,7 +40,7 @@ public class SectionView : Control
     FormattedText T(string s, double size, IBrush b, bool bold = false) =>
         new(s, It, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, bold ? FontWeight.SemiBold : FontWeight.Normal), size * TextScale, b);
 
-    enum User { None, Pedestrian, Cyclist, Car, Both, Green }
+    enum User { None, Pedestrian, Cyclist, Car, Both, Green, Bus }
 
     static User UserOf(ElementType t) => t switch
     {
@@ -47,7 +48,8 @@ public class SectionView : Control
         ElementType.Ciclabile or ElementType.CorsiaCiclabile => User.Cyclist,
         ElementType.Ciclopedonale => User.Both,
         ElementType.Aiuola => User.Green,
-        ElementType.Carreggiata or ElementType.Corsia or ElementType.CorsiaDoppia or ElementType.Parcheggio => User.Car,
+        ElementType.SostaBus => User.Bus,
+        ElementType.Carreggiata or ElementType.Corsia or ElementType.CorsiaDoppia or ElementType.Parcheggio or ElementType.ParcheggioPettine or ElementType.ParcheggioLisca or ElementType.Rotatoria or ElementType.Intersezione => User.Car,
         _ => User.None
     };
 
@@ -72,6 +74,13 @@ public class SectionView : Control
             else Cyclist(ctx, (x0 + x1) / 2, top, s * CyclistScale);
             return CyclistH * s;
         }
+        if (u == User.Bus)
+        {
+            // sosta bus: un autobus visto di fronte (2,55 × 3,20 m), centrato sulla sosta
+            if (x1 - x0 < BusW * sx * 0.9) return 0;
+            Bus(ctx, (x0 + x1) / 2, top, sx, s);
+            return BusH * s;
+        }
         double figW = u switch { User.Car => CarW, User.Cyclist => 0.62 * CyclistScale, _ => 0.5 };
         double figH = u switch { User.Car => CarH, User.Cyclist => CyclistH, _ => 1.75 };
         double fx = u == User.Car ? sx : s;                   // scala orizzontale della figura
@@ -88,7 +97,7 @@ public class SectionView : Control
             {
                 case User.Pedestrian: Pedestrian(ctx, cx, top, s); break;
                 case User.Cyclist: Cyclist(ctx, cx, top, s * CyclistScale); break;
-                case User.Car: Car(ctx, cx, top, sx, s, (int)(p.From * 7 + i)); break;
+                case User.Car: Car(ctx, cx, top, sx, s, (int)(p.From * 7 + i), SeenFromBehind(e, p.From + p.Width * (i + 0.5) / k)); break;
             }
         }
         return figH * s;
@@ -221,7 +230,38 @@ public class SectionView : Control
     const double CyclistH = 1.9;
     static readonly string[] CarColors = { "#FF8E9AA8", "#FFB23A3A", "#FFE8E6E1", "#FF2F3A4A", "#FF5E6B4F", "#FF3F6FA0" };
 
-    void Car(DrawingContext ctx, double cx, double b, double sx, double sy, int seed)
+    /// <summary>
+    /// L'auto in quel punto della sezione si allontana da chi guarda (la si vede da dietro)? Verso di marcia: quello
+    /// della linea per il senso unico e per i parcheggi in linea; con il doppio senso si tiene la destra (a destra della
+    /// mezzeria si va nel verso della linea, a sinistra al contrario). Per i poligoni e i parcheggi a pettine o a lisca
+    /// non c'è un verso: di fronte.
+    /// </summary>
+    bool SeenFromBehind(Element e, double station)
+    {
+        if (Section is not { } sec || e.Mode == ElementMode.Polygon || e.Guide.Count < 2) return false;
+        if (e.Type is ElementType.ParcheggioPettine or ElementType.ParcheggioLisca) return false;
+        var (l, rr) = sec.DrawingEnds;
+        var d = rr - l; if (d.Len < 1e-6) return false;
+        var w = l + d * (station / d.Len);
+        var pr = PL.Project(e.Guide, w);
+        var t = PL.TangentAt(e.Guide, Math.Clamp(pr.Station, 0, PL.Length(e.Guide)));
+        bool forward = true;
+        if (!e.IsOneWay && !e.IsParking && e.EffectiveDividers + 1 > 1)
+        {
+            var mid = e.MidLine();
+            if (mid.Count >= 2)
+            {
+                var pm = PL.Project(mid, w);
+                var tm = PL.TangentAt(mid, Math.Clamp(pm.Station, 0, PL.Length(mid)));
+                double side = tm.X * (w.Y - pm.Point.Y) - tm.Y * (w.X - pm.Point.X);   // > 0: a sinistra della mezzeria
+                forward = side <= 0;
+            }
+        }
+        var dir = forward ? t : t * -1;
+        return V2.Dot(dir, sec.ViewDir) > 0;
+    }
+
+    void Car(DrawingContext ctx, double cx, double b, double sx, double sy, int seed, bool rear = false)
     {
         Point P(double x, double y) => new(cx + x * sx, b - y * sy);
         Rect R(double xa, double y0, double xb, double y1) => new(cx + xa * sx, b - y1 * sy, (xb - xa) * sx, (y1 - y0) * sy);
@@ -245,12 +285,43 @@ public class SectionView : Control
         // specchietti retrovisori
         ctx.FillRectangle(body, R(-1.0, 0.92, -0.8, 1.04), (float)(0.03 * sx));
         ctx.FillRectangle(body, R(0.8, 0.92, 1.0, 1.04), (float)(0.03 * sx));
+        if (rear)
+        {
+            // vista da dietro: lunotto, fanali rossi, targa al centro del portellone
+            ctx.FillRectangle(C("#FFD23A3A"), R(-0.82, 0.6, -0.52, 0.76), (float)(0.03 * sx));
+            ctx.FillRectangle(C("#FFD23A3A"), R(0.52, 0.6, 0.82, 0.76), (float)(0.03 * sx));
+            ctx.FillRectangle(Light ? C("#FFF4F4F2") : C("#FFB8C0CA"), R(-0.26, 0.4, 0.26, 0.51));
+            return;
+        }
         // fari, mascherina e targa
         var lamp = Light ? C("#FFF2E8C4") : C("#FFFFE08A");
         ctx.FillRectangle(lamp, R(-0.78, 0.62, -0.5, 0.74), (float)(0.03 * sx));
         ctx.FillRectangle(lamp, R(0.5, 0.62, 0.78, 0.74), (float)(0.03 * sx));
         ctx.FillRectangle(dark, R(-0.4, 0.5, 0.4, 0.72), (float)(0.03 * sx));
         ctx.FillRectangle(Light ? C("#FFF4F4F2") : C("#FFB8C0CA"), R(-0.26, 0.31, 0.26, 0.42));
+    }
+
+    const double BusW = 2.55, BusH = 3.2;
+
+    /// <summary>Autobus urbano visto di fronte, nella stessa scala della strada.</summary>
+    void Bus(DrawingContext ctx, double cx, double b, double sx, double sy)
+    {
+        Rect R(double xa, double y0, double xb, double y1) => new(cx + xa * sx, b - y1 * sy, (xb - xa) * sx, (y1 - y0) * sy);
+        var body = Light ? C("#FFD88A2B") : Figure;
+        var dark = FigureDark;
+        double h = BusW / 2;
+        ctx.FillRectangle(dark, R(-h + 0.12, 0, -h + 0.45, 0.55), (float)(0.05 * sx));        // gomme
+        ctx.FillRectangle(dark, R(h - 0.45, 0, h - 0.12, 0.55), (float)(0.05 * sx));
+        ctx.FillRectangle(body, R(-h, 0.22, h, BusH - 0.05), (float)(0.12 * sx));             // cassa
+        ctx.FillRectangle(dark, R(-h + 0.12, 1.25, h - 0.12, BusH - 0.45), (float)(0.08 * sx)); // parabrezza
+        ctx.FillRectangle(dark, R(-h + 0.35, BusH - 0.38, h - 0.35, BusH - 0.12), (float)(0.03 * sx)); // indicatore di linea
+        ctx.FillRectangle(Light ? C("#FFFFB547") : C("#FFFFE08A"), R(-h + 0.45, BusH - 0.33, h - 0.45, BusH - 0.17));
+        var lamp = Light ? C("#FFF2E8C4") : C("#FFFFE08A");
+        ctx.FillRectangle(lamp, R(-h + 0.12, 0.5, -h + 0.42, 0.66), (float)(0.03 * sx));      // fari
+        ctx.FillRectangle(lamp, R(h - 0.42, 0.5, h - 0.12, 0.66), (float)(0.03 * sx));
+        ctx.FillRectangle(dark, R(-h + 0.05, 0.22, h - 0.05, 0.36), (float)(0.03 * sx));      // paraurti
+        ctx.FillRectangle(body, R(-h - 0.22, 2.2, -h, 2.6), (float)(0.03 * sx));              // specchi
+        ctx.FillRectangle(body, R(h, 2.2, h + 0.22, 2.6), (float)(0.03 * sx));
     }
 
     public override void Render(DrawingContext ctx)

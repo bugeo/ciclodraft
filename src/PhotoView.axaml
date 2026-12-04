@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:CicloDraft.Controls"
         xmlns:local="using:CicloDraft"
@@ -40,6 +40,12 @@
               <TextBlock Text="Deforma" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
+          <ToggleButton x:Name="MaskModeBtn" IsVisible="False" ToolTip.Tip="Maschere: disegna sulla foto dei poligoni dove il progetto non si vede (pali, alberi, auto, persone davanti alla strada). Premi di nuovo per uscire.">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="M3,3H21V21H3V3M5,5V19H19V5H5M7,7H17V17H7V7Z" Width="13" Height="13" />
+              <TextBlock Text="Maschere" VerticalAlignment="Center" />
+            </StackPanel>
+          </ToggleButton>
           <Button x:Name="ResetWarpBtn" IsVisible="False" ToolTip.Tip="Riporta il progetto com'era prima della deformazione">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <PathIcon Data="{StaticResource IconRedo}" Width="13" Height="13" />
@@ -76,12 +82,12 @@
             <c:PickMapCanvas x:Name="PickMap" />
           </DockPanel>
         </Border>
-        <ScrollViewer>
+        <ScrollViewer x:Name="SideScroll">
           <StackPanel>
-            <Border Classes="section">
+            <Border x:Name="PointsSection" Classes="section">
               <StackPanel Spacing="8">
                 <TextBlock Classes="step" Text="PUNTI DI CONTROLLO" />
-                <TextBlock Classes="note" Text="Clic su un punto della foto, poi sullo stesso punto della mappa. Servono almeno 4 punti ben distribuiti, vicini e lontani, a destra e a sinistra; meglio 6–8. Spigoli degli edifici a terra, angoli dei marciapiedi; con Maiusc+clic sulla mappa si sceglie una linea (cordolo, striscia, facciata) e sulla foto basta un suo punto qualsiasi." />
+                <TextBlock Classes="note" Text="Clic su un punto della foto, poi sullo stesso punto della mappa. Servono almeno 4 punti ben distribuiti, vicini e lontani, a destra e a sinistra; meglio 6–8. Spigoli degli edifici a terra, angoli dei marciapiedi; con Maiusc+clic sulla mappa si sceglie una linea (cordolo, striscia, facciata) e sulla foto basta un suo punto qualsiasi. Per correggere un punto, trascinalo sulla foto o sulla mappa (sulla mappa si aggancia di nuovo)." />
                 <ListBox x:Name="PairsList" MaxHeight="190" Background="Transparent">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="local:PairRow">
@@ -119,7 +125,7 @@
               </StackPanel>
             </Border>
 
-            <Border Classes="section">
+            <Border x:Name="RenderSection" Classes="section" IsVisible="False">
               <StackPanel Spacing="8">
                 <TextBlock Classes="step" Text="RESA DEL PROGETTO" />
                 <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
@@ -138,12 +144,26 @@
                   <CheckBox x:Name="BikeSymCheck" Content="Simboli bici" IsChecked="True" FontSize="12" />
                   <CheckBox x:Name="LightsCheck" Content="Lampioni" FontSize="12" />
                 </StackPanel>
+                <CheckBox x:Name="TreesCheck" Content="Alberi del progetto (alberi e filari disegnati)" IsChecked="True" FontSize="12" ToolTip.Tip="Gli alberi e i filari aggiunti nel progetto, con la chioma e l'altezza scelte. Quelli dei livelli di base sono già nella foto." />
+                <CheckBox x:Name="UsersCheck" Content="Persone e veicoli (auto, moto, bici, pedoni)" FontSize="12" ToolTip.Tip="Mette nel fotoinserimento gli utenti della strada del progetto, come nella vista 3D: auto, moto e camion sulle corsie, ciclisti sulle piste, pedoni sui marciapiedi, auto in sosta" />
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" IsVisible="False">
                   <TextBlock Classes="k" Text="Pennello (px)" VerticalAlignment="Center" />
                   <Slider x:Name="BrushSlider" Grid.Column="1" Minimum="3" Maximum="150" Value="25" />
                   <Button x:Name="ClearMaskBtn" Grid.Column="2" Content="Svuota maschera" FontSize="12" />
                 </Grid>
                 <TextBlock Classes="note" Text="Sulla foto: rotella = zoom · tasto destro = sposta." />
+              </StackPanel>
+            </Border>
+
+            <Border x:Name="MasksSection" Classes="section" IsVisible="False">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="step" Text="MASCHERE" />
+                <TextBlock Classes="note" TextWrapping="Wrap" Text="Dove c'è una maschera il progetto non si vede e resta la foto: per un palo, un albero, un'auto o una persona davanti alla strada. Premi «Maschere» in alto (al passo 3), poi clic sui vertici sulla foto; doppio clic, Invio o clic sul primo vertice per chiuderla. Trascina un vertice per spostarlo, dentro la maschera per spostarla tutta; Canc elimina quella scelta." />
+                <TextBlock x:Name="MaskInfo" Classes="k" TextWrapping="Wrap" Text="Nessuna maschera." />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button x:Name="DeleteMaskBtn" Content="Elimina maschera" FontSize="12" IsEnabled="False" />
+                  <Button x:Name="ClearMasksBtn" Content="Elimina tutte" FontSize="12" IsEnabled="False" Foreground="{StaticResource ErrorBrush}" />
+                </StackPanel>
               </StackPanel>
             </Border>
           </StackPanel>

@@ -35,6 +35,12 @@ public class Export3DOptions
     public bool BikeSymbols { get; set; } = true;
     /// <summary>Luce del sole (KHR_lights_punctual).</summary>
     public bool Sun { get; set; } = true;
+    /// <summary>Parcheggi: solo gli stalli interi, senza lo spezzone finale più corto di uno stallo (fotoinserimento).</summary>
+    public bool FullStallsOnly { get; set; }
+    /// <summary>Edifici, alberi e marciapiedi esistenti solo dentro quest'area (coordinate del progetto); null = tutti.</summary>
+    public BBox? Area { get; set; }
+    /// <summary>Edifici da lasciare fuori (indici di <see cref="Export3D.BuildingNodes"/>, come li nasconde la vista 3D); null = tutti dentro.</summary>
+    public bool[]? HiddenBuildings { get; set; }
 }
 
 public record Export3DResult(string Path, int Triangles, int Elements, int Buildings, int Trees, long Bytes);
@@ -58,10 +64,18 @@ public static class Export3D
     public static readonly Mat Ciclabile = new("Ciclabile (resina rossa)", "#B2442F", 0.82, "resina", 2, 2);
     public static readonly Mat Segnaletica = new("Segnaletica", "#F1F1EC", 0.6, "vernice", 1, 1);
     public static readonly Mat SegnaleticaGialla = new("Striscia gialla", "#EDBE1A", 0.6, "vernice_gialla", 1, 1);
+    public static readonly Mat SegnaleticaBlu = new("Striscia blu", "#2563C9", 0.6, "vernice_blu", 1, 1);
     public static readonly Mat SimboloBici = new("Simbolo bici", "#F1F1EC", 0.6, "bici", 1, 1, AlphaMask: true);
     public static readonly Mat Verde = new("Verde", "#6C8E4B", 0.95, "erba", 2, 2);
     public static readonly Mat Parcheggio = new("Parcheggio", "#45484E", 0.92, "asfalto", 4, 4);
     public static readonly Mat Copertura = new("Copertura (coppi)", "#9C5A4B", 0.85, "coppi", 2, 2);
+    /// <summary>Coppi di tinte un po' diverse da un tetto all'altro (nuovi, aranciati, scuri, sbiaditi, invecchiati, rossi).</summary>
+    static readonly (string dark, string light, string hex)[] RoofTints =
+    {
+        ("#9C4E37", "#C0704F", "#A95F47"), ("#AC5A38", "#D17E52", "#B86A47"), ("#7C4535", "#A0604A", "#8A5242"),
+        ("#A86450", "#CB8C73", "#B4735E"), ("#86604F", "#A57E69", "#946D5B"), ("#963E2D", "#B65840", "#A04A37")
+    };
+    public static readonly Mat[] Coperture = RoofTints.Select((t, i) => new Mat($"Copertura {i + 1} (coppi)", t.hex, 0.85, $"coppi_{i}", 2, 2)).ToArray();
     public static readonly Mat Cornice = new("Cornice di gronda", "#E6E0D4", 0.85);
     public static readonly Mat Tronco = new("Tronco", "#5A4636", 0.95);
     public static readonly Mat[] Chiome =
@@ -98,8 +112,10 @@ public static class Export3D
             "resina" => TextureFactory.Resin("#B5462F", 4),
             "vernice" => TextureFactory.Paint(),
             "vernice_gialla" => TextureFactory.Paint("#EDBE1A", "#A99A62"),
+            "vernice_blu" => TextureFactory.Paint("#2563C9", "#6F80A0"),
             "erba" => TextureFactory.Grass(),
             "coppi" => TextureFactory.RoofTiles(),
+            _ when key.StartsWith("coppi_") && int.TryParse(key[6..], out var ci) && ci >= 0 && ci < RoofTints.Length => TextureFactory.RoofTiles(RoofTints[ci].dark, RoofTints[ci].light),
             "bici" => TextureFactory.BikeSymbol(),
             _ => new Tex(4, 4)
         };
@@ -380,6 +396,12 @@ public static class Export3D
     }
 
 
+    static bool InArea(NtsGeometry g, BBox a)
+    {
+        var e = g.EnvelopeInternal;
+        return !(e.MinX > a.MaxX || e.MaxX < a.MinX || e.MinY > a.MaxY || e.MaxY < a.MinY);
+    }
+
     public static Node BuildScene(Project project, GpkgData? data, Export3DOptions o, out int nElements, out int nBuildings, out int nTrees)
     {
         var root = new Node { Name = "CicloDraft" };
@@ -406,13 +428,44 @@ public static class Export3D
         // ── progetto ──
         var proj = new Node { Name = "Progetto" };
         var projectArea = new List<NtsGeometry>();
-        foreach (var e in project.Shown.OrderBy(x => x.Type == ElementType.Carreggiata ? 0 : 1))   // carreggiata per prima: sotto a tutto
+        var treeBlockers = new List<NtsGeometry>();
+        foreach (var e in project.Shown.OrderBy(x => x.Type is ElementType.Carreggiata or ElementType.Rotatoria or ElementType.Intersezione ? 0 : 1))   // carreggiata per prima: sotto a tutto
         {
             if (e.Error != null || e.Polygon.Count < 3) continue;
+            if (e.IsTree)
+            {
+                // alberi e filari: solo gli alberi (le chiome non sono una superficie), alla quota di ciò su cui stanno
+                if (!o.Trees) continue;
+                var tn = new Node { Name = e.Name };
+                foreach (var tp in e.TreePositions())
+                {
+                    var under = project.Shown.Where(x => !x.IsTree && x.Error == null && x.Polygon.Count >= 3 && PL.PointInRing(x.Polygon, tp)).OrderBy(x => x.Metrics.Area).FirstOrDefault();
+                    double z0 = under is { HasHeight: true } u0 ? u0.Height : 0;
+                    ProjectTree(tn, tp, e.Radius, e.TreeHeight, z0);
+                }
+                proj.Children.Add(tn);
+                nElements++;
+                continue;
+            }
             var pg = ToPoly(e.Polygon);
             if (pg == null) continue;
             var geom = Valid(pg);
+            if (o.FullStallsOnly && e.HasStalls)
+            {
+                // il parcheggio finisce con l'ultimo stallo intero: lo spezzone oltre non si disegna
+                double L = PL.Length(e.Guide), Lf = e.FullStallsLength;
+                if (Lf < 0.5) continue;
+                if (Lf < L - 1e-3)
+                {
+                    var sub = PL.Sub(e.Guide, 0, Lf);
+                    var keep = Gf.CreateLineString(sub.Select(q => new Coordinate(q.X, q.Y)).ToArray())
+                        .Buffer(e.MaxProfileWidth + 1, new NetTopologySuite.Operation.Buffer.BufferParameters { EndCapStyle = NetTopologySuite.Operation.Buffer.EndCapStyle.Flat });
+                    geom = Valid(geom.Intersection(keep));
+                    if (geom.IsEmpty) continue;
+                }
+            }
             projectArea.Add(geom);
+            if (!(e.Type == ElementType.Aiuola && e.KeepTrees)) treeBlockers.Add(geom);   // nelle aiuole gli alberi dei livelli restano
             var n = new Node { Name = e.Name };
             BuildElement(n, e, geom, o, data);
             proj.Children.Add(n);
@@ -432,14 +485,17 @@ public static class Export3D
             proj.Children.Add(sn);
         }
         root.Children.Add(proj);
-        NtsGeometry? projectUnion = null;
+        NtsGeometry? projectUnion = null, treeUnion = null;
         if (projectArea.Count > 0)
             try { projectUnion = NetTopologySuite.Operation.Union.UnaryUnionOp.Union(projectArea); } catch { }
+        if (treeBlockers.Count > 0)
+            try { treeUnion = NetTopologySuite.Operation.Union.UnaryUnionOp.Union(treeBlockers); } catch { }
 
         // ── marciapiedi esistenti fuori dal progetto ──
         if (o.ExistingSidewalks && data != null)
         {
-            var src = data.Layers.Where(l => (LayerRole)l.Role == LayerRole.Marciapiedi).SelectMany(l => l.Polys).Select(p => (NtsGeometry)Valid(p.Poly)).ToList();
+            var src = data.Layers.Where(l => (LayerRole)l.Role == LayerRole.Marciapiedi).SelectMany(l => l.Polys)
+                .Where(p => o.Area is not { } ar || InArea(p.Poly, ar)).Select(p => (NtsGeometry)Valid(p.Poly)).ToList();
             if (src.Count > 0)
             {
                 var n = new Node { Name = "Marciapiedi esistenti" };
@@ -466,6 +522,7 @@ public static class Export3D
             foreach (var l in src)
                 foreach (var lp in l.Polys)
                 {
+                    if (o.Area is { } ar && !InArea(lp.Poly, ar)) continue;
                     double h = lp.Height is > 0.5 and < 400 ? lp.Height : o.DefaultBuildingHeight;
                     foreach (var p in Polys(Valid(lp.Poly)))
                     {
@@ -487,9 +544,13 @@ public static class Export3D
                 foreach (var tp in l.Points)
                 {
                     if (!box.Contains(tp)) continue;
+                    if (o.Area is { } ar && !ar.Contains(tp)) continue;
                     if (data.InsideBuilding(tp)) continue;
-                    if (projectUnion != null && projectUnion.Distance(Gf.CreatePoint(new Coordinate(tp.X, tp.Y))) < 0.6) continue; // l'albero cadrebbe sul progetto
-                    Tree(n, tp);
+                    if (treeUnion != null && treeUnion.Distance(Gf.CreatePoint(new Coordinate(tp.X, tp.Y))) < 0.6) continue; // l'albero cadrebbe sul progetto
+                    // in un'aiuola rialzata l'albero parte dalla sua quota
+                    var inAiuola = project.Shown.FirstOrDefault(x => x.Type == ElementType.Aiuola && x.Error == null && x.Polygon.Count >= 3 && PL.PointInRing(x.Polygon, tp));
+                    if (inAiuola != null) ProjectTree(n, tp, 2.3 * (0.75 + Rnd(tp, 1) * 0.6), 8 * (0.75 + Rnd(tp, 1) * 0.6), inAiuola.Height);
+                    else Tree(n, tp);
                     nTrees++;
                 }
             if (nTrees > 0) root.Children.Add(n);
@@ -570,8 +631,105 @@ public static class Export3D
         double ang = 0, best = 0;
         var rc = p.ExteriorRing.Coordinates;
         for (int i = 0; i < rc.Length - 1; i++) { double d = rc[i].Distance(rc[i + 1]); if (d > best) { best = d; ang = Math.Atan2(rc[i + 1].Y - rc[i].Y, rc[i + 1].X - rc[i].X); } }
-        Top(n.Part(Copertura), roof, h, Planar.For(Copertura, ang + Math.PI / 2));
+        var cp = p.Centroid;
+        var rm = Coperture[(int)(Rnd(new V2(cp.X, cp.Y), 11) * Coperture.Length) % Coperture.Length];
+        if (!PitchedRoof(n.Part(rm), roof, h, ang + Math.PI / 2)) { RoofFlat++; Top(n.Part(rm), roof, h, Planar.For(rm, ang + Math.PI / 2)); }
+        else RoofPitched++;
     }
+
+    /// <summary>Pendenza delle falde (coppi: circa il 32 %).</summary>
+    const double RoofSlope = 0.32;
+
+    /// <summary>
+    /// Tetto a falde su una sagoma qualsiasi (anche con cortili): ogni punto sta più in alto quanto più è lontano dalla
+    /// gronda (tutte le falde con la stessa pendenza, come un tetto a padiglione), fino a un colmo che non supera 3,5 m.
+    /// I colmi e i compluvi passano per l'asse mediano della sagoma (dai vertici del diagramma di Voronoi del contorno).
+    /// </summary>
+    public static int RoofFlat, RoofPitched;
+    static bool PitchedRoof(MeshPart m, Polygon poly, double h, double fallbackAng)
+    {
+        try
+        {
+            var gf = poly.Factory;
+            var simp = NetTopologySuite.Simplify.TopologyPreservingSimplifier.Simplify(poly, 0.12) as Polygon ?? poly;
+            if (simp.IsEmpty || simp.Area < 1) return false;
+            double per = simp.Length;
+            // passo del contorno: abbastanza fitto da avere punti sull'asse anche negli edifici stretti
+            double width = 2 * simp.Area / per;
+            double step = Math.Clamp(Math.Min(per / 40, 0.6 * width), 0.35, 3.5);
+            // contorno ridistribuito a passo costante
+            var sites = new List<Coordinate>();
+            var rings = new List<LineString> { simp.ExteriorRing }; rings.AddRange(simp.InteriorRings);
+            foreach (var r in rings)
+            {
+                var c = r.Coordinates;
+                for (int i = 0; i + 1 < c.Length; i++)
+                {
+                    double L = c[i].Distance(c[i + 1]); int k = Math.Max(1, (int)Math.Ceiling(L / step));
+                    for (int j = 0; j < k; j++) sites.Add(new Coordinate(c[i].X + (c[i + 1].X - c[i].X) * j / k, c[i].Y + (c[i + 1].Y - c[i].Y) * j / k));
+                }
+            }
+            var boundary = gf.CreateMultiLineString(rings.ToArray());
+            var dist = new NetTopologySuite.Operation.Distance.IndexedFacetDistance(boundary);
+            var loc = new NetTopologySuite.Algorithm.Locate.IndexedPointInAreaLocator(simp);
+            double cap = Math.Clamp(0.5 * h, 1.2, 6) / RoofSlope;   // distanza oltre la quale il tetto è piano (colmo largo)
+            // punti dell'asse mediano: vertici di Voronoi dentro la sagoma, non troppo vicini al contorno
+            var vb = new NetTopologySuite.Triangulate.VoronoiDiagramBuilder();
+            vb.SetSites(sites);
+            var diag = vb.GetDiagram(gf);
+            var seen = new HashSet<(long, long)>();
+            var inner = new List<Coordinate>();
+            for (int i = 0; i < diag.NumGeometries; i++)
+                foreach (var c in diag.GetGeometryN(i).Coordinates)
+                {
+                    var key = ((long)Math.Round(c.X / 0.25), (long)Math.Round(c.Y / 0.25));
+                    if (!seen.Add(key)) continue;
+                    if (loc.Locate(c) != Location.Interior) continue;
+                    if (dist.Distance(gf.CreatePoint(c)) < 0.4 * step) continue;
+                    inner.Add(c);
+                }
+            if (inner.Count == 0) RoofNoAxis++;
+            var all = new List<Coordinate>(sites); all.AddRange(inner);
+            NtsGeometry tris;
+            try
+            {
+                var tb = new NetTopologySuite.Triangulate.ConformingDelaunayTriangulationBuilder();
+                tb.SetSites(gf.CreateMultiPointFromCoords(all.ToArray()));
+                tb.Constraints = boundary;
+                tb.Tolerance = 0.05;
+                tris = tb.GetTriangles(gf);
+            }
+            catch
+            {
+                // sagome difficili: Delaunay semplice sui punti (il contorno è fitto, i lati si ritrovano quasi sempre)
+                RoofPlain++;
+                var db = new NetTopologySuite.Triangulate.DelaunayTriangulationBuilder();
+                db.SetSites(gf.CreateMultiPointFromCoords(all.ToArray()));
+                tris = db.GetTriangles(gf);
+            }
+            double Z(Coordinate c) => h + RoofSlope * Math.Min(cap, loc.Locate(c) == Location.Interior ? dist.Distance(gf.CreatePoint(c)) : 0);
+            int added = 0;
+            for (int i = 0; i < tris.NumGeometries; i++)
+            {
+                var c = tris.GetGeometryN(i).Coordinates;
+                if (c.Length < 3) continue;
+                var cen = new Coordinate((c[0].X + c[1].X + c[2].X) / 3, (c[0].Y + c[1].Y + c[2].Y) / 3);
+                if (loc.Locate(cen) != Location.Interior) continue;
+                double za = Z(c[0]), zb = Z(c[1]), zc = Z(c[2]);
+                // direzione di massima pendenza (per i coppi): gradiente della quota sul triangolo
+                double ux = c[1].X - c[0].X, uy = c[1].Y - c[0].Y, uz = zb - za, wx = c[2].X - c[0].X, wy = c[2].Y - c[0].Y, wz = zc - za;
+                double nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+                double ang = Math.Abs(nz) > 1e-9 && Math.Abs(nx) + Math.Abs(ny) > 1e-6 * Math.Abs(nz) ? Math.Atan2(ny, nx) : fallbackAng;
+                var uv = Planar.For(Copertura, ang);
+                m.Tri(P(c[0].X, c[0].Y, za), P(c[1].X, c[1].Y, zb), P(c[2].X, c[2].Y, zc), Up,
+                      uv.At(c[0].X, c[0].Y), uv.At(c[1].X, c[1].Y), uv.At(c[2].X, c[2].Y));
+                added++;
+            }
+            return added > 0;
+        }
+        catch { RoofErr++; return false; }
+    }
+    public static int RoofErr, RoofNoAxis, RoofPlain;
 
     static double Rnd(V2 p, int salt)
     {
@@ -613,10 +771,23 @@ public static class Export3D
     static void Tree(Node n, V2 p)
     {
         double s = 0.75 + Rnd(p, 1) * 0.6;           // scala
-        double trunkH = 2.4 * s, rx = 2.3 * s, ry = 2.8 * s;
-        Prism(n.Part(Tronco), p, 0.16 * s + 0.05, 6, 0, trunkH + ry * 0.5, cap: false);
+        Tree(n, p, 2.4 * s, 2.3 * s, 2.8 * s, 0.16 * s + 0.05, 0);
+    }
+
+    /// <summary>Albero del progetto: chioma del diametro e altezza scelti (con piccole variazioni, sempre le stesse).</summary>
+    public static void ProjectTree(Node n, V2 p, double crownR, double height, double z0)
+    {
+        double j = 0.92 + Rnd(p, 5) * 0.16;
+        double rx = Math.Max(0.5, crownR * j), ry = Math.Clamp(height * 0.32, 0.8, Math.Max(1, crownR * 1.4)) * j;
+        double trunkH = Math.Max(1.2, height - 1.9 * ry);
+        Tree(n, p, trunkH, rx, ry, Math.Clamp(0.06 * height / 4 + 0.08, 0.1, 0.45), z0);
+    }
+
+    static void Tree(Node n, V2 p, double trunkH, double rx, double ry, double trunkR, double z0)
+    {
+        Prism(n.Part(Tronco), p, trunkR, 6, z0, z0 + trunkH + ry * 0.5, cap: false);
         var crown = n.Part(Chiome[(int)(Rnd(p, 2) * Chiome.Length) % Chiome.Length]);
-        var c = P(p.X, p.Y, trunkH + ry * 0.9);
+        var c = P(p.X, p.Y, z0 + trunkH + ry * 0.9);
         var pts = new V3[IcoV.Length];
         for (int i = 0; i < IcoV.Length; i++)
         {
@@ -657,11 +828,12 @@ public static class Export3D
             ElementType.Ciclabile or ElementType.CorsiaCiclabile or ElementType.Ciclopedonale => Ciclabile,
             ElementType.Separatore => SegnaleticaGialla,
             ElementType.Aiuola => Verde,
-            ElementType.Parcheggio => Parcheggio,
+            ElementType.Parcheggio or ElementType.ParcheggioPettine or ElementType.ParcheggioLisca or ElementType.SostaBus => Parcheggio,
             _ => Asfalto
         };
         // la carreggiata sta sempre sotto agli altri elementi a quota strada (anche se disegnata per ultima)
-        double h = raised ? hc : e.Type == ElementType.Separatore ? 0.015 : e.Type == ElementType.Carreggiata ? 0.002 : 0.005;
+        double h = raised ? hc : e.Type == ElementType.Separatore ? 0.015 : e.Type == ElementType.Carreggiata ? 0.002
+            : e.Type == ElementType.Intersezione ? 0.0035 : 0.005;   // l'intersezione appena sopra la carreggiata: due superfici alla stessa quota nei render (Blender) vengono nere
         double hm = h + 0.012; // quota della segnaletica / del cordolo
         double ang = Angle(e.Inner);
 
@@ -676,6 +848,33 @@ public static class Export3D
                     var mat = outer || e.Type == ElementType.Aiuola ? Cordolo : surface;
                     return (n.Part(mat), mat);
                 });
+        }
+
+        // rotatoria: isola centrale rialzata con il cordolo e l'erba; striscia bianca lungo il bordo esterno
+        if (e.Type == ElementType.Rotatoria && e.Error == null)
+        {
+            double ri = e.IslandRadius;
+            if (ri > 0.3)
+            {
+                var isl = new List<V2>();
+                for (int i = 0; i < 72; i++) { double a = 2 * Math.PI * i / 72; isl.Add(e.Center + new V2(Math.Cos(a), Math.Sin(a)) * ri); }
+                if (ToPoly(isl) is { } ip)
+                    foreach (var p in Polys(Valid(ip)))
+                    {
+                        Top(n.Part(Verde), p, o.CurbHeight, Planar.For(Verde));
+                        Walls(p, 0, o.CurbHeight, _ => (n.Part(Cordolo), Cordolo));
+                    }
+                var kerb = new List<V2>(); var kin = new List<V2>();
+                for (int i = 0; i <= 72; i++) { double a = 2 * Math.PI * i / 72; var d = new V2(Math.Cos(a), Math.Sin(a)); kerb.Add(e.Center + d * ri); kin.Add(e.Center + d * Math.Max(0.1, ri - o.CurbWidth)); }
+                kin.Reverse(); kerb.AddRange(kin);
+                if (ToPoly(PL.Dedup(kerb)) is { } kp) foreach (var p in Polys(Valid(kp))) Top(n.Part(Cordolo), p, o.CurbHeight + 0.01, Planar.For(Cordolo));
+            }
+            if (o.Markings)
+            {
+                var ring = new List<V2>();
+                for (int i = 0; i <= 96; i++) { double a = 2 * Math.PI * i / 96; ring.Add(e.Center + new V2(Math.Cos(a), Math.Sin(a)) * Math.Max(0.5, e.Radius - 0.35)); }
+                Stripe(n.Part(Segnaletica), ring, 0.12, hm);
+            }
         }
 
         // cordolo in testa sul bordo esterno
@@ -704,9 +903,18 @@ public static class Export3D
                     Stripe(mk, PL.OffsetProfile(e.Guide, t => Math.Max(0.1, e.WidthAt(t) - W / 2), e.Side, e.WidthBreaks, 5), W, hm);
                     break;
                 // corsie: nessuna striscia sul bordo; le strisce si scelgono nella scheda Opzioni (come sulla mappa 2D)
-                case ElementType.Parcheggio when e.HasStalls:
-                    foreach (var line in e.StallMarkings()) if (line.Count >= 2) Stripe(mk, line, W, hm);
+                case ElementType.Parcheggio or ElementType.ParcheggioPettine or ElementType.ParcheggioLisca when e.HasStalls:
+                {
+                    var sm = e.StallColor switch { StallColor.Bianco => mk, StallColor.Giallo => n.Part(SegnaleticaGialla), _ => n.Part(SegnaleticaBlu) };
+                    foreach (var line in e.StallMarkings(o.FullStallsOnly)) if (line.Count >= 2) Stripe(sm, line, W, hm);
                     break;
+                }
+                case ElementType.SostaBus when e.HasBusMarkings:
+                {
+                    var yb = n.Part(SegnaleticaGialla);
+                    foreach (var poly in e.BusMarkings()) Top(yb, poly, hm, Planar.For(SegnaleticaGialla));
+                    break;
+                }
             }
         }
 
@@ -825,7 +1033,19 @@ public static class Export3D
 
     public static Export3DResult Write(string path, Project project, GpkgData? data, Export3DOptions o)
     {
-        var root = BuildScene(project, data, o, out int nEl, out int nBu, out int nTr);
+        Node root; int nEl, nBu, nTr;
+        if (o.Buildings && o.HiddenBuildings != null && data != null)
+        {
+            // edifici uno per uno, senza quelli che la vista 3D ha nascosto davanti al progetto
+            o.Buildings = false;
+            try { root = BuildScene(project, data, o, out nEl, out nBu, out nTr); } finally { o.Buildings = true; }
+            var bn = new Node { Name = "Edifici" };
+            var list = BuildingNodes(data, o);
+            for (int i = 0; i < list.Count; i++)
+                if (i >= o.HiddenBuildings.Length || !o.HiddenBuildings[i]) { bn.Children.Add(list[i].Node); nBu++; }
+            root.Children.Add(bn);
+        }
+        else root = BuildScene(project, data, o, out nEl, out nBu, out nTr);
         if (o.Sun)
         {
             // sole da sud-ovest, alto circa 40°

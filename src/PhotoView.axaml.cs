@@ -72,7 +72,33 @@ public partial class PhotoView : UserControl
             else ScheduleRender(0);
         };
         foreach (var s in new[] { ExposureSlider, ShadowSlider, OpacitySlider }) s.ValueChanged += (_, _) => { UpdateSliderTexts(); ScheduleRender(); };
-        foreach (var c in new[] { MarkingsCheck, BikeSymCheck, LightsCheck }) c.IsCheckedChanged += (_, _) => ScheduleRender();
+        foreach (var c in new[] { MarkingsCheck, BikeSymCheck, LightsCheck, TreesCheck }) c.IsCheckedChanged += (_, _) => ScheduleRender();
+        UsersCheck.IsCheckedChanged += (_, _) => { if (_updating) return; _file.Users = UsersCheck.IsChecked == true; SaveSidecar(); ScheduleRender(0); };
+        // punti di controllo: scelti e spostati trascinandoli, sulla foto o sulla mappa
+        Photo.MarkSelected += i => { if (i < _file.Pairs.Count) { _sel = _file.Pairs[i]; RefreshPairsView(); } };
+        Photo.MarkMoved += (i, p) =>
+        {
+            if (i >= _file.Pairs.Count || _photo == null) return;
+            var pr = _file.Pairs[i];
+            pr.U = Math.Round(Math.Clamp(p.X, 0, _photo.W - 1), 1); pr.V = Math.Round(Math.Clamp(p.Y, 0, _photo.H - 1), 1);
+            _sel = pr; SaveSidecar(); Solve();
+            Status($"Punto {i + 1} spostato sulla foto: ricalcolo la fotocamera.");
+        };
+        PickMap.MarkSelected += i => { if (i < _file.Pairs.Count) { _sel = _file.Pairs[i]; RefreshPairsView(); } };
+        PickMap.MarkMoved += (i, pts) =>
+        {
+            if (i >= _file.Pairs.Count) return;
+            var pr = _file.Pairs[i];
+            pr.Map = pts.Select(v => new[] { Math.Round(v.X + Origin.X, 3), Math.Round(v.Y + Origin.Y, 3) }).ToList();
+            _sel = pr; SaveSidecar(); Solve();
+            Status($"Punto {i + 1} spostato sulla mappa: ricalcolo la fotocamera.");
+        };
+        // maschere a poligono
+        MaskModeBtn.Click += (_, _) => SetMaskMode(MaskModeBtn.IsChecked == true);
+        Photo.MasksChanged += () => { StoreMasks(); ScheduleRender(0); };
+        Photo.MaskDraftChanged += () => { UpdateMaskInfo(); if (Photo.MaskDraft.Count > 0) Status($"Maschera: {Photo.MaskDraft.Count} vertici. Doppio clic, Invio o clic sul primo vertice per chiuderla; Esc annulla."); };
+        DeleteMaskBtn.Click += (_, _) => DeleteSelectedMask();
+        ClearMasksBtn.Click += (_, _) => { Photo.MaskPolys.Clear(); Photo.MaskSel = -1; Photo.MaskDraft.Clear(); StoreMasks(); ScheduleRender(0); Photo.InvalidateVisual(); };
         HeightHintCombo.SelectionChanged += (_, _) => { if (!_updating) { _file.CameraHeightHint = HeightHint; Solve(); } };
 
         Photo.PhotoClicked += p =>
@@ -110,6 +136,12 @@ public partial class PhotoView : UserControl
 
         KeyDown += (_, e) =>
         {
+            if (Photo.MaskMode)
+            {
+                if (e.Key == Key.Enter && Photo.FinishMaskDraft()) { e.Handled = true; return; }
+                if (e.Key == Key.Escape) { if (Photo.MaskDraft.Count > 0) { Photo.MaskDraft.Clear(); Photo.InvalidateVisual(); UpdateMaskInfo(); } else SetMaskMode(false); e.Handled = true; return; }
+                if (e.Key is Key.Delete or Key.Back && Photo.MaskSel >= 0) { DeleteSelectedMask(); e.Handled = true; return; }
+            }
             if (e.Key == Key.Escape && Photo.DeformMode) { SetDeform(false); return; }
             if (e.Key == Key.Escape) { _pendingPhoto = null; Photo.Pending = null; PickMap.AwaitingPick = false; SetBrush(BrushMode.None); Photo.InvalidateVisual(); PickMap.InvalidateVisual(); }
             if (e.Key == Key.Delete && _sel != null && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not NumericUpDown) { _file.Pairs.Remove(_sel); _sel = null; SaveSidecar(); Solve(); }
@@ -199,6 +231,10 @@ public partial class PhotoView : UserControl
             Photo.ClearWarp();
             Photo.WarpBase = _file.WarpBase is { Length: 9 } wb ? wb : _file.Warp is { Length: 8 } wq ? Homography.RectToQuad(_photo.W, _photo.H, wq) : null;
             if (_file.WarpSrc is { Length: 8 } ws && _file.WarpDst is { Length: 8 } wd) { Photo.PolySrc = ws; Photo.PolyDst = wd; }
+            Photo.MaskPolys = (_file.Masks ?? new()).Where(m => m.Length >= 6).Select(m => Enumerable.Range(0, m.Length / 2).Select(k => new Point(m[2 * k], m[2 * k + 1])).ToList()).ToList();
+            Photo.MaskSel = -1; Photo.MaskDraft.Clear();
+            _updating = true; UsersCheck.IsChecked = _file.Users; _updating = false;
+            UpdateMaskInfo();
             Photo.Fit();
             TitleText.Text = Path.GetFileName(path);
             Status($"Foto {Path.GetFileName(path)} ({_photo.W} × {_photo.H} px)." + (_file.Pairs.Count > 0 ? $" Ripresi {_file.Pairs.Count} punti salvati." : " Clicca un punto riconoscibile sulla foto."));
@@ -391,8 +427,13 @@ public partial class PhotoView : UserControl
     {
         Photo.Mode = m;
         ModePoints.IsChecked = m == PhotoMode.Points; ModeVerify.IsChecked = m == PhotoMode.Verify; ModeInsert.IsChecked = m == PhotoMode.Insert;
-        ResetWarpBtn.IsVisible = DeformBtn.IsVisible = m == PhotoMode.Insert;
+        ResetWarpBtn.IsVisible = DeformBtn.IsVisible = MaskModeBtn.IsVisible = m == PhotoMode.Insert;
+        // a destra: ai passi 1 e 2 i punti di controllo, al passo 3 la resa del progetto e le maschere (in cima)
+        PointsSection.IsVisible = m != PhotoMode.Insert;
+        RenderSection.IsVisible = MasksSection.IsVisible = m == PhotoMode.Insert;
+        SideScroll.Offset = new Vector(0, 0);
         if (m != PhotoMode.Insert && Photo.DeformMode) SetDeform(false);
+        if (m != PhotoMode.Insert && Photo.MaskMode) SetMaskMode(false);
         if (m == PhotoMode.Insert)
         {
             if (_cam == null) Status("Prima calcola la fotocamera con almeno 4 punti di controllo.");
@@ -413,8 +454,80 @@ public partial class PhotoView : UserControl
     PhotoRenderOptions RenderOptions() => new()
     {
         Exposure = ExposureSlider.Value, ShadowTransfer = ShadowSlider.Value, Opacity = OpacitySlider.Value,
-        Markings = MarkingsCheck.IsChecked == true, BikeSymbols = BikeSymCheck.IsChecked == true, StreetLights = LightsCheck.IsChecked == true
+        Markings = MarkingsCheck.IsChecked == true, BikeSymbols = BikeSymCheck.IsChecked == true, StreetLights = LightsCheck.IsChecked == true,
+        Trees = TreesCheck.IsChecked == true
     };
+
+    // ───────────── maschere a poligono ─────────────
+
+    void SetMaskMode(bool on)
+    {
+        if (on && Photo.DeformMode) SetDeform(false);
+        MaskModeBtn.IsChecked = on;
+        Photo.MaskMode = on;
+        if (!on) { Photo.MaskDraft.Clear(); Photo.MaskSel = -1; }
+        UpdateMaskInfo();
+        Status(on ? "Maschere: clic sui vertici sulla foto attorno a ciò che deve stare davanti al progetto; doppio clic, Invio o clic sul primo vertice per chiudere. Trascina i vertici per correggerla. Premi «Maschere» o Esc per uscire."
+                  : Photo.MaskPolys.Count > 0 ? $"Maschere chiuse: {Photo.MaskPolys.Count} maschere applicate." : "Maschere chiuse.");
+        Photo.InvalidateVisual();
+    }
+
+    void DeleteSelectedMask()
+    {
+        if (Photo.MaskSel < 0 || Photo.MaskSel >= Photo.MaskPolys.Count) return;
+        Photo.MaskPolys.RemoveAt(Photo.MaskSel); Photo.MaskSel = -1;
+        StoreMasks(); ScheduleRender(0); Photo.InvalidateVisual();
+    }
+
+    void StoreMasks()
+    {
+        _file.Masks = Photo.MaskPolys.Count == 0 ? null : Photo.MaskPolys.Select(m => m.SelectMany(q => new[] { Math.Round(q.X, 1), Math.Round(q.Y, 1) }).ToArray()).ToList();
+        SaveSidecar();
+        UpdateMaskInfo();
+    }
+
+    void UpdateMaskInfo()
+    {
+        int n = Photo.MaskPolys.Count;
+        MaskInfo.Text = n == 0 ? "Nessuna maschera." : n == 1 ? "1 maschera." : $"{n} maschere.";
+        if (Photo.MaskSel >= 0) MaskInfo.Text += $" Scelta: maschera {Photo.MaskSel + 1}.";
+        DeleteMaskBtn.IsEnabled = Photo.MaskSel >= 0;
+        ClearMasksBtn.IsEnabled = n > 0;
+    }
+
+    /// <summary>Maschera usata per il disegno: quella dipinta (auto, persone) più i poligoni.</summary>
+    Rgba? EffectiveMask() => EffectiveMask(_mask, Photo.MaskPolys.Select(q => q.ToList()).ToList());
+
+    static Rgba? EffectiveMask(Rgba? _mask, List<List<Point>> polys)
+    {
+        if (_mask == null || polys.Count == 0) return _mask;
+        var m = new Rgba(_mask.W, _mask.H);
+        Array.Copy(_mask.Px, m.Px, m.Px.Length);
+        var info = new SkiaSharp.SKImageInfo(m.W, m.H, SkiaSharp.SKColorType.Alpha8, SkiaSharp.SKAlphaType.Premul);
+        using var bmp = new SkiaSharp.SKBitmap(info);
+        using (var cv = new SkiaSharp.SKCanvas(bmp))
+        using (var paint = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.White, IsAntialias = true, Style = SkiaSharp.SKPaintStyle.Fill })
+        {
+            cv.Clear(SkiaSharp.SKColors.Transparent);
+            foreach (var poly in polys.Where(q => q.Count >= 3))
+            {
+                using var path = new SkiaSharp.SKPath();
+                path.MoveTo((float)poly[0].X, (float)poly[0].Y);
+                foreach (var q in poly.Skip(1)) path.LineTo((float)q.X, (float)q.Y);
+                path.Close();
+                cv.DrawPath(path, paint);
+            }
+        }
+        var a = bmp.Bytes; int rowBytes = bmp.RowBytes;
+        for (int y = 0; y < m.H; y++)
+            for (int x = 0; x < m.W; x++)
+            {
+                byte v = a[y * rowBytes + x];
+                int i = 4 * (y * m.W + x) + 3;
+                if (v > m.Px[i]) m.Px[i] = v;
+            }
+        return m;
+    }
 
     void ScheduleRender(int delayMs = 250)
     {
@@ -432,7 +545,11 @@ public partial class PhotoView : UserControl
         Status("Disegno del progetto sulla foto…");
         try
         {
-            var cam = _cam; var photo = CleanCheck.IsChecked == true && _clean != null ? _clean : _photo; var mask = _mask; var o = RenderOptions();
+            var cam = _cam; var photo = CleanCheck.IsChecked == true && _clean != null ? _clean : _photo; var o = RenderOptions();
+            bool wantUsers = UsersCheck.IsChecked == true; var project = _ed.Project;
+            var baseMask = _mask; var polys = Photo.MaskPolys.Select(q => q.ToList()).ToList();
+            var mask = await Task.Run(() => EffectiveMask(baseMask, polys));
+            if (wantUsers) o.Users = await Task.Run(() => View3D.UsersForVr(project));
             var res = await Task.Run(() => PhotoRender.Render(cam, photo, mask, _ed.Project, _ed.Data, o));
             var front = await Task.Run(() => FrontOf(photo, mask));
             Photo.Result = PhotoCanvas.ToBitmap(res.Composite);
@@ -470,7 +587,7 @@ public partial class PhotoView : UserControl
         var res = await RenderNow();
         if (res == null || _photo == null) return;
         var basePhoto = CleanCheck.IsChecked == true && _clean != null ? _clean : _photo;
-        var warp = Photo.HasWarp ? Photo.WarpMatrix : null; var mask = _mask;
+        var warp = Photo.HasWarp ? Photo.WarpMatrix : null; var mask = EffectiveMask();
         await Task.Run(() =>
         {
             Rgba comp = res.Composite, layer = res.Layer;
@@ -624,6 +741,7 @@ public partial class PhotoView : UserControl
     /// <summary>Entra o esce dalla modalità «Deforma» (il pulsante resta verde finché è attiva).</summary>
     void SetDeform(bool on)
     {
+        if (on && Photo.MaskMode) SetMaskMode(false);
         if (on && Photo.LayerBmp == null)
         {
             on = false;

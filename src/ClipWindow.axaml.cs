@@ -25,7 +25,8 @@ public partial class ClipWindow : Window
     // Livelli utili per disegnare (nomi DBGT e nomi generici)
     static readonly string[] Suggested =
     {
-        "EDIFC_CR_EDF_IS", "EDI_MIN_CR_EDF_IS", "UN_VOL", "ALBERO", "AC_PED", "AC_VEI", "AC_CIC", "EL_STR", "AR_STR", "MAR_STR", "SV_STR"
+        "EDIFC_CR_EDF_IS", "EDI_MIN_CR_EDF_IS", "UN_VOL", "ALBERO", "AC_PED", "AC_VEI", "AC_CIC", "EL_STR", "AR_STR", "MAR_STR", "SV_STR",
+        "EL_DIV", "MU_DIV_MU_DIV_SUP"   // cancellate, recinzioni e muretti; muri divisori
     };
     static readonly string[] SuggestedWords = { "edific", "fabbric", "build", "marciap", "pedon", "ciclab", "strad", "carregg", "viabil" };
 

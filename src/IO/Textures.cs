@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 
 namespace CicloDraft.IO;
 
@@ -241,7 +241,7 @@ public static class TextureFactory
     }
 
     /// <summary>Coppi in laterizio (copertura), 5 file in 2 m.</summary>
-    public static Tex RoofTiles()
+    public static Tex RoofTiles(string dark = "#9C4E37", string light = "#C0704F")
     {
         const int S = 512; var t = new Tex(S, S);
         double ppm = S / 2.0; int rowH = (int)(0.4 * ppm); int colW = (int)(0.2 * ppm);
@@ -254,7 +254,7 @@ public static class TextureFactory
                 double fx = (x % colW) / (double)colW;
                 double shade = 0.62 + 0.45 * Math.Sin(Math.PI * fx);
                 double tone = 0.86 + Hash(col, row, 3) * 0.28;
-                var c = Mix(Hex("#9C4E37"), Hex("#C0704F"), Hash(col, row, 4));
+                var c = Mix(Hex(dark), Hex(light), Hash(col, row, 4));
                 double lip = (y % rowH) < 3 ? 0.55 : 1;
                 double n = Fbm(x, y, S, 8, 3, 6) - 0.5;
                 t.Set(x, y, Mul(c, shade * tone * lip + n * 0.15));

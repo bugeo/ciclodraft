@@ -84,6 +84,15 @@
       <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Padding" Value="10,8" />
     </Style>
+    <Style Selector="Border.inset.special">
+      <Setter Property="Background" Value="#30FFFFFF" />
+      <Setter Property="BorderBrush" Value="#40FFFFFF" />
+    </Style>
+    <Style Selector="Border.statepill">
+      <Setter Property="Background" Value="#1FFFFFFF" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="10,1" />
+    </Style>
     <Style Selector="Border.toolbar">
       <Setter Property="Background" Value="{StaticResource RailBackground}" />
       <Setter Property="BorderBrush" Value="{StaticResource CardBorder}" />

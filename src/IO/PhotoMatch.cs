@@ -102,6 +102,10 @@ public class PhotoInsertFile
     /// <summary>Poligono della deformazione: i 4 vertici come sono stati posati (Src) e dove sono stati spostati (Dst).</summary>
     public double[]? WarpSrc { get; set; }
     public double[]? WarpDst { get; set; }
+    /// <summary>Maschere a poligono (pixel della foto, x0 y0 x1 y1 …): lì la foto resta davanti al progetto.</summary>
+    public List<double[]>? Masks { get; set; }
+    /// <summary>Persone e veicoli del progetto nel fotoinserimento.</summary>
+    public bool Users { get; set; }
 
     static readonly JsonSerializerOptions Opts = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
     public void Save(string path) => File.WriteAllText(path, JsonSerializer.Serialize(this, Opts));

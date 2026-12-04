@@ -21,9 +21,15 @@ public static class DxfWriter
         ElementType.Carreggiata => "CD_CARREGGIATA",
         ElementType.Corsia => "CD_CORSIA",
         ElementType.Parcheggio => "CD_PARCHEGGIO",
+        ElementType.ParcheggioPettine => "CD_PARCHEGGIO_PETTINE",
+        ElementType.ParcheggioLisca => "CD_PARCHEGGIO_LISCA",
         ElementType.Aiuola => "CD_AIUOLA",
         ElementType.Ciclopedonale => "CD_CICLOPEDONALE",
         ElementType.Separatore => "CD_SEPARATORE_GIALLO",
+        ElementType.SostaBus => "CD_SOSTA_BUS",
+        ElementType.Albero or ElementType.FilareAlberi => "CD_ALBERI",
+        ElementType.Rotatoria => "CD_ROTATORIA",
+        ElementType.Intersezione => "CD_INTERSEZIONE",
         ElementType.CorsiaCiclabile => "CD_CORSIA_CICLABILE",
         ElementType.CorsiaDoppia => "CD_CORSIA_DOPPIA",
         ElementType.Indefinito => "CD_INDEFINITO",
@@ -36,10 +42,14 @@ public static class DxfWriter
         ElementType.Ciclabile => 1,
         ElementType.Carreggiata => 250,
         ElementType.Corsia => 4,
-        ElementType.Parcheggio => 5,
+        ElementType.Parcheggio or ElementType.ParcheggioPettine or ElementType.ParcheggioLisca => 5,
         ElementType.Aiuola => 3,
         ElementType.Ciclopedonale => 21,
         ElementType.Separatore => 2,
+        ElementType.SostaBus => 6,
+        ElementType.Albero or ElementType.FilareAlberi => 3,
+        ElementType.Rotatoria => 250,
+        ElementType.Intersezione => 8,
         ElementType.CorsiaCiclabile => 30,
         ElementType.CorsiaDoppia => 140,
         _ => 7
@@ -54,6 +64,8 @@ public static class DxfWriter
             ["CD_BORDI_STRADA"] = 7,
             ["CD_INTERASSI"] = 1,
             ["CD_SEGNALETICA"] = 7,
+            ["CD_SEGNALETICA_GIALLA"] = 2,
+            ["CD_SEGNALETICA_BLU"] = 5,
             ["CD_TESTI"] = 7,
             ["CD_PASSI_CARRAI"] = 1,
             ["CD_MANOVRE"] = 30,
@@ -103,7 +115,27 @@ public static class DxfWriter
             foreach (var dl in el.DividerLines())
                 if (dl.Count >= 2) Poly(ents, "CD_SEGNALETICA", dl, false, o);   // strisce di mezzeria
             foreach (var sl in el.StallMarkings())
-                if (sl.Count >= 2) Poly(ents, "CD_SEGNALETICA", sl, false, o);   // stalli del parcheggio
+                if (sl.Count >= 2) Poly(ents, el.StallColor switch { StallColor.Bianco => "CD_SEGNALETICA", StallColor.Giallo => "CD_SEGNALETICA_GIALLA", _ => "CD_SEGNALETICA_BLU" }, sl, false, o);   // stalli del parcheggio
+            foreach (var bp in el.BusMarkings())                                  // sosta bus: segnaletica gialla
+                foreach (var ring in new[] { bp.ExteriorRing }.Concat(bp.InteriorRings))
+                {
+                    var pts = ring.Coordinates.Take(ring.NumPoints - 1).Select(c => new V2(c.X, c.Y)).ToList();
+                    if (pts.Count >= 3) Poly(ents, "CD_SEGNALETICA_GIALLA", pts, true, o);
+                }
+            List<V2> Circ(V2 c, double r, int n) { var l = new List<V2>(); for (int i = 0; i < n; i++) { double a = 2 * Math.PI * i / n; l.Add(c + new V2(Math.Cos(a), Math.Sin(a)) * r); } return l; }
+            if (el.IsTree)
+            {
+                // un cerchio (la chioma) e una crocetta (il tronco) per ogni albero
+                foreach (var tp in el.TreePositions())
+                {
+                    Poly(ents, "CD_ALBERI", Circ(tp, el.Radius, 24), true, o);
+                    Poly(ents, "CD_ALBERI", new List<V2> { tp + new V2(-0.3, 0), tp + new V2(0.3, 0) }, false, o);
+                    Poly(ents, "CD_ALBERI", new List<V2> { tp + new V2(0, -0.3), tp + new V2(0, 0.3) }, false, o);
+                }
+                box = box.Union(BBox.Of(el.Polygon));
+                continue;
+            }
+            if (el.Type == ElementType.Rotatoria && el.IslandRadius > 0.3) Poly(ents, "CD_ROTATORIA", Circ(el.Center, el.IslandRadius, 72), true, o);
             Poly(ents, LayerFor(el.Type), el.Polygon, true, o);
             box = box.Union(BBox.Of(el.Polygon));
             if (includeLabels)

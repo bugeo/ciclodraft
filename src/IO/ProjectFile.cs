@@ -16,6 +16,8 @@ public static class ProjectFile
         public Dictionary<string, int> LayerRoles { get; set; } = new();
         /// <summary>Livelli nascosti alla vista.</summary>
         public List<string> HiddenLayers { get; set; } = new();
+        /// <summary>Oggetti dei livelli nascosti uno a uno: livello → chiavi (posizione assoluta).</summary>
+        public Dictionary<string, List<string>>? HiddenFeatures { get; set; }
         public List<EdgeDto> Edges { get; set; } = new();
         public List<ElementDto> Elements { get; set; } = new();
         public int NextId { get; set; }
@@ -141,6 +143,15 @@ public static class ProjectFile
         public DividerStyle DividerStyle { get; set; }
         public bool? StallLines { get; set; }
         public double? StallLength { get; set; }
+        public StallColor? StallColor { get; set; }
+        public double? StallWidth { get; set; }
+        public double? StallAngle { get; set; }
+        public double? TreeHeight { get; set; }
+        public bool? KeepTrees { get; set; }
+        public double? TreeSpacing { get; set; }
+        public double? InnerRadius { get; set; }
+        /// <summary>Intersezione: testate unite [elemento, capo (0 inizio, 1 fine, −1 lato di poligono), E, N].</summary>
+        public List<double[]>? Legs { get; set; }
         public double? Height { get; set; }
         public bool? Separated { get; set; }
         public bool? OneWay { get; set; }
@@ -197,6 +208,7 @@ public static class ProjectFile
             }).ToList(),
             LayerRoles = data?.Layers.ToDictionary(l => l.Name, l => l.Role) ?? new(),
             HiddenLayers = data?.Layers.Where(l => !l.Visible).Select(l => l.Name).ToList() ?? new(),
+            HiddenFeatures = data?.HiddenFeatures(),
             Edges = p.Edges.Select(e => new EdgeDto
             {
                 Id = e.Id, Name = e.Name,
@@ -217,11 +229,19 @@ public static class ProjectFile
                 LeftBounds = e.LeftBounds.Count == 0 ? null : e.LeftBounds.Select(b => $"{b.Kind}:{b.Id}").ToList(),
                 RightBounds = e.RightBounds.Count == 0 ? null : e.RightBounds.Select(b => $"{b.Kind}:{b.Id}").ToList(),
                 Dividers = e.Dividers, DividerStyle = e.DividerStyle,
-                StallLines = e.Type == ElementType.Parcheggio ? e.StallLines : null,
-                StallLength = e.Type == ElementType.Parcheggio ? e.StallLength : null,
+                StallLines = e.IsParking ? e.StallLines : null,
+                StallLength = e.IsParking ? e.StallLength : null,
+                StallWidth = e.Type is ElementType.ParcheggioPettine or ElementType.ParcheggioLisca ? e.StallWidth : null,
+                StallAngle = e.Type == ElementType.ParcheggioLisca ? e.StallAngle : null,
+                StallColor = e.IsParking ? e.StallColor : null,
+                TreeHeight = e.IsTree ? e.TreeHeight : null,
+                KeepTrees = e.Type == ElementType.Aiuola && !e.KeepTrees ? false : null,
+                TreeSpacing = e.Type == ElementType.FilareAlberi ? e.TreeSpacing : null,
+                InnerRadius = e.Type == ElementType.Rotatoria ? e.InnerRadius : null,
+                Legs = e.Legs.Count == 0 ? null : e.Legs.Select(l => new double[] { l.El, l.End, l.X + o.X, l.Y + o.Y }).ToList(),
                 Height = e.HasHeight ? e.Height : null,
                 Separated = e.Type == ElementType.Ciclopedonale ? e.Separated : null,
-                OneWay = e.OneWay ? true : null,
+                OneWay = e.Type == ElementType.Corsia ? e.OneWay : e.OneWay ? true : null,   // corsia: sempre scritto (di norma è a senso unico)
                 Reverse = e.Reverse ? true : null
             }).ToList()
         };
@@ -321,11 +341,12 @@ public static class ProjectFile
                 Other = d.OtherKind is { } k && d.OtherId is { } id ? new EdgeRef(k, id) : null,
                 LeftBounds = ParseRefs(d.LeftBounds), RightBounds = ParseRefs(d.RightBounds), TwoLines = d.TwoLines == true,
                 Centered = d.Centered, Dividers = d.Dividers, DividerStyle = d.DividerStyle,
-                StallLines = d.StallLines ?? true, StallLength = d.StallLength is > 0 ? d.StallLength.Value : 5.0,
+                StallLines = d.StallLines ?? true, StallLength = d.StallLength is > 0 ? d.StallLength.Value : 5.0, StallColor = d.StallColor ?? StallColor.Blu, StallWidth = d.StallWidth ?? 2.5, StallAngle = d.StallAngle ?? 45, TreeHeight = d.TreeHeight ?? 8, KeepTrees = d.KeepTrees ?? true, TreeSpacing = d.TreeSpacing ?? 8, InnerRadius = d.InnerRadius ?? 7,
                 Height = d.Height is >= 0 ? d.Height.Value : 0.15,
                 Separated = d.Separated ?? false,
-                OneWay = d.OneWay ?? false,
-                Reverse = d.Reverse ?? false
+                OneWay = d.OneWay ?? d.Type == ElementType.Corsia,
+                Reverse = d.Reverse ?? false,
+                Legs = d.Legs?.Where(a => a.Length >= 4).Select(a => new JunctionLeg { El = (int)a[0], End = (int)a[1], X = a[2] - origin.X, Y = a[3] - origin.Y }).ToList() ?? new()
             });
             p.NextId = Math.Max(p.NextId, d.Id + 1);
         }

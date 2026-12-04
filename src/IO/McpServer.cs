@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -316,7 +316,8 @@ public static class McpServer
                 ["separata"] = Prop("boolean", "Ciclopedonale: true = bici e pedoni separati da una striscia, false = percorso misto"),
                 ["senso_unico"] = Prop("boolean", "Carreggiata o corsia: true = senso unico, dall'inizio alla fine della linea"),
                 ["inverti_inizio_fine"] = Prop("boolean", "Scambia inizio e fine della linea (cambia anche il verso del senso unico); l'elemento resta dov'è"),
-                ["lunghezza_stalli"] = Prop("number", "Parcheggio: lunghezza dello stallo in metri")
+                ["lunghezza_stalli"] = Prop("number", "Parcheggio: lunghezza dello stallo in metri"),
+                ["colore_stalli"] = Prop("string", "Parcheggio: colore delle linee degli stalli", new JsonArray("Blu", "Bianco", "Giallo"))
             }, new[] { "id" }),
         Tool("aggiungi_variatore", "Aggiungi variatore di sezione",
             "Tra le progressive «inizio» e «fine» (metri lungo la linea dell'elemento) la larghezza cambia gradualmente di «variazione» metri e resta cambiata dopo la fine.",
@@ -788,10 +789,11 @@ public static class McpServer
             var style = OptStr(a, "stile_strisce") is { } st ? Enum.Parse<DividerStyle>(st, true) : e.DividerStyle;
             Ed.SetSelectedDividers(count, style);
         }
-        if (OptBool(a, "linee_stalli") is not null || OptNum(a, "lunghezza_stalli") is not null)
+        if (OptBool(a, "linee_stalli") is not null || OptNum(a, "lunghezza_stalli") is not null || OptStr(a, "colore_stalli") is not null)
         {
-            if (e.Type != ElementType.Parcheggio) throw new ToolError("Gli stalli valgono solo per i parcheggi.");
-            Ed.SetSelectedStalls(OptBool(a, "linee_stalli") ?? e.StallLines, OptNum(a, "lunghezza_stalli") ?? e.StallLength);
+            if (!e.IsParking) throw new ToolError("Gli stalli valgono solo per i parcheggi.");
+            StallColor? sc = OptStr(a, "colore_stalli") is { } cs ? (Enum.TryParse<StallColor>(cs, true, out var cv) ? cv : throw new ToolError("colore_stalli: Blu, Bianco o Giallo.")) : null;
+            Ed.SetSelectedStalls(OptBool(a, "linee_stalli") ?? e.StallLines, OptNum(a, "lunghezza_stalli") ?? e.StallLength, sc);
         }
         if (OptBool(a, "separata") is { } sepv)
         {
@@ -855,7 +857,7 @@ public static class McpServer
         {
             id = g.Id, nome = g.Name, colore = g.Color, visibile = g.Visible, corrente = Ed.CurrentGroup == g.Id,
             elementi = els.Select(e => new { id = e.Id, nome = e.Name, tipo = e.Type.ToString() }).ToList(),
-            posti_auto = els.Where(e => e.Type == ElementType.Parcheggio && e.Error == null).Sum(e => e.StallCount),
+            posti_auto = els.Where(e => e.IsParking && e.Error == null).Sum(e => e.StallCount),
             superfici_m2 = els.Where(e => e.Error == null).GroupBy(e => e.Type.ToString()).ToDictionary(x => x.Key, x => R(x.Sum(e => e.Metrics.Area)))
         };
     }
@@ -897,7 +899,7 @@ public static class McpServer
                 larghezza_prima_m = R(Ed.VariatorWidths(e, i).before), larghezza_dopo_m = R(Ed.VariatorWidths(e, i).after)
             }).ToList(),
             strisce = e.SupportsDividers ? new { numero = e.EffectiveDividers, automatico = e.Dividers < 0, stile = e.DividerStyle.ToString() } : null,
-            stalli = e.Type == ElementType.Parcheggio ? new { linee = e.StallLines, lunghezza_m = R(e.StallLength) } : null,
+            stalli = e.IsParking ? new { linee = e.StallLines, lunghezza_m = R(e.StallLength), colore = e.StallColor.ToString() } : null,
             altezza_m = e.HasHeight ? R(e.Height) : (double?)null,
             ciclopedonale = e.Type == ElementType.Ciclopedonale ? (e.Separated ? "separata" : "mista") : null,
             errore = e.Error

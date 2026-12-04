@@ -129,6 +129,10 @@ public partial class MainWindow : Window
             if (_updating || _ed.Selected is not { } se) return;
             _ed.SetSelectedStalls(StallCheck.IsChecked == true, se.StallLength);
         };
+        void StallCol(StallColor c) { if (_ed.Selected is { } se) _ed.SetSelectedStalls(se.StallLines, se.StallLength, c); UpdatePanels(); }
+        StallBlueBtn.Click += (_, _) => StallCol(StallColor.Blu);
+        StallWhiteBtn.Click += (_, _) => StallCol(StallColor.Bianco);
+        StallYellowBtn.Click += (_, _) => StallCol(StallColor.Giallo);
         MixedBtn.Click += (_, _) => { _ed.SetSelectedSeparated(false); UpdatePanels(); };
         SeparatedBtn.Click += (_, _) => { _ed.SetSelectedSeparated(true); UpdatePanels(); };
         HeightBox.ValueChanged += (_, _) =>
@@ -139,7 +143,13 @@ public partial class MainWindow : Window
         StallLenBox.ValueChanged += (_, _) =>
         {
             if (_updating || _ed.Selected is not { } se || StallLenBox.Value is not { } v) return;
-            _ed.SetSelectedStalls(se.StallLines, (double)v);
+            if (se.Type == ElementType.Parcheggio) _ed.SetSelectedStalls(se.StallLines, (double)v);
+            else _ed.SetSelectedStallShape((double)v, null);
+        };
+        StallAngleBox.ValueChanged += (_, _) =>
+        {
+            if (_updating || StallAngleBox.Value is not { } v) return;
+            _ed.SetSelectedStallShape(null, (double)v);
         };
         DivAutoBtn.Click += (_, _) => { if (_ed.Selected is { } se) _ed.SetSelectedDividers(-1, se.DividerStyle); };
         ElementsList.ItemsSource = _rows;
@@ -154,13 +164,18 @@ public partial class MainWindow : Window
             _layersConfirmed = true;
             var p = _ed.Project;
             _ed.Message = p.Edges.All(e => e.Points.Count >= 2)
-                ? "Livelli confermati. Premi «Aggiungi elemento» in basso a destra sulla mappa per disegnare un elemento."
-                : "Livelli confermati. Premi «Aggiungi elemento» in basso a destra sulla mappa per disegnare un elemento.";
+                ? "Livelli confermati. Premi «Aggiungi» in alto sulla mappa per disegnare un elemento."
+                : "Livelli confermati. Premi «Aggiungi» in alto sulla mappa per disegnare un elemento.";
             _ed.NotifyAll();
         };
         EditLayersBtn.Click += (_, _) =>
         {
-            if (_ed.Mode != Mode.Idle) _ed.CancelDraft();
+            if (_ed.Mode != Mode.Idle) { if (_ed.Mode == Mode.Trace) _ed.TraceCancel(); else if (_ed.Mode == Mode.EditLine) _ed.FinishEditLine(); else _ed.CancelDraft(); }
+            // anche la modifica dei livelli è uno stato a sé
+            if (Map3D.IsVisible) Toggle3D();
+            ClosePhotoView();
+            _addOpen = false;
+            _ed.Selected = null; _ed.SelectedSection = null; _ed.SelectedMarking = null; _ed.SelectedDriveway = null; _ed.SelectedManeuver = null; _ed.ClearPick();
             _layersConfirmed = false;
             _ed.Message = "Modifica ruoli e visibilità dei livelli, poi conferma.";
             _ed.NotifyAll();
@@ -180,6 +195,15 @@ public partial class MainWindow : Window
         InitMcp();
         Map.PhotoClicked += r => _ = OpenPhotoRef(r);
         Map.StreetViewRequested += (w, heading) => _ = OpenStreetView(w, heading);
+        VrMenu.Click += (_, _) => OpenVr();
+        HideFeaturesBtn.Click += (_, _) =>
+        {
+            if (_ed.Mode == Mode.HideFeatures) _ed.StopHideFeatures();
+            else { _addOpen = false; _ed.StartHideFeatures(); }
+            Map.InvalidateBackground(); Map.Focus();
+        };
+        ShowAllFeaturesBtn.Click += (_, _) => { _ed.ShowAllFeatures(); Map.InvalidateBackground(); };
+        VrBtn.Click += (_, _) => OpenVr();
         Export3DMenu.Click += (_, _) =>
         {
             if (_ed.Data == null) { Fail("Apri prima un GeoPackage."); return; }
@@ -202,6 +226,17 @@ public partial class MainWindow : Window
         };
         ZoomBtn.Click += (_, _) => { if (Map3D.IsVisible) Map3D.Fit(); else FitView(); };
         View3DBtn.Click += (_, _) => Toggle3D();
+        BlenderBtn.Click += async (_, _) => await ExportBlender();
+        BlenderRenderBtn.Click += (_, _) =>
+        {
+            if (BlenderJob() is not { } job) return;
+            new BlenderRenderWindow(job.export, job.cam).Show(this);
+        };
+        PhotoRealBtn.Click += (_, _) =>
+        {
+            if (Map3D.PhotoSetup() is not { } ps) return;
+            new PhotoRealWindow(ps.build, ps.camera, Map3D.Bounds.Width / Math.Max(1, Map3D.Bounds.Height)).Show(this);
+        };
         UsersBtn.IsCheckedChanged += (_, _) => { Map3D.ShowUsers = UsersBtn.IsChecked == true; Map3D.Focus(); };
         FacadesBtn.IsCheckedChanged += (_, _) => { Map3D.Facades = FacadesBtn.IsChecked == true; Map3D.Focus(); };
         AutoHideBtn.IsCheckedChanged += (_, _) =>
@@ -222,7 +257,12 @@ public partial class MainWindow : Window
         RotResetBtn.Click += (_, _) => Map.Rotate(-Map.Rotation);
         Map.ViewChanged += UpdateRotationLabel;
 
-        EditSelLineBtn.Click += (_, _) => { _ed.EditOtherLine = false; _ed.StartEditLine(); Map.Focus(); };
+        EditSelLineBtn.Click += (_, _) =>
+        {
+            if (_ed.Selected is { IsJunction: true } sj) { _chosenType = ElementType.Intersezione; _typeChosen = true; _kind = 4; _drawStarted = true; _ed.StartJunction(sj); OpenAddPanelForJunction(); Map.Focus(); return; }
+            _ed.EditOtherLine = false; _ed.StartEditLine(); Map.Focus();
+        };
+        JunctionCreateBtn.Click += (_, _) => { _ed.FinishJunction(); Map.Focus(); UpdatePanels(); };
         ConvOneBtn.Click += (_, _) => _ed.ConvertSelected(Editor.TrackKind.OneBorder);
         ConvTwoBtn.Click += (_, _) => _ed.ConvertSelected(Editor.TrackKind.TwoBorders);
         EditSelLine2Btn.Click += (_, _) => { _ed.EditOtherLine = true; _ed.StartEditLine(); _ed.EditOtherLine = false; Map.Focus(); };
@@ -233,6 +273,18 @@ public partial class MainWindow : Window
         EditSnapCheck.IsCheckedChanged += (_, _) => { _ed.SnapOn = EditSnapCheck.IsChecked == true; if (!_updating) SnapCheck.IsChecked = EditSnapCheck.IsChecked; };
         EditFollowCheck.IsCheckedChanged += (_, _) => { _ed.FollowOn = EditFollowCheck.IsChecked == true; if (!_updating) FollowCheck.IsChecked = EditFollowCheck.IsChecked; };
         MapAddBtn.Click += (_, _) => OpenAddCard();
+        CutBtn.Click += (_, _) =>
+        {
+            if (_ed.Mode == Mode.Cut) _ed.CancelDraft();
+            else
+            {
+                // dalla modifica della linea o dei variatori si passa al taglio (le modifiche fatte restano)
+                if (_ed.Mode == Mode.EditLine) _ed.FinishEditLine();
+                else if (_ed.Mode == Mode.PickVar) _ed.CancelDraft(false);
+                _ed.StartCut();
+            }
+            Map.Focus();
+        };
         ShowGroupsBtn.Click += (_, _) =>
         {
             // il pulsante annulla anche la selezione del singolo gruppo (bordi di quel gruppo soltanto)
@@ -317,6 +369,10 @@ public partial class MainWindow : Window
         };
         NameBox.LostFocus += (_, _) => RenameSelected();
         NameBox.KeyDown += (_, e) => { if (e.Key == Key.Enter) { RenameSelected(); Map.Focus(); } };
+        KeepTreesCheck.IsCheckedChanged += (_, _) => { if (!_updating && _ed.Selected is { Type: ElementType.Aiuola } se) { se.KeepTrees = KeepTreesCheck.IsChecked == true; _ed.NotifyAll(); } };
+        TreeHeightBox.ValueChanged += (_, _) => { if (!_updating && TreeHeightBox.Value is { } v) _ed.SetSelectedTree((double)v, null); };
+        TreeSpacingBox.ValueChanged += (_, _) => { if (!_updating && TreeSpacingBox.Value is { } v) _ed.SetSelectedTree(null, (double)v); };
+        InnerRadiusBox.ValueChanged += (_, _) => { if (!_updating && InnerRadiusBox.Value is { } v) _ed.SetSelectedInnerRadius((double)v); };
         SelWidthBox.ValueChanged += (_, _) => { if (!_updating && SelWidthBox.Value is { } v) _ed.SetSelectedWidth((double)v); };
         WMinus50.Click += (_, _) => Nudge(-0.5);
         WMinus10.Click += (_, _) => Nudge(-0.1);
@@ -430,7 +486,7 @@ public partial class MainWindow : Window
         {
             case Key.Escape:
                 if (_ed.PickType != null && _ed.Mode == Mode.Idle) { _ed.StopPickFor(); _kind = 0; UpdatePanels(); e.Handled = true; break; }
-                if (_ed.Mode is Mode.PlaceMarking or Mode.PlaceDriveway or Mode.PlaceManeuver) { _ed.CancelDraft(); e.Handled = true; break; }
+                if (_ed.Mode is Mode.PlaceMarking or Mode.PlaceDriveway or Mode.PlaceManeuver or Mode.PlacePoint or Mode.HideFeatures) { _ed.CancelDraft(); Map.InvalidateBackground(); e.Handled = true; break; }
                 if (_ed.SelectedManeuver != null && _ed.Mode == Mode.Idle) { _ed.SelectManeuver(null); e.Handled = true; break; }
                 if (_ed.SelectedDriveway != null && _ed.Mode == Mode.Idle) { _ed.SelectDriveway(null); e.Handled = true; break; }
                 if (_ed.SelectedMarking != null && _ed.Mode == Mode.Idle) { _ed.SelectMarking(null); e.Handled = true; break; }
@@ -444,6 +500,8 @@ public partial class MainWindow : Window
                 e.Handled = true; break;
             case Key.Enter:
                 if (_ed.Mode == Mode.EditLine) _ed.FinishEditLine();
+                else if (_ed.PickingJunction) _ed.FinishJunction();
+                else if (_ed.Mode == Mode.PlacePoint && _ed.PointCenter != null) _ed.FinishRoundabout(_ed.Mouse is { } em ? _ed.PointPreviewRadius(em) : null);
                 else if (_ed.Mode == Mode.Trace) _ed.TraceFinish();
                 else if (_ed.Mode == Mode.PickRange) _ed.ConfirmRange();
                 else if (_ed.Mode == Mode.PlaceMarking) _ed.FinishCrossing();
@@ -494,25 +552,81 @@ public partial class MainWindow : Window
 
     void ResetTypeStep() { _typeChosen = false; _drawStarted = false; TypeCombo.SelectedIndex = -1; }
 
-    /// <summary>Elenco dei tipi (con il loro colore): un clic sceglie il tipo e il disegno parte.</summary>
+    /// <summary>
+    /// Il riquadro «Aggiungi»: tutto ciò che si mette sulla mappa, diviso in gruppi (stradale, verde, segnaletica, ingombri,
+    /// altro). Ogni gruppo in due colonne, in ordine alfabetico per colonna. Un clic sceglie e il disegno parte.
+    /// </summary>
     void BuildTypeList()
     {
         TypeList.Children.Clear();
-        TypeList.RowDefinitions.Clear();
-        var types = Element.Choosable.ToList();
-        for (int r = 0; r < (types.Count + 1) / 2; r++) TypeList.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        for (int i = 0; i < types.Count; i++)
+        var cmp = StringComparer.Create(new System.Globalization.CultureInfo("it-IT"), true);
+        (string label, Avalonia.Media.IBrush color, Action act) El(ElementType t) => (Element.TypeLabel(t), MapCanvas.Colors(t, 255).fill, () => ChooseType(t));
+        // «icon:…» al posto del colore: al posto del quadratino si disegna un'icona
+        var iconOf = new Dictionary<Avalonia.Media.IBrush, string>();
+        Avalonia.Media.IBrush Br(string hex)
         {
-            var t = types[i];
-            var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
-            row.Children.Add(new Border { Width = 14, Height = 14, CornerRadius = new Avalonia.CornerRadius(3), Background = MapCanvas.Colors(t, 255).fill,
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
-            row.Children.Add(new TextBlock { Text = Element.TypeLabel(t), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
-            var b = new Button { Classes = { "wide" }, Content = row, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left, Padding = new Avalonia.Thickness(10, 8) };
-            b.Click += (_, _) => ChooseType(t);
-            Grid.SetRow(b, i / 2); Grid.SetColumn(b, i % 2);
-            TypeList.Children.Add(b);
+            if (!hex.StartsWith("icon:")) return new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(hex));
+            var b = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Colors.Transparent); iconOf[b] = hex[5..]; return b;
+        }
+        void Other(Action a) { _addOpen = false; ResetTypeStep(); a(); Map.Focus(); UpdatePanels(); }
+        var groups = new (string title, List<(string label, Avalonia.Media.IBrush color, Action act)> items)[]
+        {
+            ("STRADALE", new[] { ElementType.Carreggiata, ElementType.Corsia, ElementType.Intersezione, ElementType.SostaBus, ElementType.Rotatoria }.Select(El).ToList()),
+            ("MOBILITÀ DEBOLE", new[] { ElementType.Ciclabile, ElementType.Ciclopedonale, ElementType.CorsiaCiclabile, ElementType.Marciapiede }.Select(El).ToList()),
+            ("SOSTA", new[] { ElementType.Parcheggio, ElementType.ParcheggioPettine, ElementType.ParcheggioLisca }.Select(El).ToList()),
+            ("VERDE", new[] { ElementType.Aiuola, ElementType.Albero, ElementType.FilareAlberi }.Select(El).ToList()),
+            ("SEGNALETICA", new List<(string, Avalonia.Media.IBrush, Action)>
+            {
+                El(ElementType.Separatore),
+                ("Stop", Br("#F4F4F0"), () => Other(() => _ed.StartMarking(MarkingKind.Stop))),
+                ("Freccia dritto", Br("#F4F4F0"), () => Other(() => _ed.StartMarking(MarkingKind.Dritto))),
+                ("Freccia a destra", Br("#F4F4F0"), () => Other(() => _ed.StartMarking(MarkingKind.Destra))),
+                ("Freccia dritto e a destra", Br("#F4F4F0"), () => Other(() => _ed.StartMarking(MarkingKind.DrittoDestra))),
+                ("Strisce pedonali", Br("#F4F4F0"), () => Other(() => _ed.StartMarking(MarkingKind.Pedonale))),
+            }),
+            ("INGOMBRI", new List<(string, Avalonia.Media.IBrush, Action)>
+            {
+                ("Passo carraio · senso unico", Br("#F59E0B"), () => Other(() => _ed.StartDriveway(false))),
+                ("Passo carraio · doppio senso", Br("#F59E0B"), () => Other(() => _ed.StartDriveway(true))),
+                ("Manovra mezzo", Br("#A855F7"), () => Other(() => _ed.StartManeuver())),
+            }),
+            ("ALTRO", new List<(string, Avalonia.Media.IBrush, Action)>
+            {
+                ("Fotoinserimento", Br("icon:eye"), () => { _addOpen = false; ResetTypeStep(); UpdatePanels(); _ = NewPhoto(); }),
+                ("Sezione", Br("icon:section"), () => Other(() => _ed.StartSection())),
+            }),
+        };
+        foreach (var (title, items0) in groups)
+        {
+            var items = items0.OrderBy(i => i.label, cmp).ToList();
+            TypeList.Children.Add(new TextBlock { Text = title, Classes = { "step" }, Margin = new Avalonia.Thickness(2, TypeList.Children.Count == 0 ? 0 : 8, 0, 2) });
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 6, RowSpacing = 6 };
+            int rows = (items.Count + 2) / 3;   // tre colonne, in ordine alfabetico per colonna
+            for (int r = 0; r < rows; r++) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            for (int i = 0; i < items.Count; i++)
+            {
+                var (label, color, act) = items[i];
+                var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8 };
+                if (iconOf.TryGetValue(color, out var ic))
+                    row.Children.Add(new PathIcon
+                    {
+                        Width = 15, Height = 15, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                        // occhio (fotoinserimento) o «|←» (sezione: la linea e il verso in cui si guarda)
+                        Data = ic == "eye" ? (Avalonia.Media.Geometry)this.FindResource("IconEye")!
+                             : Avalonia.Media.Geometry.Parse("M3,3H6V21H3Z M21,10.5V13.5H12.5L16,17L13.9,19.1L6.8,12L13.9,4.9L16,7L12.5,10.5Z")
+                    });
+                else
+                    row.Children.Add(new Border { Width = 14, Height = 14, CornerRadius = new Avalonia.CornerRadius(3), Background = color,
+                        BorderBrush = Br("#55FFFFFF"), BorderThickness = new Avalonia.Thickness(1), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+                row.Children.Add(new TextBlock { Text = label, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis });
+                var b = new Button { Classes = { "wide" }, Content = row, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Left, Padding = new Avalonia.Thickness(10, 6) };
+                ToolTip.SetTip(b, label);
+                b.Click += (_, _) => act();
+                Grid.SetRow(b, i % rows); Grid.SetColumn(b, i / rows);
+                grid.Children.Add(b);
+            }
+            TypeList.Children.Add(grid);
         }
     }
 
@@ -521,6 +635,19 @@ public partial class MainWindow : Window
     {
         _typeChosen = true; _chosenType = t; _kind = 0; _sub = 0; _drawStarted = false;
         _updating = true; TypeCombo.SelectedIndex = (int)t; _updating = false;
+        if (t is ElementType.Albero or ElementType.Rotatoria)
+        {
+            // albero e rotatoria: si mettono con un clic, senza scegliere la modalità
+            _kind = 4; _drawStarted = true; _lastRecipe = new Recipe(t, 4, 0);
+            _ed.StartPlacePoint(t); Map.Focus(); UpdatePanels(); return;
+        }
+        if (t == ElementType.Intersezione)
+        {
+            // intersezione: clic sulle testate delle corsie da unire
+            _kind = 4; _drawStarted = true; _lastRecipe = new Recipe(t, 4, 0);
+            _ed.StartJunction(); Map.Focus(); UpdatePanels(); return;
+        }
+        if (t == ElementType.FilareAlberi) { _kind = 1; ChooseSub(2); return; }   // filare: una linea, gli alberi lungo l'interasse
         UpdatePanels();
     }
 
@@ -533,6 +660,7 @@ public partial class MainWindow : Window
     {
         2 => "Poligono",
         3 => "Poligoni esistenti",
+        4 => "Clic sulla mappa",
         _ => "Tracciato › " + (r.Sub == 4 ? "Due bordi" : r.Sub == 3 ? "Riempimento" : r.Sub == 2 ? "Interasse" : "Un bordo")
     };
 
@@ -541,6 +669,7 @@ public partial class MainWindow : Window
     {
         if (_lastRecipe is not { } r) return;
         ChooseType(r.Type);
+        if (r.Kind == 4 || r.Type == ElementType.FilareAlberi) return;
         if (r.Kind == 1) { _kind = 1; ChooseSub(Math.Max(1, r.Sub)); }
         else ChooseKind(r.Kind);
     }
@@ -609,6 +738,14 @@ public partial class MainWindow : Window
         {
             var p = _ed.Project;
             StatusText.Text = _ed.Message;
+            // un solo stato alla volta: una nuova selezione chiude l'aggiunta (se non si sta disegnando) e il fotoinserimento
+            object? selKey = (object?)_ed.Selected ?? (object?)_ed.SelectedMarking ?? (object?)_ed.SelectedDriveway ?? (object?)_ed.SelectedManeuver ?? _ed.SelectedSection;
+            if (selKey != null && !ReferenceEquals(selKey, _lastSelKey))
+            {
+                if (_addOpen && _ed.Mode == Mode.Idle && !_ed.HasPick) _addOpen = false;
+                if (PhotoHost.IsVisible) Avalonia.Threading.Dispatcher.UIThread.Post(ClosePhotoView);
+            }
+            _lastSelKey = selKey;
 
             // Guida: un riquadro alla volta ha la cornice verde
             bool hasData = _ed.Data != null;
@@ -630,6 +767,14 @@ public partial class MainWindow : Window
             SetActive(LayersCard, hasData && !_layersConfirmed);
             LayersBody.IsVisible = !_layersConfirmed;
             LayersSummary.IsVisible = EditLayersBtn.IsVisible = _layersConfirmed;
+            // confermati, i livelli di base stanno in fondo; mentre si scelgono i ruoli prendono tutta la colonna
+            LeftGrid.RowDefinitions[0].Height = _layersConfirmed || !LayersCard.IsVisible ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+            LeftGrid.RowDefinitions[1].Height = _layersConfirmed || !LayersCard.IsVisible ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+            HideRow.IsVisible = _layersConfirmed && !Map3D.IsVisible;
+            HideFeaturesBtn.IsChecked = _ed.Mode == Mode.HideFeatures;
+            int nHidden = _ed.Data?.Layers.Sum(l => l.HiddenCount) ?? 0;
+            HideFeaturesText.Text = _ed.Mode == Mode.HideFeatures ? "Fine" : nHidden > 0 ? $"Nascondi oggetti ({nHidden} nascosti)" : "Nascondi oggetti";
+            ShowAllFeaturesBtn.IsVisible = nHidden > 0;
             // elemento appena aggiunto: il riquadro si chiude (si riapre con il pulsante sulla mappa)
             if (p.Elements.Count > _lastElemCount && p.Elements.Count > 0)
             {
@@ -644,6 +789,8 @@ public partial class MainWindow : Window
                 if (p.Elements[^1].Mode == ElementMode.Polygon && p.Elements[^1].Type != ElementType.Indefinito) _lastPolyType = p.Elements[^1].Type;
             }
             _lastElemCount = p.Elements.Count;
+            // finita (o annullata) la modifica delle testate di un'intersezione, il riquadro si chiude
+            if (_junctionEdit && !_ed.PickingJunction) { _junctionEdit = false; _addOpen = false; _kind = 0; _typeChosen = false; _drawStarted = false; }
             // il riquadro resta aperto mentre si disegna; si apre con il pulsante sulla mappa
             if (draftingNow || _ed.Mode == Mode.Trace && _ed.DrawingElement) _addOpen = true;
             bool editingLine = _ed.Mode == Mode.EditLine;
@@ -683,15 +830,18 @@ public partial class MainWindow : Window
             if (editGroup) SaveGroupText.Text = $"Salva gruppo «{_ed.FindGroup(_ed.AssignGroup)!.Name}»";
             NewGroupFromSelBtn.IsVisible = AddToGroupBtn.IsVisible = groupSel;
             AddToGroupBtn.IsEnabled = p.Groups.Count > 0;
+            // cutter: in «modifica elemento» (elemento selezionato, anche mentre se ne modifica la linea o i variatori)
+            CutBtn.IsVisible = hasData && _layersConfirmed && !_addOpen && (_ed.Mode == Mode.Cut || _ed.Mode is Mode.Idle or Mode.EditLine or Mode.PickVar && Editor.CanCut(_ed.Selected) && _ed.MultiSel.Count == 0);
+            CutBtn.IsChecked = _ed.Mode == Mode.Cut;
             MapAddBtn.IsVisible = hasData && _layersConfirmed && !_addOpen && _ed.Mode == Mode.Idle && !groupSel && !editGroup && _ed.SelectedMarking == null && _ed.SelectedDriveway == null && _ed.SelectedManeuver == null && !_ed.HasPick;
-            MapDriveBtn.IsVisible = MapAddBtn.IsVisible;
+            MapDriveBtn.IsVisible = false;   // segnaletica e ingombri stanno nel riquadro «Aggiungi»
             // in basso a sinistra: che cosa mostrare (sempre, con i dati aperti e la mappa in 2D)
             ViewToggles.IsVisible = hasData && _layersConfirmed && !Map3D.IsVisible;
             foreach (var (ic, on) in new[] { (ShowGroupsIcon, Map.ShowGroups), (ShowLabelsIcon, Map.ShowLabels), (ShowSectionsIcon, Map.ShowSections), (ShowPhotosIcon, Map.ShowPhotoIcons) })
                 ic.Data = (Avalonia.Media.Geometry)this.FindResource(on ? "IconEye" : "IconEyeOff")!;
             ViewToggles.Margin = new Avalonia.Thickness(14, 0, 0, SectionPanel.IsVisible ? 334 : 14);
             Map.ScaleBarLift = ViewToggles.IsVisible && !SectionPanel.IsVisible ? 46 : 0;
-            MapSignBtn.IsVisible = MapAddBtn.IsVisible;
+            MapSignBtn.IsVisible = false;
             CreateAreaBtn.IsVisible = hasData && _layersConfirmed && _ed.Mode == Mode.Idle && _ed.HasPick && !groupSel && !editGroup;
             CreateAreaText.Text = _ed.PickType is { } ptt ? $"Crea {Element.TypeLabel(ptt).ToLowerInvariant()}" : "Crea elemento";
             if (CreateAreaBtn.IsVisible)
@@ -703,11 +853,12 @@ public partial class MainWindow : Window
             // tracciato / poligono: se si sta disegnando un poligono resta acceso «Poligono»
             if (_ed.Mode == Mode.Trace && _ed.DrawingElement) _kind = _ed.DraftPolygon ? 2 : 1;
             else if (draftingNow) _kind = _ed.DraftMode == ElementMode.Polygon ? 2 : 1;
-            bool addBusy = _ed.Mode == Mode.Trace && _ed.DrawingElement || draftingNow;
+            bool addBusy = _ed.Mode == Mode.Trace && _ed.DrawingElement || draftingNow || _ed.Mode == Mode.PlacePoint;
+            if (_ed.Mode == Mode.PlacePoint) { _kind = 4; _typeChosen = true; _chosenType = _ed.PointType; }
             // annullato il disegno (Esc) si torna alla scelta della modalità; il tipo resta
-            if (!addBusy && _ed.Mode == Mode.Idle && _drawStarted) { _drawStarted = false; if (_kind == 2) _kind = 0; else _sub = 0; }
+            if (!addBusy && _ed.Mode == Mode.Idle && _drawStarted) { _drawStarted = false; if (_kind == 4) { _kind = 0; _typeChosen = false; } else if (_kind == 2) _kind = 0; else _sub = 0; }
             if (addBusy && _kind == 1 && _sub == 0) _sub = _ed.DraftTwoLines ? 4 : _ed.DraftMode == ElementMode.Fill || _ed.DraftBounded ? 3 : _ed.DraftCentered ? 2 : 1;
-            if (addBusy && !_typeChosen) { _typeChosen = true; _drawStarted = true; _chosenType = _ed.DraftType; }
+            if (addBusy && !_typeChosen && _ed.Mode != Mode.PlacePoint) { _typeChosen = true; _drawStarted = true; _chosenType = _ed.DraftType; }
             // 1) tipo  2) tracciato o poligono  3) per il tracciato: bordo / interasse / riempimento
             TypeList.IsVisible = _addOpen && !_typeChosen && _ed.Mode == Mode.Idle;
             RepeatBtn.IsVisible = TypeList.IsVisible && _lastRecipe != null;
@@ -722,15 +873,25 @@ public partial class MainWindow : Window
             KindTrackBtn.IsChecked = _kind is 0 or 1; KindPolyBtn.IsChecked = _kind is 0 or 2; KindPickBtn.IsChecked = _kind is 0 or 3;
             bool chosen = _kind is 2 or 3 || (_kind == 1 && _sub > 0);
             PickOptions.IsVisible = _addOpen && _kind == 3;
+            JunctionOptions.IsVisible = _addOpen && _ed.PickingJunction;
+            if (JunctionOptions.IsVisible)
+            {
+                int nl = _ed.JunctionLegs.Count;
+                string? jerr = null;
+                bool ok = nl >= 2 && Junction.Ring(_ed.Project, _ed.JunctionLegs, out jerr) != null;
+                JunctionInfo.Text = nl == 0 ? "Nessuna testata scelta." : $"{nl} testat{(nl == 1 ? "a" : "e")} scelt{(nl == 1 ? "a" : "e")}" + (nl >= 2 && !ok ? " · " + jerr : "");
+                JunctionCreateBtn.IsEnabled = ok;
+                JunctionCreateText.Text = _ed.JunctionTarget != null ? "Aggiorna l'intersezione" : "Crea intersezione";
+            }
             if (PickOptions.IsVisible)
                 PickInfo.Text = !_ed.HasPick ? "Niente di scelto." : $"Scelti: {_ed.AreaParts.Count} poligon{(_ed.AreaParts.Count == 1 ? "o" : "i")} della mappa, {_ed.MultiSel.Count} element{(_ed.MultiSel.Count == 1 ? "o" : "i")}" + (_ed.PickBlocker() is { } why && why != "Niente di scelto." ? " · " + why : "");
             KindRow.IsVisible = _typeChosen && !chosen && _kind == 0;   // scelta la modalità, i due pulsanti spariscono (si torna indietro dal titolo)
             TrackOptions.IsVisible = _typeChosen && _kind == 1 && _sub == 0;
             AddSep0.IsVisible = AddCrumbTypeBtn.IsVisible = _typeChosen;
-            if (_typeChosen) AddCrumbTypeBtn.Content = Element.TypeLabel(addBusy ? _ed.DraftType : _chosenType);
-            AddTitle.Text = _typeChosen ? "Aggiungi" : "Aggiungi elemento";
+            if (_typeChosen) AddCrumbTypeBtn.Content = Element.TypeLabel(addBusy && _ed.Mode != Mode.PlacePoint ? _ed.DraftType : _chosenType);
+            AddTitle.Text = "Aggiungi";
             AddSep1.IsVisible = AddCrumbKindBtn.IsVisible = _kind != 0;
-            AddCrumbKindBtn.Content = _kind == 3 ? "Poligoni esistenti" : _kind == 2 ? "Poligono" : "Tracciato";
+            AddCrumbKindBtn.Content = _kind == 4 && _chosenType == ElementType.Intersezione ? "Testate" : _kind == 4 ? "Clic sulla mappa" : _kind == 3 ? "Poligoni esistenti" : _kind == 2 ? "Poligono" : "Tracciato";
             AddSep2.IsVisible = AddCrumbSubBtn.IsVisible = _kind == 1 && _sub > 0;
             AddCrumbSubBtn.Content = _sub == 4 ? "Due bordi" : _sub == 3 ? "Riempimento" : _sub == 2 ? "Interasse" : "Un bordo";
 
@@ -857,13 +1018,21 @@ public partial class MainWindow : Window
             // i riquadri di destra galleggiano sulla mappa e compaiono solo quando servono
             RightHintCard.IsVisible = false;
             RightPanel.IsVisible = (AddCard.IsVisible || SelPanel.IsVisible || EditLineCard.IsVisible || MarkCard.IsVisible || DriveCard.IsVisible || ManCard.IsVisible) && !Map3D.IsVisible;
+            // scelta del tipo e della modalità: il riquadro sta al centro; quando si disegna torna a destra
+            bool centerAdd = AddCard.IsVisible && !addBusy && _ed.Mode == Mode.Idle && _kind != 3
+                             && !SelPanel.IsVisible && !EditLineCard.IsVisible && !MarkCard.IsVisible && !DriveCard.IsVisible && !ManCard.IsVisible;
+            RightPanel.HorizontalAlignment = centerAdd ? Avalonia.Layout.HorizontalAlignment.Center : Avalonia.Layout.HorizontalAlignment.Right;
+            RightPanel.VerticalAlignment = centerAdd ? Avalonia.Layout.VerticalAlignment.Center : Avalonia.Layout.VerticalAlignment.Stretch;
+            RightPanel.Margin = centerAdd ? new Avalonia.Thickness(0, 12, 0, 64) : new Avalonia.Thickness(0, 12, 12, 64);
+            RightPanel.Width = centerAdd && TypeList.IsVisible ? 760 : 360;   // l'elenco di «Aggiungi» ha nomi lunghi
+            UpdateState();
             NoteTools.IsVisible = hasData;
             PenBtn.IsVisible = TextBtn.IsVisible = hasData && _layersConfirmed && !Map3D.IsVisible;
             // i pulsanti in basso a destra restano fermi: il riquadro di destra si ferma sopra di loro
             NoteTools.Margin = new Avalonia.Thickness(0, 0, 14, 14);   // il riquadro della sezione si apre sopra di loro
             RightHintText.Text = !hasData ? "Apri un progetto o un GeoPackage per iniziare."
                 : !_layersConfirmed ? "Conferma i livelli a sinistra: poi qui potrai aggiungere e modificare gli elementi."
-                : "Nessun elemento selezionato. Clicca un elemento sulla mappa o nell'elenco a sinistra per modificarlo, oppure premi «Aggiungi elemento».";
+                : "Nessun elemento selezionato. Clicca un elemento sulla mappa o nell'elenco a sinistra per modificarlo, oppure premi «Aggiungi».";
             bool leftOn = _ed.Data != null && _layersConfirmed;
             // una sezione aperta (dalla mappa o appena disegnata) mostra la scheda delle sezioni
             if (_ed.SelectedSection?.Id != _lastSecTab) { _lastSecTab = _ed.SelectedSection?.Id; if (_lastSecTab != null) _leftTab = 2; }
@@ -887,7 +1056,7 @@ public partial class MainWindow : Window
                 int ti = undef ? Element.Choosable.Length : Array.IndexOf(Element.Choosable, s.Type);
                 if (SelTypeCombo.SelectedIndex != ti) SelTypeCombo.SelectedIndex = ti;
                 // titolo: come è disegnato l'elemento
-                SelTitle.Text = s.Mode switch
+                SelTitle.Text = s.IsJunction ? "Intersezione  ›  Testate" : s.IsPoint ? (s.Type == ElementType.Rotatoria ? "Rotatoria  ›  Centro e raggi" : "Albero  ›  Punto") : s.Mode switch
                 {
                     ElementMode.Polygon => "Poligono",
                     ElementMode.Fill => s.TwoLines ? "Tracciato  ›  Due bordi" : "Tracciato  ›  Riempimento",
@@ -901,13 +1070,21 @@ public partial class MainWindow : Window
                 int gi = s.Group == 0 ? 0 : p.Groups.FindIndex(g => g.Id == s.Group) + 1;
                 if (SelGroupCombo.SelectedIndex != gi) SelGroupCombo.SelectedIndex = gi;
                 DividerPanel.IsVisible = s.SupportsDividers;
-                StallPanel.IsVisible = s.Type == ElementType.Parcheggio && s.Mode == ElementMode.Offset;
+                StallPanel.IsVisible = s.IsParking && s.Mode == ElementMode.Offset;
                 if (StallPanel.IsVisible)
                 {
                     StallCheck.IsChecked = s.StallLines;
-                    StallLenBox.Value = (decimal)Math.Round(s.StallLength, 2);
+                    bool filare = s.Type == ElementType.Parcheggio;
+                    StallLenLabel.Text = filare ? "Lunghezza degli stalli (m)" : "Larghezza degli stalli (m)";
+                    StallLenBox.Value = (decimal)Math.Round(filare ? s.StallLength : s.StallWidth, 2);
                     StallLenBox.IsEnabled = s.StallLines;
-                    int ns = s.HasStalls ? (int)Math.Floor((PL.Length(s.Guide) - 0.5) / s.StallLength) + 1 : 0;
+                    StallAngleRow.IsVisible = s.Type == ElementType.ParcheggioLisca;
+                    StallAngleBox.Value = (decimal)Math.Round(s.StallAngle);
+                    StallColorRow.IsEnabled = s.StallLines;
+                    StallBlueBtn.IsChecked = s.StallColor == StallColor.Blu;
+                    StallWhiteBtn.IsChecked = s.StallColor == StallColor.Bianco;
+                    StallYellowBtn.IsChecked = s.StallColor == StallColor.Giallo;
+                    int ns = s.StallCount;
                     StallInfo.Text = s.StallLines ? $"circa {ns} stalli lungo {M(s.Metrics.Length)}" : "";
                     StallInfo.IsVisible = s.StallLines;
                 }
@@ -917,7 +1094,26 @@ public partial class MainWindow : Window
                 if (s.HasHeight) HeightBox.Value = (decimal)Math.Round(s.Height, 2);
                 OneWayPanel.IsVisible = s.SupportsOneWay;
                 OneWayCheck.IsChecked = s.OneWay;
-                OptNone.IsVisible = !DividerPanel.IsVisible && !StallPanel.IsVisible && !HeightPanel.IsVisible && !SepPanel.IsVisible && !OneWayPanel.IsVisible;
+                KeepTreesCheck.IsVisible = s.Type == ElementType.Aiuola;
+                KeepTreesCheck.IsChecked = s.KeepTrees;
+                TreePanel.IsVisible = s.IsTree;
+                if (s.IsTree)
+                {
+                    TreeHeightBox.Value = (decimal)Math.Round(s.TreeHeight, 1);
+                    TreeSpacingRow.IsVisible = s.Type == ElementType.FilareAlberi;
+                    TreeSpacingBox.Value = (decimal)Math.Round(s.TreeSpacing, 1);
+                    int nt = s.TreePositions().Count;
+                    TreeInfo.Text = s.Type == ElementType.FilareAlberi ? $"{nt} alberi lungo {M(s.Metrics.Length)}, uno ogni {M(nt > 1 ? s.Metrics.Length / (nt - 1) : 0)}" : "";
+                    TreeInfo.IsVisible = s.Type == ElementType.FilareAlberi;
+                }
+                RoundPanel.IsVisible = s.Type == ElementType.Rotatoria;
+                if (RoundPanel.IsVisible)
+                {
+                    InnerRadiusBox.Maximum = (decimal)Math.Max(0, s.Width - 2.5);
+                    InnerRadiusBox.Value = (decimal)Math.Round(s.IslandRadius, 1);
+                    RoundInfo.Text = $"Anello largo {M(s.Radius - s.IslandRadius)}, diametro esterno {M(2 * s.Radius)}. Sulla mappa: trascina il centro per spostarla, il cerchio esterno o quello dell'isola per cambiare i raggi.";
+                }
+                OptNone.IsVisible = !DividerPanel.IsVisible && !StallPanel.IsVisible && !HeightPanel.IsVisible && !SepPanel.IsVisible && !OneWayPanel.IsVisible && !TreePanel.IsVisible && !RoundPanel.IsVisible && !KeepTreesCheck.IsVisible;
                 if (s.SupportsDividers)
                 {
                     int nd = s.EffectiveDividers;
@@ -928,7 +1124,9 @@ public partial class MainWindow : Window
                 }
                 var own = s.Base.Kind == EdgeKind.Road && p.FindEdge(s.Base.Id) is { } be && be.Owner == s.Id ? be : null;
                 var follows = own?.Anchors?.Where(x => x.El >= 0).Select(x => p.Find(x.El)?.Name).Where(n => n != null).Distinct().ToList();
-                AttachText.Text = s.Mode == ElementMode.Polygon
+                AttachText.Text = s.IsJunction ? $"Intersezione · unisce {s.Legs.Count} testate: " + string.Join(", ", s.Legs.Select(l => p.Find(l.El)?.Name ?? "?").Distinct()) + " · segue le corsie quando cambiano"
+                    : s.IsPoint ? $"{Element.TypeLabel(s.Type)} · centro in E {s.Center.X + (_ed.Data?.Origin.X ?? 0):0.00}  N {s.Center.Y + (_ed.Data?.Origin.Y ?? 0):0.00} · trascina il centro sulla mappa per spostarlo"
+                    : s.Mode == ElementMode.Polygon
                     ? $"{Element.TypeLabel(s.Type)} · poligono di {s.Polygon.Count} vertici" + (follows is { Count: > 0 } ? " · segue " + string.Join(", ", follows) : "")
                     : own != null
                     ? $"{Element.TypeLabel(s.Type)} · disegnato dal{(s.Centered ? "l'interasse" : " bordo")} ({M(PL.Length(own.Points))})"
@@ -938,7 +1136,8 @@ public partial class MainWindow : Window
                 EditSelLineBtn.IsVisible = own != null || (s.TwoLines && _ed.EditableLine() != null);
                 EditSelLine2Btn.IsVisible = false;   // le due linee si modificano insieme
                 bool baseRight = _ed.BaseIsRight(s) ?? true;
-                EditSelLineText.Text = s.TwoLines ? "Modifica le linee" : "Modifica la linea";
+                EditSelLineText.Text = s.IsJunction ? "Cambia le testate" : s.TwoLines ? "Modifica le linee" : "Modifica la linea";
+                if (s.IsJunction) EditSelLineBtn.IsVisible = true;
                 EditSelLine2Text.Text = baseRight ? "Linea sinistra" : "Linea destra";
                 var tk = Editor.KindOf(s);
                 ConvPanel.IsVisible = tk != Editor.TrackKind.None && s.Error == null;
@@ -946,15 +1145,19 @@ public partial class MainWindow : Window
                 ConvTwoBtn.IsVisible = tk != Editor.TrackKind.TwoBorders;
                 PairRow(ConvRow, ConvOneBtn, ConvTwoBtn);
                 PairRow(EditLineRow, EditSelLineBtn, EditSelLine2Btn);
-                ToPolygonBtn.IsVisible = s.Mode != ElementMode.Polygon;
-                AlongPanel.IsVisible = _ed.CanAddAlongside;
-                SelRangeLabel.IsVisible = SelRangeGrid.IsVisible = own == null;
+                ToPolygonBtn.IsVisible = s.Mode != ElementMode.Polygon && !s.IsTree;
+                if (s.IsPoint) { EditSelLineBtn.IsVisible = false; PairRow(EditLineRow, EditSelLineBtn, EditSelLine2Btn); }
+                if (s.IsTree) { ConvPanel.IsVisible = false; }
+                AlongPanel.IsVisible = _ed.CanAddAlongside && !s.IsTree && !s.IsPoint;
+                SelRangeLabel.IsVisible = SelRangeGrid.IsVisible = own == null && !s.IsJunction;
                 FlipSelBtn.IsVisible = !s.Centered && s.Mode == ElementMode.Offset;
                 ReverseSelBtn.IsVisible = s.Mode != ElementMode.Polygon;
                 PairRow(LineBtns, FlipSelBtn, ReverseSelBtn);
                 PairRow(EndBtns, ToPolygonBtn, DeleteBtn);
                 SelError.IsVisible = s.Error != null; SelError.Text = s.Error;
-                SelWidthPanel.IsVisible = s.Mode == ElementMode.Offset && !s.IsBounded;
+                SelWidthPanel.IsVisible = s.Mode == ElementMode.Offset && !s.IsBounded || s.IsPoint;
+                SelWidthLabel.Text = s.IsTree ? "Diametro della chioma (m)" : s.Type == ElementType.Rotatoria ? "Raggio esterno (m)" : "Larghezza (m)";
+                SmoothRow.IsVisible = !s.IsPoint && !s.IsTree;
                 SelBoundsNote.IsVisible = s.IsBounded;
                 if (s.IsBounded)
                     SelBoundsNote.Text = "Riempimento: la larghezza la danno i bordi a cui si allinea. A destra: "
@@ -963,7 +1166,7 @@ public partial class MainWindow : Window
                         + ". Se quegli elementi cambiano, il riempimento li segue; «Modifica la linea» sposta l'interasse.";
                 UpdateVariators(s);
                 TabVarText.Text = $"Variatori ({s.Variators.Count})";
-                bool canVar = s.Mode == ElementMode.Offset;
+                bool canVar = s.Mode == ElementMode.Offset && !s.IsTree;
                 VarNotAvail.IsVisible = !canVar; VarPanel.IsVisible = canVar;
                 if (_ed.Mode == Mode.PickVar && _selTab != 2) SetSelTab(2);
                 SelWidthBox.Value = (decimal)Math.Round(s.Width, 2);
@@ -1142,6 +1345,7 @@ public partial class MainWindow : Window
                 if (dto.LayerRoles.TryGetValue(l.Name, out var r)) l.Role = r;
                 l.Visible = !dto.HiddenLayers.Contains(l.Name);
             }
+            d.ApplyHidden(dto.HiddenFeatures);
             AttachLayers(d);
             LayersList.ItemsSource = null;
             // un progetto salvato ha già i livelli impostati: il riquadro resta chiuso (si riapre con «Modifica»)
@@ -1153,7 +1357,7 @@ public partial class MainWindow : Window
             _projectPath = path; MarkSaved(); ResetHistory();
             RecentFiles.Add(path, "progetto");
             _lastElemCount = _ed.Project.Elements.Count;
-            _ed.Message = $"Progetto aperto: {_ed.Project.Elements.Count} elementi. Seleziona un elemento per modificarlo o premi «Aggiungi elemento».";
+            _ed.Message = $"Progetto aperto: {_ed.Project.Elements.Count} elementi. Seleziona un elemento per modificarlo o premi «Aggiungi».";
             _ed.NotifyAll();
             Map.InvalidateBackground();
             WatchProject(path);
@@ -1337,9 +1541,10 @@ public partial class MainWindow : Window
         Map3D.IsVisible = on;
         Map.IsHitTestVisible = !on;
         View3DBtn.Content = on ? "2D" : "3D";
+        UpdateState();
         ToolTip.SetTip(View3DBtn, on ? "Torna alla mappa 2D" : "Vista 3D della mappa");
         View3DBtn.Classes.Set("accent", on);
-        _ed.Message = on ? "Vista 3D: trascina per ruotare, tasto destro per spostare, rotella per avvicinare. Gli edifici davanti al progetto si nascondono da soli." : "";
+        _ed.Message = on ? "Vista 3D: trascina per ruotare, tasto destro per spostare, rotella per avvicinare. «Nascondi automaticamente edifici» toglie quelli davanti al progetto." : "";
         _ed.NotifyAll();
         if (on) Map3D.Focus(); else Map.Focus();
     }
@@ -1459,6 +1664,11 @@ public partial class MainWindow : Window
         if (!File.Exists(r.Path)) { Fail($"Non trovo la foto «{r.Path}»."); r.Missing = true; UpdatePhotoList(); return; }
         if (_ed.Mode != Mode.Idle) { if (_ed.Mode == Mode.Trace) _ed.TraceCancel(); else if (_ed.Mode == Mode.EditLine) _ed.FinishEditLine(); else _ed.CancelDraft(); }
         ClosePhotoView();
+        // il fotoinserimento è uno stato a sé: si chiudono l'aggiunta e le selezioni
+        _addOpen = false;
+        _ed.Selected = null; _ed.SelectedSection = null; _ed.SelectedMarking = null; _ed.SelectedDriveway = null; _ed.SelectedManeuver = null; _ed.ClearPick();
+        _lastSelKey = null;
+        _ed.NotifyAll();
         var v = new PhotoView(_ed);
         _photoView = v; _photoRef = r;
         // se nel fotoinserimento si apre un'altra foto, diventa un altro fotoinserimento del progetto
@@ -1471,7 +1681,7 @@ public partial class MainWindow : Window
         v.CloseRequested += ClosePhotoView;
         PhotoHost.Child = v;
         PhotoHost.IsVisible = true;
-        _photoSig = ""; UpdatePhotoList();
+        _photoSig = ""; UpdatePhotoList(); UpdateState();
         await v.OpenPhoto(r.Path);
         v.Focus();
     }
@@ -1484,7 +1694,7 @@ public partial class MainWindow : Window
         PhotoHost.Child = null; PhotoHost.IsVisible = false;
         _photoView = null; _photoRef = null;
         if (r != null && _ed.Data != null) ProjectFile.RefreshPhoto(r, _ed.Data.Origin);
-        _photoSig = ""; UpdatePhotoList();
+        _photoSig = ""; UpdatePhotoList(); UpdateState();
         Map.InvalidateVisual(); Map.Focus();
     }
 
@@ -1900,9 +2110,87 @@ public partial class MainWindow : Window
     }
 
 
+    /// <summary>Esporta l'inquadratura della vista 3D per Blender e, se Blender c'è, lo apre con la scena pronta.</summary>
+    async Task ExportBlender()
+    {
+        if (BlenderJob() is not { } job) return;
+        var dirs = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Dove salvo la cartella per Blender? Verrà creata «CicloDraft-Blender»", AllowMultiple = false });
+        if (dirs.Count == 0 || dirs[0].TryGetLocalPath() is not { } parent) return;
+        var dest = ProjectPackage.FreeFolder(parent, "CicloDraft-Blender");
+        _ed.Message = "Preparo la scena per Blender…"; _ed.NotifyAll();
+        try
+        {
+            await Task.Run(() => job.export(dest));
+            var blender = BlenderExport.FindBlender();
+            if (blender != null)
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(blender) { ArgumentList = { "--python", Path.Combine(dest, "scena.py") }, WorkingDirectory = dest, UseShellExecute = false });
+                Ok($"Scena per Blender in {dest}: apro Blender (premi F12 per il render). La prossima volta basta aprire scena.blend.");
+            }
+            else Ok($"Scena per Blender in {dest}. Blender non è installato in una cartella nota: installalo da blender.org e fai doppio clic su «Apri in Blender.bat» (o apri scena.py nella scheda Scripting).");
+        }
+        catch (Exception ex) { Fail("Esportazione per Blender non riuscita: " + ex.Message); }
+    }
+
+    /// <summary>Scena dell'inquadratura per Blender: come scriverla in una cartella e la camera.</summary>
+    (Action<string> export, BlenderExport.Camera cam)? BlenderJob()
+    {
+        if (Map3D.BlenderSetup(1920) is not { } bs || _ed.Data is not { } data) return null;
+        var o = new Export3DOptions { Textures = true, Buildings = true, Trees = true, StreetLights = true, BikeSymbols = true, Ground = true, HiddenBuildings = bs.hidden };
+        return (dir => BlenderExport.Write(dir, bs.copy, data, o, bs.users ? View3D.UsersForVr(bs.copy) : null, bs.cam), bs.cam);
+    }
+
+    VrWindow? _vrWin;
+    /// <summary>Visore VR: una sola finestra (che tiene acceso il server) alla volta.</summary>
+    void OpenVr()
+    {
+        if (_ed.Data == null) { Fail("Apri prima un GeoPackage."); return; }
+        if (_vrWin != null) { _vrWin.Activate(); return; }
+        _vrWin = new VrWindow(_ed, () => (Map.ViewCenter, Map.ViewUp));
+        _vrWin.Closed += (_, _) => _vrWin = null;
+        _vrWin.Show(this);
+    }
+
+    object? _lastSelKey;
+
+    /// <summary>Stato della finestra principale (in basso al centro): da qui dipendono i pulsanti di contesto. Uno solo alla volta.</summary>
+    void UpdateState()
+    {
+        bool hasData = _ed.Data != null;
+        bool placing = _ed.Mode is Mode.Trace or Mode.PlacePoint or Mode.PickBase or Mode.PickRange or Mode.SetWidth or Mode.PickOther or Mode.PickBounds
+                       or Mode.PlaceMarking or Mode.PlaceDriveway or Mode.PlaceManeuver;
+        bool editGroup = hasData && _ed.FindGroup(_ed.AssignGroup) != null;
+        (string text, string color) st =
+            !hasData ? ("nessun progetto", "#FF7D8593")
+            : !_layersConfirmed ? ("modifica livelli", "#FFFFB547")
+            : PhotoHost.IsVisible ? ("edit fotoinserimento", "#FFC792EA")
+            : Map3D.IsVisible ? ("vista 3D", "#FF7D8593")
+            : _ed.Mode == Mode.HideFeatures ? ("nascondi oggetti", "#FFFF6B6B")
+            : _ed.Mode == Mode.Cut ? ("taglio elemento", "#FFE5484D")
+            : _ed.Mode == Mode.PickSection || _ed.SelectedSection != null ? ("edit sezione", "#FFFFB547")
+            : _addOpen || placing || _ed.HasPick ? ("aggiunta elemento", "#FF2FCB79")
+            : _ed.Mode is Mode.EditLine or Mode.PickVar || _ed.Selected != null || _ed.SelectedMarking != null || _ed.SelectedDriveway != null || _ed.SelectedManeuver != null ? ("modifica elemento", "#FF4CC2FF")
+            : editGroup ? ("modifica gruppo", "#FF4CC2FF")
+            : _ed.GroupSel.Count > 0 ? ("selezione multipla", "#FF4CC2FF")
+            : ("navigazione", "#FF7D8593");
+        StateText.Text = "Stato: " + st.text;
+        StateDot.Fill = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse(st.color));
+    }
+
+    bool _junctionEdit;
+
+    /// <summary>«Cambia le testate» di un'intersezione: il riquadro Aggiungi mostra la scelta delle testate.</summary>
+    void OpenAddPanelForJunction()
+    {
+        if (Map3D.IsVisible) Toggle3D();
+        _junctionEdit = true; _addOpen = true; _lastElemCount = _ed.Project.Elements.Count; UpdatePanels();
+    }
+
     void OpenAddCard()
     {
         if (Map3D.IsVisible) Toggle3D();
+        ClosePhotoView();
+        _ed.SelectedSection = null; _ed.SelectedMarking = null; _ed.SelectedDriveway = null; _ed.SelectedManeuver = null; _ed.ClearPick();
         _kind = 0; _sub = 0; ResetTypeStep();
         _addOpen = true; _lastElemCount = _ed.Project.Elements.Count; _ed.Select(null); UpdatePanels();
     }
@@ -2215,7 +2503,7 @@ public partial class MainWindow : Window
     /// <summary>Se il progetto è cambiato (e non si sta disegnando), la versione precedente va nella cronologia.</summary>
     void RecordHistory()
     {
-        if (_restoring || _ed.Data == null || _ed.Mode != Mode.Idle) return;
+        if (_restoring || _ed.Data == null || _ed.Mode is not (Mode.Idle or Mode.HideFeatures)) return;
         var snap = Snapshot();
         if (_histSnap == null) { _histSnap = snap; UpdateUndoMenu(); return; }
         if (snap == _histSnap) return;
@@ -2229,7 +2517,7 @@ public partial class MainWindow : Window
     public void Undo()
     {
         if (_ed.Data == null) return;
-        if (_ed.Mode != Mode.Idle) { CancelCurrent(); return; }   // prima si annulla il disegno in corso
+        if (_ed.Mode is not (Mode.Idle or Mode.HideFeatures)) { CancelCurrent(); return; }   // prima si annulla il disegno in corso (nascondendo oggetti si annulla l'ultimo)
         RecordHistory();
         if (_undo.Count == 0) { _ed.Message = "Niente da annullare."; _ed.NotifyAll(); return; }
         _redo.Add(_histSnap!);
@@ -2258,6 +2546,14 @@ public partial class MainWindow : Window
         else _ed.CancelDraft();
     }
 
+    static bool SameHidden(Dictionary<string, List<string>>? a, Dictionary<string, List<string>>? b)
+    {
+        if ((a?.Count ?? 0) != (b?.Count ?? 0)) return false;
+        if (a == null || b == null) return true;
+        foreach (var (k, v) in a) if (!b.TryGetValue(k, out var w) || !v.OrderBy(x => x).SequenceEqual(w.OrderBy(x => x))) return false;
+        return true;
+    }
+
     /// <summary>Rimette il progetto com'era in quella copia, tenendo selezionato (se c'è ancora) lo stesso elemento o la stessa sezione.</summary>
     void Restore(string json)
     {
@@ -2274,6 +2570,7 @@ public partial class MainWindow : Window
                 if (dto.LayerRoles.TryGetValue(l.Name, out var r)) l.Role = r;
                 l.Visible = !dto.HiddenLayers.Contains(l.Name);
             }
+            if (!SameHidden(d.HiddenFeatures(), dto.HiddenFeatures)) d.ApplyHidden(dto.HiddenFeatures);
             _ed.Project = proj;
             _ed.ClearPick();
             _ed.Selected = selId is { } si ? proj.Find(si) : null;

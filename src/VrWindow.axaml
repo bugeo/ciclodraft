@@ -1,0 +1,61 @@
+﻿<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CicloDraft.VrWindow"
+        Title="CicloDraft · Visore VR"
+        Width="520" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel>
+    <Border Background="{StaticResource RailBackground}" Padding="16,12">
+      <StackPanel Spacing="2">
+        <TextBlock Text="Visore VR (Meta Quest)" FontWeight="SemiBold" FontSize="15" />
+        <TextBlock Text="Il progetto in 3D nel browser del visore, via Wi-Fi: cammini per la strada a grandezza naturale" Foreground="{StaticResource TextSecondary}" FontSize="12" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="section">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="step" Text="SCENA" />
+        <StackPanel Orientation="Horizontal" Spacing="16">
+          <CheckBox x:Name="BuildingsCheck" FontSize="12" IsChecked="True" Content="Edifici" />
+          <CheckBox x:Name="FacadesCheck" FontSize="12" IsChecked="True" Content="Facciate" />
+          <CheckBox x:Name="UsersCheck" FontSize="12" IsChecked="True" Content="Persone e veicoli" />
+          <CheckBox x:Name="TreesCheck" FontSize="12" IsChecked="True" Content="Alberi" />
+        </StackPanel>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBlock Classes="k" TextWrapping="Wrap" Text="Edifici e alberi entro (m dal progetto; 0 = tutti)" VerticalAlignment="Center" />
+          <NumericUpDown x:Name="RadiusBox" Grid.Column="1" Width="120" Value="250" Minimum="0" Maximum="5000" Increment="50" FormatString="0" FontSize="12" />
+        </Grid>
+        <TextBlock Classes="note" TextWrapping="Wrap" Text="Si parte dal centro della mappa, guardando verso l'alto dello schermo. Il visore ha meno potenza del PC: con molti edifici tieni il raggio basso." />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="section">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="step" Text="NEL VISORE" />
+        <TextBlock x:Name="AddrLabel" Classes="k" Text="Apri il browser del visore e scrivi questo indirizzo:" />
+        <Border Background="{StaticResource CardBackground}" CornerRadius="8" Padding="12,10">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <SelectableTextBlock x:Name="AddrText" Text="—" FontSize="22" FontWeight="SemiBold" FontFamily="Consolas, Menlo, monospace" VerticalAlignment="Center" />
+            <Button x:Name="CopyBtn" Grid.Column="1" Content="Copia" />
+          </Grid>
+        </Border>
+        <TextBlock x:Name="OtherAddr" Classes="note" TextWrapping="Wrap" IsVisible="False" />
+        <TextBlock Classes="note" TextWrapping="Wrap" xml:space="preserve">1. Visore e PC devono essere sulla stessa rete Wi-Fi. La prima volta Windows chiede se permettere a CicloDraft le connessioni: consenti le reti private.
+2. Il browser avvisa che la connessione non è privata (il certificato è creato da CicloDraft): «Avanzate» → «Continua». Si fa una volta sola.
+3. Quando la scena è caricata premi «Entra in VR».
+Comandi: levetta sinistra per camminare (grip per correre), levetta destra per girare e salire, grilletto destro per il teletrasporto, A per tornare alla partenza, B per la vista dall'alto.</TextBlock>
+      </StackPanel>
+    </Border>
+
+    <Border Padding="14,12">
+      <StackPanel Spacing="8">
+        <TextBlock x:Name="StatusText" Classes="note" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+          <Button x:Name="CloseBtn" Content="Chiudi e ferma" />
+          <Button x:Name="SiteBtn" Content="Salva per un sito…" ToolTip.Tip="Salva la scena in una cartella da caricare su un sito https (GitHub Pages, Netlify…): poi nel visore basta l'indirizzo del sito" />
+          <Button x:Name="SendBtn" Content="Invia le modifiche al visore" Classes="accent" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</Window>

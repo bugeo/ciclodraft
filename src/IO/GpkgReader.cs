@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using CicloDraft.Geometry;
 using Microsoft.Data.Sqlite;
@@ -30,6 +30,42 @@ public class GpkgLayer : INotifyPropertyChanged
     /// <summary>Punti (es. alberi), coordinate locali.</summary>
     public List<V2> Points { get; } = new();
     public bool IsTrees => GpkgReader.IsTreeName(Name);
+
+    // ── oggetti nascosti a uno a uno (un albero, un edificio…): Rings, Polys e Points contengono solo quelli visibili ──
+    List<Ring>? _allRings; List<LocalPolygon>? _allPolys; List<V2>? _allPoints;
+    public IReadOnlyList<Ring> AllRings => _allRings ?? Rings;
+    public IReadOnlyList<LocalPolygon> AllPolys => _allPolys ?? Polys;
+    public IReadOnlyList<V2> AllPoints => _allPoints ?? Points;
+    /// <summary>Chiavi degli oggetti nascosti (posizione assoluta arrotondata al centimetro: resta valida riaprendo il file).</summary>
+    public HashSet<string> HiddenKeys { get; private set; } = new();
+    public int HiddenCount => HiddenKeys.Count;
+
+    public static string PointKey(V2 local, V2 origin) => FormattableString.Invariant($"p:{local.X + origin.X:0.00}_{local.Y + origin.Y:0.00}");
+    public static string PolyKey(LocalPolygon p, V2 origin) { var c = p.Poly.ExteriorRing.Centroid; return FormattableString.Invariant($"g:{c.X + origin.X:0.00}_{c.Y + origin.Y:0.00}"); }
+    public static string RingKey(Ring r, V2 origin) { double x = 0, y = 0; foreach (var q in r.Pts) { x += q.X; y += q.Y; } int n = Math.Max(1, r.Pts.Count); return FormattableString.Invariant($"r:{x / n + origin.X:0.00}_{y / n + origin.Y:0.00}"); }
+
+    /// <summary>Nasconde gli oggetti con quelle chiavi (e rimette gli altri). Gli anelli di un poligono nascosto spariscono con lui.</summary>
+    public void SetHidden(IEnumerable<string> keys, V2 origin)
+    {
+        _allRings ??= new List<Ring>(Rings); _allPolys ??= new List<LocalPolygon>(Polys); _allPoints ??= new List<V2>(Points);
+        HiddenKeys = new HashSet<string>(keys);
+        Points.Clear(); Points.AddRange(_allPoints.Where(p => !HiddenKeys.Contains(PointKey(p, origin))));
+        Polys.Clear(); Polys.AddRange(_allPolys.Where(p => !HiddenKeys.Contains(PolyKey(p, origin))));
+        var hiddenPolys = _allPolys.Where(p => HiddenKeys.Contains(PolyKey(p, origin))).Select(p => p.Poly).ToList();
+        bool OfHidden(Ring r)
+        {
+            if (r.Pts.Count == 0) return false;
+            foreach (var hp in hiddenPolys)
+            {
+                var env = hp.EnvelopeInternal;
+                if (r.Box.MinX < env.MinX - 0.02 || r.Box.MaxX > env.MaxX + 0.02 || r.Box.MinY < env.MinY - 0.02 || r.Box.MaxY > env.MaxY + 0.02) continue;
+                var pt = hp.Factory.CreatePoint(new NetTopologySuite.Geometries.Coordinate(r.Pts[0].X, r.Pts[0].Y));
+                if (hp.Boundary.Distance(pt) < 0.02) return true;
+            }
+            return false;
+        }
+        Rings.Clear(); Rings.AddRange(_allRings.Where(r => !HiddenKeys.Contains(RingKey(r, origin)) && !OfHidden(r)));
+    }
     /// <summary>Colonna con l'altezza degli edifici, se trovata.</summary>
     public string? HeightColumn { get; set; }
     public BBox Box = BBox.Empty;
@@ -40,8 +76,11 @@ public class GpkgLayer : INotifyPropertyChanged
     public int Role
     {
         get => _role;
-        set { if (_role != value) { _role = value; OnChanged(); } }
+        set { if (_role != value) { _role = value; OnChanged(); OnChanged(nameof(Special)); } }
     }
+
+    /// <summary>Ruolo «attivo» (muri, marciapiedi, edifici 3D): nell'elenco dei livelli il riquadro è più chiaro.</summary>
+    public bool Special => _role is 1 or 2 or 4;
 
     bool _visible = true;
     /// <summary>Disegnato sulla mappa (il ruolo resta valido anche se il livello è nascosto alla vista).</summary>
@@ -69,6 +108,26 @@ public class GpkgData
     public string SrsDefinition = "";
     /// <summary>Coordinate geografiche: centro e fattori della proiezione locale in metri.</summary>
     public double GeoLon0, GeoLat0, GeoKx, GeoKy;
+    /// <summary>Cresce a ogni oggetto nascosto o rimesso (la vista 3D si ricalcola).</summary>
+    public int HiddenVersion;
+
+    /// <summary>Applica gli oggetti nascosti salvati nel progetto (livello → chiavi).</summary>
+    public void ApplyHidden(Dictionary<string, List<string>>? hidden)
+    {
+        foreach (var l in Layers)
+        {
+            var keys = hidden != null && hidden.TryGetValue(l.Name, out var k) ? k : new List<string>();
+            if (keys.Count == 0 && l.HiddenCount == 0) continue;
+            l.SetHidden(keys, Origin);
+        }
+        HiddenVersion++;
+    }
+
+    public Dictionary<string, List<string>>? HiddenFeatures()
+    {
+        var d = Layers.Where(l => l.HiddenCount > 0).ToDictionary(l => l.Name, l => l.HiddenKeys.OrderBy(x => x).ToList());
+        return d.Count == 0 ? null : d;
+    }
 
     public IEnumerable<(GpkgLayer layer, int idx, Ring ring)> RingsWithRole(params LayerRole[] roles)
     {

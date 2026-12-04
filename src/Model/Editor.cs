@@ -3,7 +3,7 @@ using CicloDraft.IO;
 
 namespace CicloDraft.Model;
 
-public enum Mode { Idle, Trace, PickBase, PickRange, SetWidth, PickOther, EditLine, PickVar, PickSection, PlaceMarking, PlaceDriveway, PlaceManeuver, PickBounds }
+public enum Mode { Idle, Trace, PickBase, PickRange, SetWidth, PickOther, EditLine, PickVar, PickSection, PlaceMarking, PlaceDriveway, PlaceManeuver, PickBounds, PlacePoint, HideFeatures, Cut }
 
 /// <summary>Punto agganciato: su un muro/livello dei dati (Layer, Ring) oppure su una linea del progetto (Line, Key).</summary>
 public record SnapInfo(V2 P, GpkgLayer? Layer, int Ring, double RingStation, bool Vertex, Ring? Line = null, string? Key = null)
@@ -232,6 +232,7 @@ public partial class Editor
     /// <summary>Linea modificabile ora: quella appena disegnata (in anteprima) o quella dell'elemento selezionato.</summary>
     public RoadEdge? EditableLine()
     {
+        if (Mode == Mode.Idle && Selected is { IsPoint: true } or { IsJunction: true }) return null;   // albero e rotatoria si spostano con le maniglie, l'intersezione cambia le testate
         if (Mode == Mode.SetWidth && DraftBase is { Kind: EdgeKind.Road } db && Project.FindEdge(db.Id) is { Owner: -2 } d) return d;
         if (Mode == Mode.Idle && EditOtherLine && Selected is { TwoLines: true, Other: { Kind: EdgeKind.Road } o2 } s2 && Project.FindEdge(o2.Id) is { } e2 && e2.Owner == s2.Id) return e2;
         if (Mode == Mode.Idle && Selected is { } s && s.Base.Kind == EdgeKind.Road && Project.FindEdge(s.Base.Id) is { } e && e.Owner == s.Id) return e;
@@ -651,7 +652,7 @@ public partial class Editor
         {
             Type = t, Mode = ElementMode.Offset, Base = new EdgeRef(EdgeKind.Road, edge.Id),
             Start = 0, End = PL.Length(edge.Points), ToEnd = true, Side = dir,
-            Width = Element.DefaultWidth(t), Smooth = 0, Name = Project.NewName(t)
+            Width = Element.DefaultWidth(t), Smooth = 0, Name = Project.NewName(t), OneWay = t == ElementType.Corsia
         };
         ne.Id = Project.NextId++;
         edge.Owner = ne.Id; edge.Name = "Linea di " + ne.Name;
@@ -1076,7 +1077,7 @@ public partial class Editor
             TwoLines = DraftTwoLines && DraftMode == ElementMode.Fill,
             Centered = DraftMode == ElementMode.Offset && DraftCentered && DraftBase is { Kind: EdgeKind.Road } bb && Project.FindEdge(bb.Id) is { Owner: -2 },
             ToEnd = Math.Max(DraftStart, DraftEnd) >= DraftBaseLength - 0.01,
-            Name = Project.NewName(DraftType)
+            Name = Project.NewName(DraftType), OneWay = DraftType == ElementType.Corsia
         };
         Project.Build(Preview);
     }
@@ -1104,6 +1105,9 @@ public partial class Editor
         if (Mode == Mode.PickSection) { Mode = Mode.Idle; SectionA = null; Message = "Sezione annullata."; }
         if (Mode == Mode.PlaceMarking) { Mode = Mode.Idle; CrossPts.Clear(); Message = "Segnaletica annullata."; }
         if (Mode == Mode.PlaceDriveway) { Mode = Mode.Idle; DrivewayPts.Clear(); Message = "Passo carraio annullato."; }
+        if (Mode == Mode.PlacePoint) { Mode = Mode.Idle; PointCenter = null; JunctionLegs = new(); JunctionTarget = null; JunctionHover = null; Message = ""; }
+        if (Mode == Mode.HideFeatures) { Mode = Mode.Idle; Message = HiddenSummary(); }
+        if (Mode == Mode.Cut) { Mode = Mode.Idle; CutStart = null; Message = "Taglio annullato."; }
         if (Mode == Mode.PlaceManeuver) { Mode = Mode.Idle; ManeuverPts.Clear(); Message = "Manovra annullata."; }
         ClearPick();
         if (Mode == Mode.PickVar) { Mode = Mode.Idle; VarStart = null; Message = "Variatore annullato."; }
@@ -1124,12 +1128,12 @@ public partial class Editor
     {
         if (Data?.InsideBuilding(q) == true) return true;
         foreach (var e in Project.Shown)
-            if (e.Type != ElementType.Carreggiata && e.Polygon.Count >= 3 && PL.PointInRing(e.Polygon, q)) return true;
+            if (e.Type is not (ElementType.Carreggiata or ElementType.Rotatoria or ElementType.Intersezione) && !e.IsTree && e.Polygon.Count >= 3 && PL.PointInRing(e.Polygon, q)) return true;
         return false;
     }
 
     /// <summary>Tipi che lungo il bordo di una carreggiata stanno dentro (sulla strada) o fuori (oltre il bordo).</summary>
-    static bool GoesInsideRoad(ElementType t) => t is ElementType.Parcheggio or ElementType.Corsia or ElementType.CorsiaDoppia
+    static bool GoesInsideRoad(ElementType t) => t is ElementType.Parcheggio or ElementType.ParcheggioPettine or ElementType.ParcheggioLisca or ElementType.SostaBus or ElementType.Corsia or ElementType.CorsiaDoppia
         or ElementType.CorsiaCiclabile or ElementType.Separatore;
     static bool GoesOutsideRoad(ElementType t) => t is ElementType.Marciapiede or ElementType.Ciclabile or ElementType.Aiuola
         or ElementType.Ciclopedonale;
@@ -1294,6 +1298,7 @@ public partial class Editor
         bool autoName = System.Text.RegularExpressions.Regex.IsMatch(e.Name, "^" + System.Text.RegularExpressions.Regex.Escape(Element.TypeLabel(old)) + @" \d+$");
         if (autoName) { e.Name = ""; e.Name = Project.NewName(t); }   // calcolato prima del cambio: l'elemento non conta se stesso
         e.Type = t;
+        if (t == ElementType.Corsia) e.OneWay = true;   // le corsie sono a senso unico (si può togliere nelle opzioni)
         foreach (var edge in Project.Edges.Where(x => x.Owner == e.Id)) edge.Name = "Linea di " + e.Name;
         Project.Regenerate();
         Message = $"{e.Name}: tipo cambiato da «{Element.TypeLabel(old)}» a «{Element.TypeLabel(t)}». Forma e larghezza restano le stesse.";
@@ -1312,10 +1317,11 @@ public partial class Editor
         NotifyAll();
     }
 
-    public void SetSelectedStalls(bool on, double length)
+    public void SetSelectedStalls(bool on, double length, StallColor? color = null)
     {
-        if (Selected is not { Type: ElementType.Parcheggio } e) return;
+        if (Selected is not { IsParking: true } e) return;
         e.StallLines = on; e.StallLength = Math.Clamp(Math.Round(length, 2), 0.5, 50);
+        if (color is { } c) e.StallColor = c;
         Project.Regenerate();
         Message = "";
         NotifyAll();
@@ -1339,8 +1345,22 @@ public partial class Editor
         NotifyAll();
     }
 
+    /// <summary>Pettine e lisca: larghezza degli stalli e (lisca) angolo.</summary>
+    public void SetSelectedStallShape(double? width, double? angle)
+    {
+        if (Selected is not { IsParking: true } e) return;
+        if (width is { } w) e.StallWidth = Math.Round(Math.Clamp(w, 1.5, 6), 2);
+        if (angle is { } a) e.StallAngle = Math.Round(Math.Clamp(a, 20, 90));
+        Project.Regenerate(); NotifyAll();
+    }
+
     public void SetSelectedWidth(double value)
     {
+        if (Selected is { IsPoint: true } pe)
+        {
+            pe.Width = pe.Type == ElementType.Rotatoria ? Math.Clamp(value, Math.Max(4, pe.IslandRadius + 2.5), 200) : Math.Clamp(value, 1, 30);
+            Project.Regenerate(); NotifyAll(); return;
+        }
         if (Selected is not { Mode: ElementMode.Offset } e) return;
         value = Math.Max(0.05, value);
         double delta = value - e.Width;

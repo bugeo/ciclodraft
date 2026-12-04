@@ -80,7 +80,11 @@ public partial class Editor
     public ElementGroup? FindGroup(int id) => id == 0 ? null : Project.Groups.FirstOrDefault(g => g.Id == id);
 
     /// <summary>Il nuovo elemento entra nel blocco corrente (se esiste ed è visibile).</summary>
-    void Adopt(Element e) => e.Group = FindGroup(CurrentGroup) is { Visible: true } g ? g.Id : 0;
+    void Adopt(Element e)
+    {
+        e.Group = FindGroup(CurrentGroup) is { Visible: true } g ? g.Id : 0;
+        if (e.Type == ElementType.Corsia) e.OneWay = true;   // le corsie nascono a senso unico
+    }
 
     int NextGroupId() => Project.Groups.Count == 0 ? 1 : Project.Groups.Max(g => g.Id) + 1;
 

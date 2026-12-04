@@ -38,6 +38,11 @@ public class PickMapCanvas : Control
 
     /// <summary>Clic sulla mappa: punto agganciato o linea (Maiusc), coordinate locali.</summary>
     public event Action<List<V2>, bool>? Picked;
+    /// <summary>Punto di controllo scelto con un clic sulla mappa (indice in Marks).</summary>
+    public event Action<int>? MarkSelected;
+    /// <summary>Punto di controllo spostato trascinandolo: nuovo punto agganciato o nuova linea (coordinate locali).</summary>
+    public event Action<int, List<V2>>? MarkMoved;
+    int _dragMark = -1; bool _markMoved; Point _markFrom;
 
     double _cx, _cy, _s = 2;
     Point? _panLast;
@@ -190,7 +195,7 @@ public class PickMapCanvas : Control
             ctx.DrawText(ft, o + new Vector(-sn * 24 - ft.Width / 2, -c * 24 - ft.Height / 2));
         }
 
-        if (AwaitingPick && _hover is { } h)
+        if ((AwaitingPick || _dragMark >= 0 && _markMoved) && _hover is { } h)
         {
             if (h.line) for (int i = 0; i + 1 < h.pts.Count; i++) ctx.DrawLine(new Pen(Hov, 4), S(h.pts[i]), S(h.pts[i + 1]));
             else ctx.DrawRectangle(null, new Pen(Hov, 2), new Rect(S(h.pts[0]) - new Vector(6, 6), new Size(12, 12)));
@@ -208,6 +213,14 @@ public class PickMapCanvas : Control
         base.OnPointerPressed(e);
         Focus();
         var pt = e.GetCurrentPoint(this);
+        if (pt.Properties.IsLeftButtonPressed && !AwaitingPick && HitMark(pt.Position) is var hm and >= 0)
+        {
+            // punto di controllo: si sceglie, e trascinandolo si sposta (si aggancia come quando lo si mette)
+            _dragMark = hm; _markMoved = false; _markFrom = pt.Position;
+            e.Pointer.Capture(this);
+            MarkSelected?.Invoke(hm);
+            return;
+        }
         if (pt.Properties.IsRightButtonPressed || pt.Properties.IsMiddleButtonPressed || !AwaitingPick)
         {
             _panLast = pt.Position; e.Pointer.Capture(this); return;
@@ -227,14 +240,44 @@ public class PickMapCanvas : Control
         {
             var w0 = Wd(last); var w1 = Wd(p); _cx -= w1.X - w0.X; _cy -= w1.Y - w0.Y; _panLast = p;
         }
+        else if (_dragMark >= 0 && _dragMark < Marks.Count)
+        {
+            if (_markMoved || Math.Abs(p.X - _markFrom.X) + Math.Abs(p.Y - _markFrom.Y) > 4)
+            {
+                _markMoved = true;
+                _hover = Snap(Wd(p), Marks[_dragMark].line);
+            }
+        }
         else if (AwaitingPick) _hover = Snap(Wd(p), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        else Cursor = HitMark(p) >= 0 ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default;
         InvalidateVisual();
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_dragMark >= 0)
+        {
+            int k = _dragMark; _dragMark = -1;
+            if (_markMoved && _hover is { } h) MarkMoved?.Invoke(k, h.pts);
+            _markMoved = false; _hover = null;
+        }
         _panLast = null; e.Pointer.Capture(null);
+        InvalidateVisual();
+    }
+
+    int HitMark(Point sp)
+    {
+        int best = -1; double bd = 11;
+        for (int i = 0; i < Marks.Count; i++)
+        {
+            var (_, pts, line, _) = Marks[i];
+            if (pts.Count == 0) continue;
+            var at = line && pts.Count >= 2 ? S((pts[pts.Count / 2 - 1 + pts.Count % 2] + pts[pts.Count / 2]) * 0.5) : S(pts[0]);
+            double d = Math.Sqrt((at.X - sp.X) * (at.X - sp.X) + (at.Y - sp.Y) * (at.Y - sp.Y));
+            if (d < bd) { bd = d; best = i; }
+        }
+        return best;
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)

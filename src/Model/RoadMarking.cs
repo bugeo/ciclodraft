@@ -1,4 +1,4 @@
-using CicloDraft.Geometry;
+﻿using CicloDraft.Geometry;
 using NetTopologySuite.Geometries;
 using NtsGeometry = NetTopologySuite.Geometries.Geometry;
 
@@ -226,8 +226,10 @@ public class RoadMarking
     }
 
     /// <summary>Lettere a tratti (u = larghezza 0–1 da sinistra, v = altezza 0–1 dal basso).</summary>
-    static (double, double, double, double)[] Letter(char c) => c switch
+    internal static (double, double, double, double)[] Letter(char c) => c switch
     {
+        'B' => new[] { (0.0, 0.0, 0.26, 1.0), (0.0, 0.82, 0.82, 1.0), (0.0, 0.41, 0.82, 0.59), (0.0, 0.0, 0.86, 0.18), (0.66, 0.5, 0.92, 0.94), (0.74, 0.06, 1.0, 0.5) },
+        'U' => new[] { (0.0, 0.0, 0.26, 1.0), (0.74, 0.0, 1.0, 1.0), (0.0, 0.0, 1.0, 0.18) },
         'S' => new[] { (0.0, 0.82, 1.0, 1.0), (0.0, 0.41, 1.0, 0.59), (0.0, 0.0, 1.0, 0.18), (0.0, 0.5, 0.26, 1.0), (0.74, 0.0, 1.0, 0.5) },
         'T' => new[] { (0.0, 0.82, 1.0, 1.0), (0.37, 0.0, 0.63, 1.0) },
         'O' => new[] { (0.0, 0.0, 0.26, 1.0), (0.74, 0.0, 1.0, 1.0), (0.0, 0.82, 1.0, 1.0), (0.0, 0.0, 1.0, 0.18) },

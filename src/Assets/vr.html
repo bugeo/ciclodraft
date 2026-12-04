@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CicloDraft VR</title>
+<style>
+  :root { --bg:#1C1F24; --card:#262A31; --fg:#EEF1F5; --mut:#A9B1BC; --acc:#2FCB79; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui, "Segoe UI", sans-serif; overflow:hidden; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  #ui { position:fixed; left:16px; top:16px; max-width:460px; background:color-mix(in srgb, var(--card) 92%, transparent);
+        border:1px solid #3A404A; border-radius:12px; padding:16px 18px; box-shadow:0 8px 30px rgba(0,0,0,.35); }
+  h1 { font-size:18px; margin:0 0 4px; }
+  #stato { color:var(--mut); margin:0 0 12px; min-height:1.4em; }
+  button { font:inherit; font-weight:600; border:0; border-radius:8px; padding:12px 18px; cursor:pointer; }
+  #vr { background:var(--acc); color:#06210F; font-size:17px; width:100%; }
+  #vr:disabled { background:#3A404A; color:var(--mut); cursor:default; }
+  ul { margin:12px 0 0; padding-left:18px; color:var(--mut); }
+  li { margin:3px 0; }
+  b { color:var(--fg); }
+  #barra { height:6px; background:#3A404A; border-radius:3px; overflow:hidden; margin:0 0 12px; }
+  #barra > div { height:100%; width:0; background:var(--acc); transition:width .2s; }
+  #nascondi { position:absolute; right:10px; top:8px; background:none; color:var(--mut); padding:4px 8px; font-size:18px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <button id="nascondi" title="Nascondi">×</button>
+  <h1>CicloDraft · visore</h1>
+  <p id="stato">Carico la scena…</p>
+  <div id="barra"><div></div></div>
+  <button id="vr" disabled>Entra in VR</button>
+  <ul>
+    <li><b>Levetta sinistra</b>: cammina (tieni il <b>grip sinistro</b> per correre)</li>
+    <li><b>Levetta destra</b>: ← → gira di 30°, ↑ ↓ sali e scendi</li>
+    <li><b>Grilletto destro</b>: tieni premuto, punta e rilascia per il teletrasporto</li>
+    <li><b>A</b>: torna al punto di partenza · <b>B</b>: vista dall'alto / a terra</li>
+    <li>Fuori dalla VR: trascina per guardarti intorno, W A S D per muoverti.</li>
+  </ul>
+</div>
+<script>
+"use strict";
+// ───────── matematica (matrici 4×4 per colonne, come WebGL e WebXR) ─────────
+const M = {
+  mul(a, b) { const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+      let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; }
+    return o; },
+  persp(fovy, asp, n, f) { const t = 1 / Math.tan(fovy / 2), o = new Float32Array(16);
+    o[0] = t / asp; o[5] = t; o[10] = (f + n) / (n - f); o[11] = -1; o[14] = 2 * f * n / (n - f); return o; },
+  // rototraslazione: rotazione attorno a Y (yaw) e a X (pitch), poi traslazione
+  pose(x, y, z, yaw, pitch = 0) { const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    return new Float32Array([cy, 0, -sy, 0,  sy * sp, cp, cy * sp, 0,  sy * cp, -sp, cy * cp, 0,  x, y, z, 1]); },
+  // inversa di una rototraslazione
+  invRigid(m) { const o = new Float32Array(16);
+    o[0] = m[0]; o[1] = m[4]; o[2] = m[8]; o[4] = m[1]; o[5] = m[5]; o[6] = m[9]; o[8] = m[2]; o[9] = m[6]; o[10] = m[10];
+    o[12] = -(m[0] * m[12] + m[1] * m[13] + m[2] * m[14]);
+    o[13] = -(m[4] * m[12] + m[5] * m[13] + m[6] * m[14]);
+    o[14] = -(m[8] * m[12] + m[9] * m[13] + m[10] * m[14]); o[15] = 1; return o; },
+  apply(m, x, y, z) { return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]; },
+  dir(m, x, y, z) { return [m[0] * x + m[4] * y + m[8] * z, m[1] * x + m[5] * y + m[9] * z, m[2] * x + m[6] * y + m[10] * z]; }
+};
+
+const canvas = document.getElementById("c");
+const gl = canvas.getContext("webgl2", { antialias: true, xrCompatible: true });
+const ui = document.getElementById("ui"), stato = document.getElementById("stato"), vrBtn = document.getElementById("vr");
+const barra = document.querySelector("#barra > div");
+document.getElementById("nascondi").onclick = () => ui.hidden = true;
+const SKY = [0.70, 0.82, 0.93];
+if (!gl) stato.textContent = "Questo browser non supporta WebGL2.";
+
+// ───────── shader ─────────
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(p, sh);
+  }
+  gl.bindAttribLocation(p, 0, "aPos"); gl.bindAttribLocation(p, 1, "aNrm"); gl.bindAttribLocation(p, 2, "aUv"); gl.bindAttribLocation(p, 3, "aCol");
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+  return { p, u };
+}
+const P = program(`#version 300 es
+in vec3 aPos; in vec3 aNrm; in vec2 aUv; in vec4 aCol;
+uniform mat4 uVP;
+out vec3 vN; out vec2 vUv; out vec4 vCol; out vec3 vW;
+void main() { vN = aNrm; vUv = aUv; vCol = aCol; vW = aPos; gl_Position = uVP * vec4(aPos, 1.0); }`,
+`#version 300 es
+precision highp float;
+in vec3 vN; in vec2 vUv; in vec4 vCol; in vec3 vW;
+uniform sampler2D uTex; uniform bool uHasTex; uniform vec3 uColor; uniform float uCut; uniform bool uUnlit;
+uniform vec3 uSun; uniform vec3 uEye; uniform vec3 uFog;
+out vec4 o;
+void main() {
+  vec4 c = vec4(uColor, 1.0) * vCol;
+  if (uHasTex) { vec4 t = texture(uTex, vUv); c *= t; if (t.a < uCut) discard; }
+  if (!uUnlit) {
+    vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+    float d = max(dot(n, uSun), 0.0), h = 0.5 + 0.5 * n.y;
+    c.rgb *= 0.40 + 0.20 * h + 0.55 * d;
+  }
+  float f = clamp((length(vW - uEye) - 180.0) / 340.0, 0.0, 1.0);
+  o = vec4(mix(c.rgb, uFog, f * 0.85), 1.0);
+}`);
+const L = program(`#version 300 es
+in vec3 aPos; uniform mat4 uVP; void main() { gl_Position = uVP * vec4(aPos, 1.0); gl_PointSize = 6.0; }`,
+`#version 300 es
+precision mediump float; uniform vec3 uColor; out vec4 o; void main() { o = vec4(uColor, 1.0); }`);
+const SUN = (() => { const v = [-0.45, 0.75, 0.48], l = Math.hypot(...v); return v.map(x => x / l); })();
+
+// ───────── scena ─────────
+let scene = null;          // { draws: [...], users, walk }
+let version = -1, start = null, aniso = gl && gl.getExtension("EXT_texture_filter_anisotropic");
+
+async function fetchWithProgress(url, onp) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error(url + ": " + r.status);
+  const tot = +r.headers.get("Content-Length") || 0;
+  if (!r.body || !tot) return new Uint8Array(await r.arrayBuffer());
+  const out = new Uint8Array(tot); let got = 0; const rd = r.body.getReader();
+  for (;;) { const { done, value } = await rd.read(); if (done) break; out.set(value, got); got += value.length; onp(got / tot); }
+  return out;
+}
+
+function loadTexture(key) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      res(t);
+    };
+    img.onerror = () => res(null);
+    img.src = "t/" + encodeURIComponent(key) + ".png";
+  });
+}
+
+async function loadScene() {
+  stato.textContent = "Carico la scena…";
+  const j = await (await fetch("scena.json", { cache: "no-store" })).json();
+  const bin = await fetchWithProgress("scena.bin", p => { barra.style.width = (p * 100).toFixed(0) + "%"; stato.textContent = `Scarico la scena… ${(p * 100).toFixed(0)} %`; });
+  const buf = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength);
+  const keys = [...new Set(j.materiali.map(m => m.texture).filter(Boolean))];
+  stato.textContent = "Preparo le texture…";
+  const tex = {}; await Promise.all(keys.map(async k => tex[k] = await loadTexture(k)));
+
+  if (scene) dispose(scene);
+  const draws = [], walkTris = [];
+  for (const m of j.materiali) {
+    const pos = new Float32Array(buf, m.pos, m.vertici * 3), nrm = new Float32Array(buf, m.nrm, m.vertici * 3);
+    const uv = new Float32Array(buf, m.uv, m.vertici * 2), idx = new Uint32Array(buf, m.idx, m.indici);
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const bufs = [];
+    for (const [loc, arr, n] of [[0, pos, 3], [1, nrm, 3], [2, uv, 2]]) {
+      const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 0, 0);
+    }
+    gl.disableVertexAttribArray(3);
+    const ib = gl.createBuffer(); bufs.push(ib); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    draws.push({ vao, bufs, count: m.indici, color: m.colore, tex: m.texture ? tex[m.texture] : null, cut: m.maschera ? 0.5 : -1 });
+    // superfici calpestabili (rivolte verso l'alto) per il teletrasporto e per seguire il terreno
+    if (!m.maschera)
+      for (let i = 0; i < idx.length; i += 3) {
+        const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
+        const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+        const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+        const ny = uz * vx - ux * vz, nx = uy * vz - uz * vy, nz = ux * vy - uy * vx;
+        const l = Math.hypot(nx, ny, nz); if (l < 1e-9 || Math.abs(ny) / l < 0.75) continue;
+        walkTris.push(pos[a], pos[a + 1], pos[a + 2], pos[b], pos[b + 1], pos[b + 2], pos[c], pos[c + 1], pos[c + 2]);
+      }
+  }
+  let users = null;
+  if (j.utenti) {
+    const n = j.utenti.triangoli;
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    const b0 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b0); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(buf, j.utenti.pos, n * 9), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    // un colore per triangolo → ripetuto sui tre vertici
+    const c1 = new Uint8Array(buf, j.utenti.col, n * 4), c3 = new Uint8Array(n * 12);
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) c3.set(c1.subarray(i * 4, i * 4 + 4), i * 12 + k * 4);
+    const b1 = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b1); gl.bufferData(gl.ARRAY_BUFFER, c3, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+    gl.disableVertexAttribArray(1); gl.disableVertexAttribArray(2);
+    gl.bindVertexArray(null);
+    users = { vao, bufs: [b0, b1], count: n * 3 };
+  }
+  scene = { draws, users, walk: buildGrid(new Float32Array(walkTris)) };
+  version = j.versione;
+  const first = !start;
+  start = j.partenza;
+  if (first) goStart();
+  barra.parentElement.hidden = true;
+  stato.textContent = `Scena pronta: ${j.triangoli.toLocaleString("it-IT")} triangoli.`;
+}
+
+function dispose(s) {
+  for (const d of s.draws) { gl.deleteVertexArray(d.vao); d.bufs.forEach(b => gl.deleteBuffer(b)); if (d.tex) gl.deleteTexture(d.tex); }
+  if (s.users) { gl.deleteVertexArray(s.users.vao); s.users.bufs.forEach(b => gl.deleteBuffer(b)); }
+}
+
+// griglia in pianta (celle da 4 m) per trovare in fretta la superficie sotto un punto
+function buildGrid(t) {
+  const C = 4, cells = new Map();
+  for (let i = 0; i < t.length; i += 9) {
+    const x0 = Math.floor(Math.min(t[i], t[i + 3], t[i + 6]) / C), x1 = Math.floor(Math.max(t[i], t[i + 3], t[i + 6]) / C);
+    const z0 = Math.floor(Math.min(t[i + 2], t[i + 5], t[i + 8]) / C), z1 = Math.floor(Math.max(t[i + 2], t[i + 5], t[i + 8]) / C);
+    if ((x1 - x0 + 1) * (z1 - z0 + 1) > 4000) continue;
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+      const k = x * 100003 + z; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(i);
+    }
+  }
+  return { t, C, cells };
+}
+// quota della superficie più alta sotto (x, z) che non supera maxY; null se non c'è
+function surfaceAt(x, z, maxY) {
+  if (!scene) return null;
+  const g = scene.walk, a = g.cells.get(Math.floor(x / g.C) * 100003 + Math.floor(z / g.C));
+  if (!a) return null;
+  const t = g.t; let best = null;
+  for (const i of a) {
+    const ax = t[i], az = t[i + 2], bx = t[i + 3], bz = t[i + 5], cx = t[i + 6], cz = t[i + 8];
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-12) continue;
+    const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
+    if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
+    const y = l1 * t[i + 1] + l2 * t[i + 4] + l3 * t[i + 7];
+    if (y <= maxY && (best === null || y > best)) best = y;
+  }
+  return best;
+}
+
+// ───────── posizione (la «piattaforma» su cui sta chi guarda) ─────────
+const rig = { x: 0, z: 0, ground: 0, alt: 0, yaw: 0 };
+let flatPitch = -0.05;
+function goStart() {
+  if (!start) return;
+  rig.x = start.x; rig.z = start.z; rig.ground = start.y; rig.alt = 0;
+  rig.yaw = Math.atan2(-start.dx, -start.dz);
+}
+const rigMatrix = () => M.pose(rig.x, rig.ground + rig.alt, rig.z, rig.yaw);
+
+function drawScene(vp, eye) {
+  gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+  gl.useProgram(P.p);
+  gl.uniformMatrix4fv(P.u.uVP, false, vp);
+  gl.uniform3fv(P.u.uSun, SUN); gl.uniform3fv(P.u.uEye, eye); gl.uniform3fv(P.u.uFog, SKY);
+  gl.uniform1i(P.u.uTex, 0); gl.activeTexture(gl.TEXTURE0);
+  if (!scene) return;
+  gl.uniform1i(P.u.uUnlit, 0);
+  for (const d of scene.draws) {
+    gl.bindVertexArray(d.vao);
+    gl.vertexAttrib4f(3, 1, 1, 1, 1);
+    gl.uniform3fv(P.u.uColor, d.color);
+    gl.uniform1i(P.u.uHasTex, d.tex ? 1 : 0); gl.uniform1f(P.u.uCut, d.cut);
+    if (d.tex) gl.bindTexture(gl.TEXTURE_2D, d.tex);
+    gl.drawElements(gl.TRIANGLES, d.count, gl.UNSIGNED_INT, 0);
+  }
+  if (scene.users) {
+    gl.bindVertexArray(scene.users.vao);
+    gl.vertexAttrib3f(1, 0, 1, 0); gl.vertexAttrib2f(2, 0, 0);
+    gl.uniform1i(P.u.uUnlit, 1); gl.uniform1i(P.u.uHasTex, 0); gl.uniform3fv(P.u.uColor, [1, 1, 1]);
+    gl.drawArrays(gl.TRIANGLES, 0, scene.users.count);
+  }
+  gl.bindVertexArray(null);
+}
+
+// linee (raggio dei controller, arco del teletrasporto)
+const lineBuf = gl && gl.createBuffer(), lineVao = gl && gl.createVertexArray();
+if (gl) { gl.bindVertexArray(lineVao); gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null); }
+function drawLines(vp, pts, color, mode) {
+  if (pts.length < 6) return;
+  gl.useProgram(L.p); gl.uniformMatrix4fv(L.u.uVP, false, vp); gl.uniform3fv(L.u.uColor, color);
+  gl.bindVertexArray(lineVao); gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.DYNAMIC_DRAW);
+  gl.drawArrays(mode ?? gl.LINE_STRIP, 0, pts.length / 3); gl.bindVertexArray(null);
+}
+function ring(x, y, z, r) { const p = []; for (let i = 0; i <= 32; i++) { const a = i / 32 * Math.PI * 2; p.push(x + r * Math.cos(a), y + 0.03, z + r * Math.sin(a)); } return p; }
+
+// ───────── vista sul monitor (fuori dalla VR) ─────────
+const keys = new Set(); let dragging = null, last = performance.now();
+addEventListener("keydown", e => keys.add(e.key.toLowerCase())); addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+canvas.addEventListener("pointerdown", e => { dragging = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  rig.yaw += (e.clientX - dragging[0]) * 0.005; flatPitch = Math.max(-1.4, Math.min(1.4, flatPitch + (e.clientY - dragging[1]) * 0.005));
+  dragging = [e.clientX, e.clientY];
+});
+canvas.addEventListener("pointerup", () => dragging = null);
+canvas.addEventListener("wheel", e => { rig.alt = Math.max(0, rig.alt - e.deltaY * 0.02); e.preventDefault(); }, { passive: false });
+
+function walk(dx, dz, dt, speed) {
+  // dx, dz nel riferimento della vista: avanti = −Z
+  const c = Math.cos(rig.yaw), s = Math.sin(rig.yaw);
+  rig.x += (c * dx + s * dz) * speed * dt; rig.z += (-s * dx + c * dz) * speed * dt;
+}
+function followGround(x, z) {
+  const y = surfaceAt(x, z, rig.ground + 0.6);
+  if (y !== null) rig.ground = y;
+}
+
+function flatFrame(now) {
+  if (xrSession) return;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  let fx = 0, fz = 0;
+  if (keys.has("w") || keys.has("arrowup")) fz -= 1; if (keys.has("s") || keys.has("arrowdown")) fz += 1;
+  if (keys.has("a") || keys.has("arrowleft")) fx -= 1; if (keys.has("d") || keys.has("arrowright")) fx += 1;
+  if (fx || fz) { walk(fx, fz, dt, keys.has("shift") ? 6 : 2); followGround(rig.x, rig.z); }
+  const w = canvas.clientWidth * devicePixelRatio, h = canvas.clientHeight * devicePixelRatio;
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, w, h); gl.clearColor(...SKY, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const cam = M.pose(rig.x, rig.ground + rig.alt + 1.65, rig.z, rig.yaw, flatPitch);
+  const vp = M.mul(M.persp(70 * Math.PI / 180, w / h, 0.1, 2000), M.invRigid(cam));
+  drawScene(vp, [cam[12], cam[13], cam[14]]);
+  requestAnimationFrame(flatFrame);
+}
+
+// ───────── VR ─────────
+let xrSession = null, xrRef = null, xrLast = 0;
+const turnArmed = { right: true }, btnPrev = {};
+let aim = null;   // { pts, hit }
+async function enterVR() {
+  if (xrSession) { xrSession.end(); return; }
+  try {
+    const s = await navigator.xr.requestSession("immersive-vr", { requiredFeatures: ["local-floor"] });
+    xrSession = s;
+    await gl.makeXRCompatible();
+    const layer = new XRWebGLLayer(s, gl, { antialias: true });
+    try { layer.fixedFoveation = 1; } catch (_) {}
+    s.updateRenderState({ baseLayer: layer, depthNear: 0.05, depthFar: 2000 });
+    xrRef = await s.requestReferenceSpace("local-floor");
+    s.addEventListener("end", () => { xrSession = null; vrBtn.textContent = "Entra in VR"; last = performance.now(); requestAnimationFrame(flatFrame); });
+    vrBtn.textContent = "Esci dalla VR";
+    xrLast = 0;
+    s.requestAnimationFrame(xrFrame);
+  } catch (e) { stato.textContent = "Non riesco ad aprire la VR: " + e.message; xrSession = null; }
+}
+vrBtn.onclick = enterVR;
+
+function pressed(src, gp, i) {
+  const k = src.handedness + i, now = !!(gp.buttons[i] && gp.buttons[i].pressed), was = !!btnPrev[k];
+  btnPrev[k] = now; return now && !was;
+}
+
+function xrFrame(t, frame) {
+  const s = frame.session; s.requestAnimationFrame(xrFrame);
+  const dt = xrLast ? Math.min(0.1, (t - xrLast) / 1000) : 0; xrLast = t;
+  const pose = frame.getViewerPose(xrRef); if (!pose) return;
+  let R = rigMatrix();
+  const head = pose.transform.matrix;
+  const headW = M.apply(R, head[12], head[13], head[14]);
+
+  // comandi
+  let aimSrc = null;
+  for (const src of s.inputSources) {
+    const gp = src.gamepad; if (!gp) continue;
+    const ax = gp.axes[2] ?? 0, ay = gp.axes[3] ?? 0;
+    if (src.handedness === "left") {
+      if (Math.hypot(ax, ay) > 0.15) {
+        // avanti = dove guarda la testa, in pianta
+        const f = M.dir(R, -head[8], 0, -head[10]); const fl = Math.hypot(f[0], f[2]) || 1;
+        const fx = f[0] / fl, fz = f[2] / fl, rx = -fz, rz = fx;
+        const sp = (gp.buttons[1] && gp.buttons[1].pressed ? 6 : 1.6) * dt;
+        rig.x += (fx * -ay + rx * ax) * sp; rig.z += (fz * -ay + rz * ax) * sp;
+      }
+    } else if (src.handedness === "right") {
+      if (Math.abs(ax) > 0.7 && turnArmed.right && Math.abs(ax) > Math.abs(ay)) {
+        turnArmed.right = false;
+        // gira attorno alla testa
+        const ang = ax > 0 ? -Math.PI / 6 : Math.PI / 6;
+        rig.yaw += ang;
+        const R2 = rigMatrix(), h2 = M.apply(R2, head[12], head[13], head[14]);
+        rig.x += headW[0] - h2[0]; rig.z += headW[2] - h2[2];
+      } else if (Math.abs(ax) < 0.3) turnArmed.right = true;
+      if (Math.abs(ay) > 0.3 && Math.abs(ay) > Math.abs(ax)) rig.alt = Math.max(0, Math.min(300, rig.alt - ay * (2 + rig.alt * 0.5) * dt));
+      if (gp.buttons[0] && gp.buttons[0].pressed) aimSrc = src;
+      else if (aim && btnPrev.trig) {
+        // grilletto rilasciato: teletrasporto (la testa finisce sul punto scelto)
+        if (aim.hit) {
+          R = rigMatrix(); const hw = M.apply(R, head[12], head[13], head[14]);
+          rig.x += aim.hit[0] - hw[0]; rig.z += aim.hit[2] - hw[2]; rig.ground = aim.hit[1]; rig.alt = 0;
+        }
+        aim = null;
+      }
+      btnPrev.trig = !!(gp.buttons[0] && gp.buttons[0].pressed);
+      if (pressed(src, gp, 4)) goStart();
+      if (pressed(src, gp, 5)) rig.alt = rig.alt > 1 ? 0 : 40;
+    }
+  }
+  R = rigMatrix();
+  const hw = M.apply(R, head[12], head[13], head[14]);
+  if (rig.alt < 0.01) followGround(hw[0], hw[2]);
+  R = rigMatrix();
+
+  // arco del teletrasporto
+  if (aimSrc) {
+    const p = frame.getPose(aimSrc.targetRaySpace, xrRef);
+    if (p) {
+      const m = M.mul(R, p.transform.matrix);
+      let x = m[12], y = m[13], z = m[14]; const d = [-m[8], -m[9], -m[10]];
+      let vx = d[0] * 9, vy = d[1] * 9, vz = d[2] * 9; const pts = [x, y, z]; let hit = null;
+      for (let i = 0; i < 120 && !hit; i++) {
+        const st = 0.03, nx = x + vx * st, ny = y + vy * st - 4.9 * st * st, nz = z + vz * st; vy -= 9.8 * st;
+        const sy = surfaceAt(nx, nz, Math.max(y, ny) + 0.01);
+        if (sy !== null && ny <= sy) { hit = [nx, sy, nz]; pts.push(nx, sy, nz); break; }
+        x = nx; y = ny; z = nz; pts.push(x, y, z);
+        if (y < -50) break;
+      }
+      aim = { pts, hit };
+    }
+  } else if (!btnPrev.trig) aim = null;
+
+  // disegno
+  const layer = s.renderState.baseLayer;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+  gl.clearColor(...SKY, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const invR = M.invRigid(R);
+  for (const v of pose.views) {
+    const vpPort = layer.getViewport(v); gl.viewport(vpPort.x, vpPort.y, vpPort.width, vpPort.height);
+    const vp = M.mul(v.projectionMatrix, M.mul(v.transform.inverse.matrix, invR));
+    const e = M.apply(R, v.transform.position.x, v.transform.position.y, v.transform.position.z);
+    drawScene(vp, e);
+    // raggi dei controller
+    for (const src of s.inputSources) {
+      const p = frame.getPose(src.targetRaySpace, xrRef); if (!p) continue;
+      const m = M.mul(R, p.transform.matrix);
+      const a = [m[12], m[13], m[14]], b = M.apply(m, 0, 0, -0.25);
+      drawLines(vp, [...a, ...b], [1, 1, 1]);
+    }
+    if (aim) {
+      drawLines(vp, aim.pts, aim.hit ? [0.18, 0.80, 0.47] : [0.9, 0.3, 0.3]);
+      if (aim.hit) drawLines(vp, ring(aim.hit[0], aim.hit[1], aim.hit[2], 0.35), [0.18, 0.80, 0.47]);
+    }
+  }
+}
+
+// ───────── avvio ─────────
+async function init() {
+  if (!gl) return;
+  try { await loadScene(); }
+  catch (e) { stato.textContent = "La scena non è pronta (" + e.message + "). Riprovo…"; setTimeout(init, 3000); return; }
+  if (navigator.xr && await navigator.xr.isSessionSupported("immersive-vr").catch(() => false)) vrBtn.disabled = false;
+  else stato.textContent += window.isSecureContext ? " Questo browser non supporta la VR." : " Per la VR serve la connessione https.";
+  // il programma può mandare una scena aggiornata: si ricarica da sola, restando dove si è
+  setInterval(async () => {
+    try {
+      const v = +(await (await fetch("versione", { cache: "no-store" })).text());
+      if (v && v !== version && scene) { await loadScene(); }
+    } catch (_) {}
+  }, 4000);
+}
+requestAnimationFrame(flatFrame);
+init();
+</script>
+</body>
+</html>

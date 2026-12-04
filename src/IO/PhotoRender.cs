@@ -52,6 +52,10 @@ public class PhotoRenderOptions
     public int Supersample { get; set; } = 2;
     /// <summary>Morbidezza dei bordi per adattarsi alla nitidezza della foto (0 = nessuna).</summary>
     public double Softness { get; set; } = 0.6;
+    /// <summary>Persone e veicoli (triangoli in coordinate del progetto e colore già ombreggiato), o null.</summary>
+    public (float[] P, uint[] C)? Users { get; set; }
+    /// <summary>Alberi del progetto (albero, filare): quelli dei livelli di base sono già nella foto.</summary>
+    public bool Trees { get; set; } = true;
 }
 
 /// <summary>Disegna il progetto in prospettiva sulla foto: edifici come maschera di profondità, texture, ombre prese dalla foto.</summary>
@@ -160,9 +164,9 @@ public static class PhotoRender
         // ── progetto: la stessa geometria dell'esportazione 3D ──
         var eo = new Export3DOptions
         {
-            Buildings = false, Ground = false, ExistingSidewalks = false, Trees = false, Sun = false,
+            Buildings = false, Ground = false, ExistingSidewalks = false, Trees = o.Trees, Sun = false,
             StreetLights = o.StreetLights, Markings = o.Markings, BikeSymbols = o.BikeSymbols, Textures = true,
-            CurbHeight = o.CurbHeight, RaisedBikeLane = o.RaisedBikeLane
+            CurbHeight = o.CurbHeight, RaisedBikeLane = o.RaisedBikeLane, FullStallsOnly = true
         };
         var scene = Export3D.BuildScene(project, data, eo, out _, out _, out _);
         var mips = new Dictionary<string, TexMips>();
@@ -200,6 +204,25 @@ public static class PhotoRender
             foreach (var c in n.Children) Walk(c);
         }
         foreach (var c in scene.Children.Where(c => c.Name is "Progetto" or "Lampioni")) Walk(c);
+
+        // ── persone e veicoli: triangoli con il loro colore ──
+        if (o.Users is { } us)
+        {
+            var (P, C) = us;
+            for (int t = 0; t < C.Length && 9 * t + 8 < P.Length; t++)
+            {
+                var v = new CV[3];
+                for (int k = 0; k < 3; k++)
+                {
+                    int i = 9 * t + 3 * k;
+                    var cc = cam.ToCam(P[i], P[i + 1], P[i + 2], ax);
+                    v[k] = new CV(cc.cx, cc.cy, cc.cz, 0, 0);
+                }
+                uint col = C[t];
+                var bc = ((col & 0xFF) / 255.0, ((col >> 8) & 0xFF) / 255.0, ((col >> 16) & 0xFF) / 255.0);
+                Tri(ras, cam, S, near, v[0], v[1], v[2], null, bc, o.Exposure, false);
+            }
+        }
 
         // ── riduzione (antialias) ──
         int W = photo.W, H = photo.H;

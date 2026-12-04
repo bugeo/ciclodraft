@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -43,6 +43,7 @@ public partial class View3D : Control
     bool[] _hidden = Array.Empty<bool>();
     GpkgData? _sceneData;
     string _projSig = "";
+    int _sceneHidden;
     bool _building;
 
     Editor? _ed;
@@ -61,7 +62,7 @@ public partial class View3D : Control
     public double Tx, Ty, Dist = 120, Yaw, Pitch = 40;
     const double Fov = 50;
     public int HiddenCount => _hidden.Count(h => h);
-    bool _autoHide = true;
+    bool _autoHide = false;
     /// <summary>Nasconde da solo gli edifici che coprono gli elementi disegnati (pulsante in alto nella vista 3D).</summary>
     public bool AutoHide { get => _autoHide; set { _autoHide = value; InvalidateVisual(); } }
     bool _texOn = true;
@@ -110,6 +111,7 @@ public partial class View3D : Control
         foreach (var e in p.Shown)
         {
             h.Add(e.Id); h.Add((int)e.Type); h.Add(e.Polygon.Count); h.Add(e.Height); h.Add(e.Separated); h.Add(e.Dividers); h.Add((int)e.DividerStyle); h.Add(e.OneWay);
+            h.Add(e.StallLines); h.Add((int)e.StallColor); h.Add(e.StallLength); h.Add(e.StallWidth); h.Add(e.StallAngle); h.Add(e.TreeHeight); h.Add(e.TreeSpacing); h.Add(e.InnerRadius); h.Add(e.KeepTrees); h.Add(e.Width);
             foreach (var q in e.Polygon) { h.Add(Math.Round(q.X, 2)); h.Add(Math.Round(q.Y, 2)); }
         }
         foreach (var m in p.Markings) { h.Add((int)m.Kind); h.Add(Math.Round(m.Pos.X, 2)); h.Add(Math.Round(m.Pos.Y, 2)); h.Add(Math.Round(m.Angle, 3)); h.Add(Math.Round(m.Width, 2)); if (m.Path != null) foreach (var q in m.Path) { h.Add(Math.Round(q.X, 2)); h.Add(Math.Round(q.Y, 2)); } }
@@ -121,7 +123,7 @@ public partial class View3D : Control
         if (_ed == null || _building) return;
         var data = _ed.Data; var proj = _ed.Project;
         var sig = Signature(proj);
-        bool needB = data != _sceneData, needP = sig != _projSig || needB;
+        bool needB = data != _sceneData || (data != null && data.HiddenVersion != _sceneHidden), needP = sig != _projSig || needB;
         if (!needB && !needP) return;
         _building = true;
         try
@@ -146,7 +148,7 @@ public partial class View3D : Control
                     }
                     return (Concat(meshes), Concat(fl), bl);
                 });
-                _bldMesh = bm; _foot = foot; _blds = blds; _hidden = new bool[blds.Count]; _sceneData = data;
+                _bldMesh = bm; _foot = foot; _blds = blds; _hidden = new bool[blds.Count]; _sceneData = data; _sceneHidden = data?.HiddenVersion ?? 0;
                 BuildGrid();
             }
             _users = BuildUsers(copy, out var uc, out var up); UserCount = uc; _userPts = up;
@@ -536,6 +538,98 @@ public partial class View3D : Control
     }
 
     public double LastMs, LastHideMs;
+
+    /// <summary>
+    /// Scena e inquadratura per l'immagine fotorealistica: la stessa della vista (edifici nascosti esclusi, facciate e
+    /// persone e veicoli come sono accesi), con i materiali e le texture dell'esportazione 3D.
+    /// </summary>
+    /// <summary>Dati per l'esportazione per Blender: copia del progetto, edifici nascosti, facciate, persone e veicoli, inquadratura.</summary>
+    public (Project copy, bool[] hidden, bool facades, bool users, BlenderExport.Camera cam)? BlenderSetup(int width)
+    {
+        if (_ed?.Data is not { } data) return null;
+        var copy = ProjectFile.ToProject(ProjectFile.FromJson(ProjectFile.ToJson("blender.ciclo", _ed.Project, data)), data.Origin);
+        copy.Regenerate();
+        var eye = Eye();
+        double yr = Yaw * Math.PI / 180, pr = Pitch * Math.PI / 180;
+        double asp = Bounds.Width / Math.Max(1, Bounds.Height);
+        int h = Math.Max(16, (int)Math.Round(width / Math.Clamp(asp, 0.3, 4)));
+        var cam = new BlenderExport.Camera(eye.x, eye.y, eye.z, Math.Cos(pr) * Math.Sin(yr), Math.Cos(pr) * Math.Cos(yr), -Math.Sin(pr), Fov, width, h);
+        return (copy, (bool[])_hidden.Clone(), _texOn, _showUsers, cam);
+    }
+
+    public (Func<CicloDraft.IO.PhotoReal> build, Action<CicloDraft.IO.PhotoReal, int, int> camera)? PhotoSetup()
+    {
+        if (_ed?.Data is not { } data) return null;
+        var copy = ProjectFile.ToProject(ProjectFile.FromJson(ProjectFile.ToJson("foto.ciclo", _ed.Project, data)), data.Origin);
+        copy.Regenerate();
+        var hidden = (bool[])_hidden.Clone();
+        bool tex = _texOn, users = _showUsers;
+        var eye = Eye();
+        double yr = Yaw * Math.PI / 180, pr = Pitch * Math.PI / 180;
+        var f = new System.Numerics.Vector3((float)(Math.Cos(pr) * Math.Sin(yr)), (float)(Math.Cos(pr) * Math.Cos(yr)), (float)-Math.Sin(pr));
+        var r = new System.Numerics.Vector3((float)Math.Cos(yr), (float)-Math.Sin(yr), 0);
+        var u = System.Numerics.Vector3.Cross(r, f);
+        var e = new System.Numerics.Vector3((float)eye.x, (float)eye.y, (float)eye.z);
+        CicloDraft.IO.PhotoReal Build()
+        {
+            var pr2 = new CicloDraft.IO.PhotoReal();
+            var mats = new Dictionary<Export3D.Mat, int>();
+            var texs = new Dictionary<string, Tex>();
+            int MatOf(Export3D.Mat m)
+            {
+                if (mats.TryGetValue(m, out var id)) return id;
+                var c = Avalonia.Media.Color.Parse(m.Hex);
+                bool facade = m.TexKey != null && (m.TexKey.StartsWith("piano_") || m.TexKey.StartsWith("terra_"));
+                bool useTex = m.TexKey != null && (tex || !facade);
+                Tex? t = null;
+                if (useTex && !texs.TryGetValue(m.TexKey!, out t)) texs[m.TexKey!] = t = Export3D.MakeTexture(m.TexKey!);
+                var mm = new CicloDraft.IO.PhotoReal.Material
+                {
+                    Albedo = useTex ? System.Numerics.Vector3.One : CicloDraft.IO.PhotoReal.Lin(c.R, c.G, c.B),
+                    Tex = t, AlphaMask = m.AlphaMask,
+                    Spec = m.Rough < 0.3 ? 0.5f : m.Metal > 0.5 ? 0.15f : 0
+                };
+                return mats[m] = pr2.AddMaterial(mm);
+            }
+            void Node(Export3D.Node n)
+            {
+                foreach (var (m, p) in n.Parts)
+                {
+                    int id = MatOf(m);
+                    for (int k = 0; k + 2 < p.Idx.Count; k += 3)
+                    {
+                        System.Numerics.Vector3 P(int v) => new(p.Pos[3 * v], -p.Pos[3 * v + 2], p.Pos[3 * v + 1]);   // da glTF a (Est, Nord, quota)
+                        System.Numerics.Vector2 T(int v) => p.Tex.Count >= 2 * (v + 1) ? new(p.Tex[2 * v], p.Tex[2 * v + 1]) : default;
+                        int a = (int)p.Idx[k], b = (int)p.Idx[k + 1], c = (int)p.Idx[k + 2];
+                        pr2.AddTriangle(P(a), P(b), P(c), T(a), T(b), T(c), id);
+                    }
+                }
+                foreach (var ch in n.Children) Node(ch);
+            }
+            var o = new Export3DOptions { Textures = true, Ground = true, BikeSymbols = true, Sun = false, Trees = true, StreetLights = true, Buildings = false };
+            Node(Export3D.BuildScene(copy, data, o, out _, out _, out _));
+            var list = Export3D.BuildingNodes(data, new Export3DOptions { Textures = tex, DefaultBuildingHeight = o.DefaultBuildingHeight });
+            for (int i = 0; i < list.Count; i++) if (i >= hidden.Length || !hidden[i]) Node(list[i].Node);
+            if (users)
+            {
+                var (P, C) = UsersForVr(copy);
+                int um = pr2.AddMaterial(new CicloDraft.IO.PhotoReal.Material());
+                for (int t = 0; t < C.Length; t++)
+                {
+                    // il colore della vista è già ombreggiato: si schiarisce un po' per usarlo come colore della superficie
+                    uint cc = C[t];
+                    byte Up(uint ch) => (byte)Math.Min(255, (int)(ch * 1.15));
+                    uint col = Up(cc & 255) | (uint)Up((cc >> 8) & 255) << 8 | (uint)Up((cc >> 16) & 255) << 16 | 0xFF000000u;
+                    System.Numerics.Vector3 V(int k) => new(P[9 * t + 3 * k], P[9 * t + 3 * k + 1], P[9 * t + 3 * k + 2]);
+                    pr2.AddTriangle(V(0), V(1), V(2), default, default, default, um, col);
+                }
+            }
+            pr2.Build();
+            return pr2;
+        }
+        void Cam(CicloDraft.IO.PhotoReal p, int w, int h) => p.SetCamera(e, f, r, u, Fov, w, h);
+        return (Build, Cam);
+    }
     public override void Render(DrawingContext ctx)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

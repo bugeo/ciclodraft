@@ -44,6 +44,8 @@
             <MenuItem x:Name="PhotoIconsMenu" Header="Icone dei fotoinserimenti" ToggleType="CheckBox" IsChecked="True" />
             <MenuItem x:Name="NotesMenu" Header="Disegni e note" ToggleType="CheckBox" IsChecked="True" />
             <Separator />
+            <MenuItem x:Name="VrMenu" Header="Visore VR (Meta Quest)…" />
+            <Separator />
             <MenuItem x:Name="DxfContextOnMenu" Header="DXF con contesto" ToggleType="Radio" GroupName="dxfctx" IsChecked="True" />
             <MenuItem x:Name="DxfContextOffMenu" Header="DXF senza contesto" ToggleType="Radio" GroupName="dxfctx" />
             <Separator />
@@ -63,57 +65,25 @@
 
     <!-- Barra di stato -->
     <Border DockPanel.Dock="Bottom" Classes="statusbar" Padding="12,6">
-      <DockPanel>
-        <TextBlock x:Name="CoordText" DockPanel.Dock="Right" FontFeatures="+tnum" Foreground="{StaticResource TextSecondary}" FontSize="12" />
-        <TextBlock x:Name="StatusText" Text="Apri un progetto o un GeoPackage per iniziare." TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource TextPrimary}" />
-      </DockPanel>
+      <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="16">
+        <TextBlock x:Name="StatusText" Grid.Column="0" Text="Apri un progetto o un GeoPackage per iniziare." TextWrapping="Wrap" FontSize="12.5" VerticalAlignment="Center" Foreground="{StaticResource TextPrimary}" />
+        <!-- stato della finestra principale: da qui dipendono i pulsanti di contesto (uno solo alla volta) -->
+        <Border x:Name="StatePill" Grid.Column="1" Classes="statepill" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <Ellipse x:Name="StateDot" Width="8" Height="8" VerticalAlignment="Center" Fill="{StaticResource TextTertiary}" />
+            <TextBlock x:Name="StateText" Text="Stato: navigazione" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{StaticResource TextPrimary}" />
+          </StackPanel>
+        </Border>
+        <TextBlock x:Name="CoordText" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" FontFeatures="+tnum" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+      </Grid>
     </Border>
 
     <!-- ═══════════ Pannello sinistro: la guida, un riquadro per passo ═══════════ -->
     <Border DockPanel.Dock="Left" Width="350" Classes="panel" BorderThickness="0,0,1,0">
+      <Grid x:Name="LeftGrid" RowDefinitions="*,Auto">
       <ScrollViewer x:Name="LeftScroll">
         <StackPanel Margin="16,14,16,16">
 
-          <!-- 2. Livelli: da confermare prima di disegnare -->
-          <Border x:Name="LayersCard" Classes="card" IsVisible="False">
-            <StackPanel Spacing="8">
-              <DockPanel>
-                <Button x:Name="EditLayersBtn" DockPanel.Dock="Right" Classes="link" Content="Modifica" IsVisible="False" VerticalAlignment="Center" />
-                <TextBlock Classes="sectionTitle" Text="Livelli" />
-              </DockPanel>
-              <TextBlock x:Name="FileText" Classes="note" Foreground="{StaticResource TextPrimary}" />
-              <TextBlock x:Name="CrsText" Classes="note" />
-              <TextBlock x:Name="LayersSummary" Classes="note" IsVisible="False" />
-              <StackPanel x:Name="LayersBody" Spacing="8">
-                <TextBlock Classes="note" Text="Per ogni livello scegli il ruolo e se vederlo sulla mappa. Il programma propone i ruoli dai nomi: controllali e conferma." />
-                <ItemsControl x:Name="LayersList">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="io:GpkgLayer">
-                      <Border Classes="inset" Margin="0,0,0,6">
-                        <StackPanel Spacing="6">
-                          <StackPanel>
-                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}" />
-                            <TextBlock Text="{Binding Info}" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextTertiary}" />
-                          </StackPanel>
-                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <ComboBox HorizontalAlignment="Stretch" FontSize="12" SelectedIndex="{Binding Role, Mode=TwoWay}">
-                              <ComboBoxItem>Nascosto</ComboBoxItem>
-                              <ComboBoxItem>Muri abitazioni</ComboBoxItem>
-                              <ComboBoxItem>Marciapiedi</ComboBoxItem>
-                              <ComboBoxItem>Sfondo</ComboBoxItem>
-                              <ComboBoxItem>Edifici 3D</ComboBoxItem>
-                            </ComboBox>
-                            <CheckBox Grid.Column="1" Content="Visibile" FontSize="12" IsChecked="{Binding Visible, Mode=TwoWay}" />
-                          </Grid>
-                        </StackPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <Button x:Name="ConfirmLayersBtn" Classes="wide primary" Content="Conferma i livelli" />
-              </StackPanel>
-            </StackPanel>
-          </Border>
 
           <!-- schede: un riquadro alla volta (TabbedPage di Avalonia 12) -->
           <TabbedPage x:Name="LeftTabs" Classes="side" IsVisible="False" TabPlacement="Top">
@@ -207,7 +177,7 @@
                     <TextBlock Classes="sectionTitle" Text="Elementi" VerticalAlignment="Center" IsVisible="False" />
                     <TextBox x:Name="ElemSearch" Watermark="Cerca…" FontSize="12" Padding="8,4" MinHeight="28" VerticalAlignment="Center" Margin="0,0,8,0" />
                   </DockPanel>
-                  <TextBlock x:Name="NoElemText" Classes="note" Text="Nessun elemento. Premi «+ Nuovo» (o «Aggiungi elemento» in alto sulla mappa) per disegnare il primo." />
+                  <TextBlock x:Name="NoElemText" Classes="note" Text="Nessun elemento. Premi «+ Nuovo» (o «Aggiungi» in alto sulla mappa) per disegnare il primo." />
                   <ListBox x:Name="ElementsList" MaxHeight="320">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="local:ElementRow">
@@ -233,6 +203,60 @@
           </Border>
         </StackPanel>
       </ScrollViewer>
+      <!-- livelli di base: in fondo alla colonna (mentre si scelgono i ruoli prende tutta la colonna) -->
+      <ScrollViewer x:Name="LayersScroll" Grid.Row="1">
+          <!-- 2. Livelli: da confermare prima di disegnare -->
+          <Border x:Name="LayersCard" Classes="card" IsVisible="False" Margin="16,8,16,14">
+            <StackPanel Spacing="8">
+              <DockPanel>
+                <Button x:Name="EditLayersBtn" DockPanel.Dock="Right" Classes="link" Content="Modifica" IsVisible="False" VerticalAlignment="Center" />
+                <TextBlock Classes="sectionTitle" Text="Livelli di base" />
+              </DockPanel>
+              <TextBlock x:Name="FileText" Classes="note" Foreground="{StaticResource TextPrimary}" />
+              <TextBlock x:Name="CrsText" Classes="note" />
+              <TextBlock x:Name="LayersSummary" Classes="note" IsVisible="False" />
+              <Grid x:Name="HideRow" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
+                <ToggleButton x:Name="HideFeaturesBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" FontSize="12" Padding="8,5"
+                              ToolTip.Tip="Nascondi singoli oggetti dei livelli (un albero, un edificio…): clic sulla mappa per nasconderli o rimetterli">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconEyeOff}" Width="13" Height="13" />
+                    <TextBlock x:Name="HideFeaturesText" Text="Nascondi oggetti" VerticalAlignment="Center" />
+                  </StackPanel>
+                </ToggleButton>
+                <Button x:Name="ShowAllFeaturesBtn" Grid.Column="1" Classes="link" Content="Mostra tutti" VerticalAlignment="Center" FontSize="12" />
+              </Grid>
+              <StackPanel x:Name="LayersBody" Spacing="8">
+                <TextBlock Classes="note" Text="Per ogni livello scegli il ruolo e se vederlo sulla mappa. Il programma propone i ruoli dai nomi: controllali e conferma." />
+                <ItemsControl x:Name="LayersList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="io:GpkgLayer">
+                      <Border Classes="inset" Classes.special="{Binding Special}" Margin="0,0,0,6">
+                        <StackPanel Spacing="6">
+                          <StackPanel>
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12.5" TextWrapping="Wrap" Foreground="{StaticResource TextPrimary}" />
+                            <TextBlock Text="{Binding Info}" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextTertiary}" />
+                          </StackPanel>
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <ComboBox HorizontalAlignment="Stretch" FontSize="12" SelectedIndex="{Binding Role, Mode=TwoWay}">
+                              <ComboBoxItem>Nascosto</ComboBoxItem>
+                              <ComboBoxItem>Muri abitazioni</ComboBoxItem>
+                              <ComboBoxItem>Marciapiedi</ComboBoxItem>
+                              <ComboBoxItem>Sfondo</ComboBoxItem>
+                              <ComboBoxItem>Edifici 3D</ComboBoxItem>
+                            </ComboBox>
+                            <CheckBox Grid.Column="1" Content="Visibile" FontSize="12" IsChecked="{Binding Visible, Mode=TwoWay}" />
+                          </Grid>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button x:Name="ConfirmLayersBtn" Classes="wide primary" Content="Conferma i livelli" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+      </ScrollViewer>
+      </Grid>
     </Border>
 
 
@@ -246,7 +270,13 @@
       <!-- in alto a sinistra: adatta la vista a tutto il disegno -->
       <!-- in alto al centro: apre il riquadro «Aggiungi elemento» -->
       <StackPanel x:Name="TopBtns" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14,0,0">
-        <Button x:Name="MapAddBtn" Classes="primary" Content="＋  Aggiungi elemento" IsVisible="False" Padding="16,9" FontSize="13.5" />
+        <Button x:Name="MapAddBtn" Classes="primary" Content="＋  Aggiungi" IsVisible="False" Padding="16,9" FontSize="13.5" />
+        <ToggleButton x:Name="CutBtn" Classes="maptool" IsVisible="False" Padding="14,9" ToolTip.Tip="Cutter: due clic sulla mappa, da una parte all'altra dell'elemento selezionato, per tagliarlo in due">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Data="M-0.10,19.85 L8.67,11.09 L12.91,15.33 L4.15,24.10 Z M9.66,11.23 L11.99,8.89 L14.68,11.58 L12.35,13.91 Z M12.35,8.54 L14.68,6.21 L17.37,8.89 L15.04,11.23 Z M15.04,5.85 L18.57,2.32 L17.72,8.54 Z" Width="15" Height="15" />
+            <TextBlock Text="Taglia" VerticalAlignment="Center" FontSize="13.5" />
+          </StackPanel>
+        </ToggleButton>
         <Button x:Name="MapSignBtn" Classes="mapbtn" Content="＋  Segnaletica" IsVisible="False" Padding="14,9" FontSize="13.5" ToolTip.Tip="Segnaletica orizzontale: stop, frecce e strisce pedonali, da posare sulla strada con un clic">
           <Button.Flyout>
             <MenuFlyout Placement="Bottom">
@@ -291,9 +321,9 @@
       </StackPanel>
       <!-- vista 3D: in alto al centro -->
       <StackPanel x:Name="Top3DBtns" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14,0,0" IsVisible="False">
-        <ToggleButton x:Name="AutoHideBtn" Classes="maptool" IsChecked="True" Padding="14,8" ToolTip.Tip="Nasconde gli edifici che coprono gli elementi disegnati mentre ti sposti e ruoti la vista">
+        <ToggleButton x:Name="AutoHideBtn" Classes="maptool" IsChecked="False" Padding="14,8" ToolTip.Tip="Nasconde gli edifici che coprono gli elementi disegnati mentre ti sposti e ruoti la vista">
           <StackPanel Orientation="Horizontal" Spacing="7">
-            <PathIcon x:Name="AutoHideIcon" Data="{StaticResource IconEyeOff}" Width="15" Height="15" />
+            <PathIcon x:Name="AutoHideIcon" Data="{StaticResource IconEye}" Width="15" Height="15" />
             <TextBlock Text="Nascondi automaticamente edifici" VerticalAlignment="Center" FontSize="13" />
           </StackPanel>
         </ToggleButton>
@@ -309,6 +339,24 @@
             <TextBlock Text="Facciate" VerticalAlignment="Center" FontSize="13" />
           </StackPanel>
         </ToggleButton>
+        <Button x:Name="BlenderBtn" Classes="mapbtn" Padding="14,8" MinHeight="36" VerticalContentAlignment="Center" ToolTip.Tip="Esporta questa inquadratura per Blender: una cartella con la scena pronta (luce, cielo, Cycles); si apre in Blender e si fa il render">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Data="M12,2L2,7L12,12L22,7L12,2M2,17L12,22L22,17M2,12L12,17L22,12" Width="15" Height="15" />
+            <TextBlock Text="Esporta per Blender" VerticalAlignment="Center" FontSize="13" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="BlenderRenderBtn" Classes="mapbtn" Padding="14,8" MinHeight="36" VerticalContentAlignment="Center" ToolTip.Tip="Render di questa inquadratura con il Blender installato sul computer (Cycles, in background): l'immagine compare in una finestra, da salvare in PNG o JPEG">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Data="M12,2L14.4,8.6L21,11L14.4,13.4L12,20L9.6,13.4L3,11L9.6,8.6Z M19,15L20,18L23,19L20,20L19,23L18,20L15,19L18,18Z" Width="15" Height="15" />
+            <TextBlock Text="Render con Blender" VerticalAlignment="Center" FontSize="13" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="PhotoRealBtn" Classes="mapbtn" Padding="14,8" MinHeight="36" VerticalContentAlignment="Center" ToolTip.Tip="Immagine fotorealistica di questa inquadratura (luce del sole e del cielo, ombre, texture), da salvare in PNG o JPEG">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Data="M4,4H7L9,2H15L17,4H20A2,2 0 0,1 22,6V18A2,2 0 0,1 20,20H4A2,2 0 0,1 2,18V6A2,2 0 0,1 4,4M12,7A5,5 0 0,0 7,12A5,5 0 0,0 12,17A5,5 0 0,0 17,12A5,5 0 0,0 12,7M12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9Z" Width="15" Height="15" />
+            <TextBlock Text="Immagine fotorealistica" VerticalAlignment="Center" FontSize="13" />
+          </StackPanel>
+        </Button>
       </StackPanel>
       <!-- in basso a sinistra: che cosa mostrare sulla mappa -->
       <StackPanel x:Name="ViewToggles" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,0,14" IsVisible="False">
@@ -406,7 +454,7 @@
                 <DockPanel>
                   <Button x:Name="CloseAddBtn" DockPanel.Dock="Right" Classes="transparent" Content="✕" Padding="8,2" VerticalAlignment="Center" ToolTip.Tip="Chiudi" />
                   <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" ItemSpacing="6">
-                    <TextBlock x:Name="AddTitle" Classes="sectionTitle" Text="Aggiungi elemento" VerticalAlignment="Center" />
+                    <TextBlock x:Name="AddTitle" Classes="sectionTitle" Text="Aggiungi" VerticalAlignment="Center" />
                     <TextBlock x:Name="AddSep0" Classes="sectionTitle" Text="›" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" IsVisible="False" />
                     <Button x:Name="AddCrumbTypeBtn" Classes="link" IsVisible="False" VerticalAlignment="Center" Padding="0" FontSize="13.5" ToolTip.Tip="Torna alla scelta del tipo" />
                     <TextBlock x:Name="AddSep1" Classes="sectionTitle" Text="›" Foreground="{StaticResource TextTertiary}" VerticalAlignment="Center" IsVisible="False" />
@@ -441,22 +489,27 @@
                     </ToggleButton>
                   </StackPanel>
                   <!-- tracciato: la sotto-modalità si sceglie con un clic e il disegno parte subito -->
-                  <!-- scelta del tipo di elemento, prima di disegnare -->
-                  <Grid x:Name="TypeList" ColumnDefinitions="*,*" ColumnSpacing="6" RowSpacing="6" IsVisible="False" />
-                  <!-- ripete l'ultimo elemento: stesso tipo, stessa modalità e sotto-modalità -->
+                  <!-- in cima: ripete l'ultimo elemento (stesso tipo, stessa modalità e sotto-modalità) -->
                   <Button x:Name="RepeatBtn" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9" IsVisible="False">
-                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
                       <PathIcon Data="{StaticResource IconRepeat}" Width="18" Height="18" VerticalAlignment="Center" />
-                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                        <Border x:Name="RepeatSwatch" Width="12" Height="12" CornerRadius="3" VerticalAlignment="Center" />
-                        <TextBlock x:Name="RepeatText" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
-                      </StackPanel>
-                      <TextBlock Grid.Row="1" Grid.Column="1" Text="Come l'ultimo elemento: stesso tipo e stesso modo di disegnarlo" FontSize="11.5" Opacity="0.78" TextWrapping="Wrap" Margin="0,2,0,0" />
-                    </Grid>
+                      <TextBlock Text="Aggiungi di nuovo:" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      <Border x:Name="RepeatSwatch" Width="12" Height="12" CornerRadius="3" VerticalAlignment="Center" />
+                      <TextBlock x:Name="RepeatText" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </StackPanel>
                   </Button>
+                  <!-- scelta del tipo di elemento, prima di disegnare -->
+                  <StackPanel x:Name="TypeList" Spacing="4" IsVisible="False" />
                   <StackPanel x:Name="PickOptions" Spacing="8" IsVisible="False">
                     <TextBlock Classes="note" TextWrapping="Wrap" Text="Clic sui poligoni della mappa (aree libere) o sugli elementi disegnati da usare; un altro clic li toglie. Le parti che si toccano diventano un solo elemento. Poi premi «Crea» in alto sulla mappa." />
                     <TextBlock x:Name="PickInfo" Classes="k" TextWrapping="Wrap" />
+                  </StackPanel>
+                  <StackPanel x:Name="JunctionOptions" Spacing="8" IsVisible="False">
+                    <TextBlock Classes="note" TextWrapping="Wrap" Text="Clic sulla testata di ogni corsia da unire (vicino al bordo dove finisce); un altro clic la toglie. Le testate si collegano con raccordi curvi, girando attorno all'incrocio. Invio o doppio clic per finire." />
+                    <TextBlock x:Name="JunctionInfo" Classes="k" TextWrapping="Wrap" />
+                    <Button x:Name="JunctionCreateBtn" Classes="wide accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,8">
+                      <TextBlock x:Name="JunctionCreateText" Text="Crea intersezione" Foreground="White" FontWeight="SemiBold" />
+                    </Button>
                   </StackPanel>
                   <StackPanel x:Name="TrackOptions" Spacing="6" IsVisible="False">
                     <Button x:Name="SubBorderBtn" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9">
@@ -610,7 +663,7 @@
 
                       <TextBlock x:Name="SelBoundsNote" Classes="note" TextWrapping="Wrap" IsVisible="False" />
                       <StackPanel x:Name="SelWidthPanel" Spacing="6">
-                        <TextBlock Classes="k" Text="Larghezza (m)" />
+                        <TextBlock x:Name="SelWidthLabel" Classes="k" Text="Larghezza (m)" />
                         <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="4">
                           <Button x:Name="WMinus50" Content="−0,5" FontSize="11.5" Padding="6,4" />
                           <Button x:Name="WMinus10" Grid.Column="1" Content="−0,1" FontSize="11.5" Padding="6,4" />
@@ -618,7 +671,7 @@
                           <Button x:Name="WPlus10" Grid.Column="3" Content="+0,1" FontSize="11.5" Padding="6,4" />
                           <Button x:Name="WPlus50" Grid.Column="4" Content="+0,5" FontSize="11.5" Padding="6,4" />
                         </Grid>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <Grid x:Name="SmoothRow" ColumnDefinitions="*,Auto" ColumnSpacing="10">
                           <TextBlock Classes="k" TextWrapping="Wrap" Text="Ignora irregolarità (m)" VerticalAlignment="Center" />
                           <NumericUpDown x:Name="SelSmoothBox" Grid.Column="1" Width="110" Increment="0.1" FormatString="0.00" Minimum="0" Maximum="10" FontSize="12" />
                         </Grid>
@@ -727,10 +780,26 @@
                           </StackPanel>
                         </StackPanel>
                         <StackPanel x:Name="StallPanel" Spacing="6">
-                          <CheckBox x:Name="StallCheck" Content="Linee bianche degli stalli di sosta" FontSize="12.5" />
+                          <CheckBox x:Name="StallCheck" Content="Linee degli stalli di sosta" FontSize="12.5" />
+                          <Grid x:Name="StallColorRow" ColumnDefinitions="Auto,*,*,*" ColumnSpacing="6">
+                            <TextBlock Classes="k" Text="Colore" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <ToggleButton x:Name="StallBlueBtn" Grid.Column="1" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Strisce blu: sosta a pagamento">
+                              <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="12" Height="12" CornerRadius="2" Background="#2563C9" /><TextBlock Text="Blu" /></StackPanel>
+                            </ToggleButton>
+                            <ToggleButton x:Name="StallWhiteBtn" Grid.Column="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Strisce bianche: sosta libera">
+                              <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="12" Height="12" CornerRadius="2" Background="#F1F1EC" /><TextBlock Text="Bianco" /></StackPanel>
+                            </ToggleButton>
+                            <ToggleButton x:Name="StallYellowBtn" Grid.Column="3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Strisce gialle: sosta riservata">
+                              <StackPanel Orientation="Horizontal" Spacing="6"><Border Width="12" Height="12" CornerRadius="2" Background="#EDBE1A" /><TextBlock Text="Giallo" /></StackPanel>
+                            </ToggleButton>
+                          </Grid>
                           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <TextBlock Classes="k" Text="Lunghezza degli stalli (m)" VerticalAlignment="Center" />
+                            <TextBlock x:Name="StallLenLabel" Classes="k" Text="Lunghezza degli stalli (m)" VerticalAlignment="Center" />
                             <NumericUpDown x:Name="StallLenBox" Grid.Column="1" Width="120" Minimum="0.5" Maximum="50" Increment="0.5" FormatString="0.00" FontSize="12" />
+                          </Grid>
+                          <Grid x:Name="StallAngleRow" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <TextBlock Classes="k" Text="Angolo degli stalli (gradi)" VerticalAlignment="Center" />
+                            <NumericUpDown x:Name="StallAngleBox" Grid.Column="1" Width="120" Minimum="20" Maximum="90" Increment="5" FormatString="0" FontSize="12" />
                           </Grid>
                           <TextBlock x:Name="StallInfo" Classes="note" />
                         </StackPanel>
@@ -742,6 +811,25 @@
                           <TextBlock Classes="k" Text="Altezza (m)" VerticalAlignment="Center" />
                           <NumericUpDown x:Name="HeightBox" Grid.Column="1" Width="120" Minimum="0" Maximum="2" Increment="0.01" FormatString="0.00" FontSize="12" />
                         </Grid>
+                        <CheckBox x:Name="KeepTreesCheck" FontSize="12.5" Content="Tieni gli alberi dei livelli di base che ci stanno dentro" />
+                        <StackPanel x:Name="TreePanel" Spacing="6">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <TextBlock Classes="k" Text="Altezza degli alberi (m)" VerticalAlignment="Center" />
+                            <NumericUpDown x:Name="TreeHeightBox" Grid.Column="1" Width="120" Minimum="2" Maximum="40" Increment="0.5" FormatString="0.0" FontSize="12" />
+                          </Grid>
+                          <Grid x:Name="TreeSpacingRow" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <TextBlock Classes="k" Text="Distanza tra gli alberi (m)" VerticalAlignment="Center" />
+                            <NumericUpDown x:Name="TreeSpacingBox" Grid.Column="1" Width="120" Minimum="2" Maximum="50" Increment="0.5" FormatString="0.0" FontSize="12" />
+                          </Grid>
+                          <TextBlock x:Name="TreeInfo" Classes="note" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel x:Name="RoundPanel" Spacing="6">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <TextBlock Classes="k" Text="Raggio interno (isola centrale, m)" VerticalAlignment="Center" />
+                            <NumericUpDown x:Name="InnerRadiusBox" Grid.Column="1" Width="120" Minimum="0" Maximum="200" Increment="0.5" FormatString="0.0" FontSize="12" />
+                          </Grid>
+                          <TextBlock x:Name="RoundInfo" Classes="note" TextWrapping="Wrap" />
+                        </StackPanel>
                         <TextBlock x:Name="OptNone" Classes="note" Text="Nessuna opzione per questo tipo." />
                     </StackPanel>
                   </ContentPage>
@@ -908,6 +996,7 @@
           <!-- vista: adatta e ruota -->
           <StackPanel x:Name="ViewBtns" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="False">
             <Button x:Name="View3DBtn" MinHeight="36" MinWidth="46" VerticalContentAlignment="Center" Content="3D" FontWeight="SemiBold" Classes="mapbtn" ToolTip.Tip="Vista 3D della mappa" />
+            <Button x:Name="VrBtn" MinHeight="36" MinWidth="46" VerticalContentAlignment="Center" Content="VR" FontWeight="SemiBold" Classes="mapbtn" ToolTip.Tip="Visore VR (Meta Quest): il progetto nel browser del visore, via Wi-Fi" />
             <Button x:Name="ZoomBtn" MinHeight="36" VerticalContentAlignment="Center" Content="⤢  Adatta vista" Classes="mapbtn" />
             <Button x:Name="RotPlusBtn" MinHeight="36" VerticalContentAlignment="Center" Content="⟲ +5°" Classes="mapbtn" ToolTip.Tip="Ruota il disegno di 5° in senso antiorario" />
             <Button x:Name="RotMinusBtn" MinHeight="36" VerticalContentAlignment="Center" Content="⟳ −5°" Classes="mapbtn" ToolTip.Tip="Ruota il disegno di 5° in senso orario" />

@@ -178,9 +178,15 @@ public class MapCanvas : Control
         ElementType.Carreggiata => (B("#6B7280", alpha), B("#3F4550")),
         ElementType.Corsia => (B("#93A3B8", alpha), B("#56667A")),
         ElementType.Parcheggio => (B("#6E9BC9", alpha), B("#3C6A98")),
+        ElementType.ParcheggioPettine => (B("#5A86BF", alpha), B("#2F5A8C")),
+        ElementType.ParcheggioLisca => (B("#86AED8", alpha), B("#4A78A8")),
         ElementType.Aiuola => (B("#86B068", alpha), B("#527B37")),
         ElementType.Ciclopedonale => (B("#C99A7C", alpha), B("#8A5E43")),
         ElementType.Separatore => (B("#F2C318", alpha), B("#A78300")),
+        ElementType.SostaBus => (B("#8C7BB8", alpha), B("#5B4A86")),
+        ElementType.Albero or ElementType.FilareAlberi => (B("#4E8A3A", alpha), B("#2F5A22")),
+        ElementType.Rotatoria => (B("#6B7280", alpha), B("#3F4550")),
+        ElementType.Intersezione => (B("#93A3B8", alpha), B("#56667A")),   // come la corsia
         ElementType.CorsiaCiclabile => (B("#E8906F", alpha), B("#B0553A")),
         ElementType.CorsiaDoppia => (B("#7D8696", alpha), B("#4A5260")),
         ElementType.Indefinito => (B("#C9C2D6", alpha), B("#7A6F8C")),
@@ -190,8 +196,9 @@ public class MapCanvas : Control
     public static string Hex(ElementType t) => t switch
     {
         ElementType.Marciapiede => "#BBA781", ElementType.Ciclabile => "#D6603F", ElementType.Carreggiata => "#6B7280",
-        ElementType.Corsia => "#93A3B8", ElementType.Parcheggio => "#6E9BC9", ElementType.Aiuola => "#86B068",
-        ElementType.Separatore => "#F2C318", ElementType.CorsiaCiclabile => "#E8906F", ElementType.CorsiaDoppia => "#7D8696", ElementType.Indefinito => "#C9C2D6", ElementType.Ciclopedonale => "#C99A7C", _ => "#999999"
+        ElementType.Corsia => "#93A3B8", ElementType.Parcheggio => "#6E9BC9", ElementType.ParcheggioPettine => "#5A86BF", ElementType.ParcheggioLisca => "#86AED8", ElementType.Aiuola => "#86B068",
+        ElementType.Separatore => "#F2C318", ElementType.CorsiaCiclabile => "#E8906F", ElementType.CorsiaDoppia => "#7D8696", ElementType.Indefinito => "#C9C2D6", ElementType.Ciclopedonale => "#C99A7C", ElementType.SostaBus => "#8C7BB8",
+        ElementType.Albero or ElementType.FilareAlberi => "#4E8A3A", ElementType.Rotatoria => "#6B7280", ElementType.Intersezione => "#93A3B8", _ => "#999999"
     };
 
     StreamGeometry? _gBuild, _gSide, _gOther;
@@ -290,6 +297,10 @@ public class MapCanvas : Control
         ViewChanged?.Invoke();
     }
     public double Rotation => RotDeg;
+    /// <summary>Centro della vista (coordinate del progetto).</summary>
+    public V2 ViewCenter => new(_cx, _cy);
+    /// <summary>Direzione dell'alto dello schermo, in pianta.</summary>
+    public V2 ViewUp => new(Sin, Cos);
     public event Action? ViewChanged;
     double Tol => TolPx / _s;
 
@@ -409,6 +420,90 @@ public class MapCanvas : Control
                 ctx.DrawGeometry(DriveBad, P(DriveBadLine, 1.6), Shapes(Polys(c.part)));
             DrawDrivewayT(ctx, d, d.Problem != null ? DriveBadLine : sel ? SelBrush : DriveTBrush, sel, false);
         }
+        // posa di un albero o di una rotatoria: anteprima sotto il puntatore (qui si disegna già in coordinate del mondo)
+        // cutter: linea di taglio dal primo punto al puntatore
+        if (!Print && ed.Mode == Mode.Cut && (ed.Snap?.P ?? ed.Mouse) is { } cm)
+        {
+            var red = B("#E5484D");
+            if (ed.CutStart is { } c0)
+            {
+                var dl = (cm - c0); var ext = dl.Len > 1e-6 ? dl * (1 / dl.Len) * (8 / Math.Max(1e-6, Scale)) : new V2(0, 0);
+                ctx.DrawGeometry(null, P(red, 2.2, new DashStyle(new double[] { 4, 3 }, 0)), Line(new List<V2> { c0 - ext, cm + ext }));
+                ctx.DrawGeometry(red, null, Line(Circle(c0, 4.5 / Math.Max(1e-6, Scale), 12), true, true));
+            }
+            ctx.DrawGeometry(red, null, Line(Circle(cm, 4.5 / Math.Max(1e-6, Scale), 12), true, true));
+        }
+        // intersezione: testate scelte (arancio), quella sotto il puntatore, contorno in anteprima (tratteggiato verde)
+        if (!Print && ed.PickingJunction)
+        {
+            var orange = B("#FF5A0A");
+            if (Junction.Ring(ed.Project, ed.JunctionLegs, out _) is { } jr)
+                ctx.DrawGeometry(B("#93A3B8", 110), P(B("#9BE22A"), 2.2, new DashStyle(new double[] { 3, 2.5 }, 0)), Line(jr, true, true));
+            foreach (var (a, b) in ed.JunctionCaps(ed.JunctionLegs))
+            {
+                ctx.DrawGeometry(null, P(orange, 4.5), Line(new List<V2> { a, b }));
+                foreach (var q in new[] { a, b }) ctx.DrawGeometry(orange, null, Line(Circle(q, 6 / Math.Max(1e-6, Scale), 12), true, true));
+            }
+            // testata sotto il puntatore: illuminata prima del clic (alone giallo, linea e capi arancio)
+            if (ed.JunctionHover is { } jh && ed.JunctionCaps(new[] { jh }) is { Count: 1 } hc)
+            {
+                var seg = Line(new List<V2> { hc[0].a, hc[0].b });
+                ctx.DrawGeometry(null, P(B("#FFE14D", 150), 16), seg);
+                ctx.DrawGeometry(null, P(orange, 4.5), seg);
+                foreach (var q in new[] { hc[0].a, hc[0].b }) ctx.DrawGeometry(B("#FFE14D"), P(orange, 1.5), Line(Circle(q, 6 / Math.Max(1e-6, Scale), 12), true, true));
+            }
+        }
+        if (!Print && ed.Mode == Mode.PlacePoint && !ed.PickingJunction && (ed.Snap?.P ?? ed.Mouse) is { } pm)
+        {
+            if (ed.PointType == ElementType.Albero)
+                ctx.DrawGeometry(B("#4E8A3A", 90), P(B("#2F5A22"), 1, new DashStyle(new double[] { 3, 3 }, 0)), Line(Circle(pm, Element.DefaultWidth(ElementType.Albero) / 2, 28), true, true));
+            else
+            {
+                var c = ed.PointCenter ?? pm;
+                double R = ed.PointCenter != null ? ed.PointPreviewRadius(pm) : Element.DefaultWidth(ElementType.Rotatoria);
+                ctx.DrawGeometry(B("#6B7280", 90), P(SelBrush, 1.4, new DashStyle(new double[] { 3, 3 }, 0)), Line(Circle(c, R, 72), true, true));
+                ctx.DrawGeometry(B("#86B068", 110), null, Line(Circle(c, Math.Max(0, R - 7), 72), true, true));
+                if (ed.PointCenter != null) ctx.DrawGeometry(null, P(SelBrush, 1), Line(new List<V2> { c, pm }));
+            }
+            if (ed.PointCenter is { } pc) DrawLabel(ctx, (pc + pm) * 0.5, $"R {ed.PointPreviewRadius(pm):0.0} m", SelBrush);
+        }
+        // nascondi oggetti: quelli nascosti in rosso tratteggiato, quello sotto il puntatore evidenziato
+        if (!Print && ed.Mode == Mode.HideFeatures && ed.Data is { } hd)
+        {
+            var red = P(B("#E5484D"), 1.6, new DashStyle(new double[] { 3, 2 }, 0));
+            foreach (var l in hd.Layers.Where(l => l.Role != 0 && l.Visible && l.HiddenCount > 0))
+            {
+                foreach (var p in l.AllPoints)
+                    if (l.HiddenKeys.Contains(GpkgLayer.PointKey(p, hd.Origin)))
+                    {
+                        double r = 0.9;
+                        ctx.DrawGeometry(null, P(B("#E5484D"), 2), Line(new List<V2> { p + new V2(-r, -r), p + new V2(r, r) }));
+                        ctx.DrawGeometry(null, P(B("#E5484D"), 2), Line(new List<V2> { p + new V2(-r, r), p + new V2(r, -r) }));
+                    }
+                foreach (var lp in l.AllPolys)
+                    if (l.HiddenKeys.Contains(GpkgLayer.PolyKey(lp, hd.Origin)))
+                        ctx.DrawGeometry(B("#E5484D", 40), red, Line(lp.Poly.ExteriorRing.Coordinates.Select(c => new V2(c.X, c.Y)).ToList(), true, true));
+                foreach (var rr in l.AllRings)
+                    if (l.AllPolys.Count == 0 && l.HiddenKeys.Contains(GpkgLayer.RingKey(rr, hd.Origin)))
+                        ctx.DrawGeometry(null, red, Line(rr.Pts, rr.Closed));
+            }
+            if (_hoverFeature is { } hf)
+            {
+                var hl = P(hf.Hidden ? B("#2FCB79") : B("#FFB547"), 2.4);
+                if (hf.Point is { } hp) ctx.DrawEllipse(null, hl, new Point(hp.X, hp.Y), 1.6, 1.6);
+                else if (hf.Poly is { } hpo) ctx.DrawGeometry(null, hl, Line(hpo.ExteriorRing.Coordinates.Select(c => new V2(c.X, c.Y)).ToList(), true, true));
+                else if (hf.Ring is { } hr) ctx.DrawGeometry(null, hl, Line(hr.Pts, hr.Closed));
+                DrawLabel(ctx, hf.Point ?? (hf.Poly is { } cp ? new V2(cp.Centroid.X, cp.Centroid.Y) : hf.Ring!.Pts[0]), (hf.Hidden ? "Rimetti " : "Nascondi ") + hf.Label, hf.Hidden ? B("#2FCB79") : B("#C77A1A"));
+            }
+        }
+        else _hoverFeature = null;
+        // albero o rotatoria selezionati: maniglie del centro e dei cerchi
+        if (!Print && ed.Mode == Mode.Idle && ed.Selected is { IsPoint: true, Error: null } spe)
+        {
+            var hs = new List<V2> { spe.Center, spe.Center + new V2(spe.Radius, 0) };
+            if (spe.Type == ElementType.Rotatoria && spe.IslandRadius > 0.5) hs.Add(spe.Center + new V2(-spe.IslandRadius, 0));
+            foreach (var h in hs) ctx.DrawEllipse(Brushes.White, P(SelBrush, 2), new Point(h.X, h.Y), 5.5 / _s, 5.5 / _s);
+        }
         if (!Print && ed.Mode == Mode.PlaceDriveway && ed.DrivewayPts.Count > 0)
         {
             var mouse = ed.Snap?.P ?? ed.Mouse ?? ed.DrivewayPts[^1];
@@ -507,27 +602,67 @@ public class MapCanvas : Control
         foreach (var q in pts) ctx.DrawEllipse(Brushes.White, P(br, 2), new Point(q.X, q.Y), r, r);
     }
 
-    static readonly IBrush MarkFill = B("#F4F4F0"), MarkGhost = B("#B0FFFFFF"), OneWayBrush = B("#C8FFFFFF");
+    static readonly IBrush StallBlue = B("#1F5FD6");
+    static readonly IBrush Crown = B("#4E8A3A", 165), CrownLight = B("#7DB35E", 120), Trunk = B("#6B4A2E"), Island = B("#86B068"), Kerb = B("#D9D5CC");
 
-    /// <summary>Frecce del senso unico lungo l'elemento, ogni 30 m circa.</summary>
+    static List<V2> Circle(V2 c, double r, int n = 48)
+    {
+        var l = new List<V2>(n);
+        for (int i = 0; i < n; i++) { double a = 2 * Math.PI * i / n; l.Add(c + new V2(Math.Cos(a), Math.Sin(a)) * r); }
+        return l;
+    }
+
+    /// <summary>Albero o filare: per ogni albero la chioma (cerchio verde con un riflesso) e il tronco.</summary>
+    void DrawTrees(DrawingContext ctx, Element e)
+    {
+        double r = Math.Max(0.3, e.Radius);
+        if (e.Type == ElementType.FilareAlberi && e.Guide.Count >= 2) ctx.DrawGeometry(null, P(B("#2F5A22", 120), 0.8, new DashStyle(new double[] { 4, 4 }, 0)), Line(e.Guide));
+        foreach (var c in e.TreePositions())
+        {
+            ctx.DrawGeometry(Crown, P(B("#2F5A22"), 1), Line(Circle(c, r, 28), true, true));
+            ctx.DrawGeometry(CrownLight, null, Line(Circle(c + new V2(-r * 0.25, r * 0.25), r * 0.45, 20), true, true));
+            ctx.DrawGeometry(Trunk, null, Line(Circle(c, Math.Max(0.18, Math.Min(0.35, r * 0.08)), 12), true, true));
+        }
+    }
+
+    /// <summary>Rotatoria: isola centrale verde con il cordolo e la striscia bianca lungo il bordo esterno.</summary>
+    void DrawRoundabout(DrawingContext ctx, Element e)
+    {
+        double R = e.Radius, ri = e.IslandRadius;
+        ctx.DrawGeometry(null, P(Brushes.White, 1.2), Line(Circle(e.Center, Math.Max(0.5, R - 0.35), 72), true, true));
+        if (ri > 0.3)
+        {
+            ctx.DrawGeometry(Kerb, null, Line(Circle(e.Center, ri, 72), true, true));
+            ctx.DrawGeometry(Island, P(B("#527B37"), 1), Line(Circle(e.Center, Math.Max(0.1, ri - 0.3), 72), true, true));
+        }
+    }
+    static IBrush StallBrush(StallColor c) => c switch { StallColor.Bianco => Brushes.White, StallColor.Giallo => BusPaint, _ => StallBlue };
+    static readonly IBrush BusPaint = B("#F2C318"), MarkFill = B("#F4F4F0"), MarkGhost = B("#B0FFFFFF"), OneWayBrush = B("#C8FFFFFF");
+
+    static readonly IBrush OneWayFill = B("#E6FFFFFF"), OneWayEdge = B("#99303640");
+
+    /// <summary>
+    /// Frecce del senso unico al centro dell'elemento, nel verso di marcia: una ogni 15 m circa (almeno una), piene,
+    /// grandi in proporzione alla larghezza.
+    /// </summary>
     void DrawOneWay(DrawingContext ctx, Element e)
     {
         var line = e.Centered ? e.Guide : e.MidLine();
         if (line.Count < 2) return;
         double L = PL.Length(line);
-        if (L < 8) return;
-        int n = Math.Max(1, (int)Math.Round(L / 30));
-        double len = Math.Clamp(28 / _s, 1.6, 3.5), head = len * 0.35;
-        var pen = P(OneWayBrush, 1.8);
+        if (L < 3) return;
+        double w = Math.Max(0.8, e.Metrics.WMean > 0 ? e.Metrics.WMean : e.Width);
+        double len = Math.Clamp(w * 1.1, 1.4, 4.5), head = len * 0.42, hw = Math.Clamp(w * 0.32, 0.35, 1.3), sw = hw * 0.32;
+        len = Math.Min(len, L * 0.8);
+        int n = Math.Max(1, (int)Math.Round(L / 15));
+        var pen = P(OneWayEdge, 1);
         for (int k = 0; k < n; k++)
         {
             double sm = L * (k + 0.5) / n;
             var c = PL.PointAt(line, sm); var t = PL.TangentAt(line, sm); var nn = t.LeftNormal;
-            var a = c - t * (len / 2); var b = c + t * (len / 2);
-            ctx.DrawLine(pen, new Point(a.X, a.Y), new Point(b.X, b.Y));
-            var h1 = b - t * head + nn * (head * 0.6); var h2 = b - t * head - nn * (head * 0.6);
-            ctx.DrawLine(pen, new Point(h1.X, h1.Y), new Point(b.X, b.Y));
-            ctx.DrawLine(pen, new Point(h2.X, h2.Y), new Point(b.X, b.Y));
+            var tail = c - t * (len / 2); var tip = c + t * (len / 2); var neck = tip - t * head;
+            var shape = new List<V2> { tail + nn * sw, neck + nn * sw, neck + nn * hw, tip, neck - nn * hw, neck - nn * sw, tail - nn * sw };
+            ctx.DrawGeometry(OneWayFill, pen, Line(shape, true, true));
         }
     }
 
@@ -571,14 +706,30 @@ public class MapCanvas : Control
         {
             // prima gli elementi più grandi, poi quelli più piccoli: un parcheggio disegnato dentro la carreggiata resta visibile
             // la carreggiata sta sempre sotto a tutti gli altri elementi, anche se disegnata per ultima
-            foreach (var e in ed.Project.Shown.OrderBy(x => x.Type == ElementType.Carreggiata ? 0 : 1).ThenByDescending(x => x.Metrics.Area))
+            // gli alberi stanno sopra a tutto (le chiome coprono marciapiedi e strade)
+            foreach (var e in ed.Project.Shown.OrderBy(x => x.Type is ElementType.Carreggiata or ElementType.Rotatoria or ElementType.Intersezione ? 0 : x.IsTree ? 2 : 1).ThenByDescending(x => x.Metrics.Area))
             {
                 if (e.Polygon.Count < 3) continue;
+                if (e.IsTree) { DrawTrees(ctx, e); continue; }
                 var (f, s) = Colors(e.Type);
                 ctx.DrawGeometry(f, P(s, 1), Line(e.Polygon, true, true));
+                // aiuola: gli alberi dei livelli di base che ci stanno dentro restano visibili
+                if (e.Type == ElementType.Aiuola && e.KeepTrees && ed.Data is { } tdd)
+                {
+                    var bb = BBox.Of(e.Polygon);
+                    foreach (var l in tdd.Layers)
+                        if (l.Role != 0 && l.Visible && l.Points.Count > 0)
+                            foreach (var tp in l.Points)
+                                if (bb.Contains(tp) && PL.PointInRing(e.Polygon, tp)) ctx.DrawEllipse(TreeBrush, P(B("#2F5A22"), 0.8), new Point(tp.X, tp.Y), 1.6, 1.6);
+                }
+                if (e.Type == ElementType.Rotatoria && e.Error == null) DrawRoundabout(ctx, e);
                 if (e.HasStalls)
+                {
+                    var sb = StallBrush(e.StallColor);
                     foreach (var sl in e.StallMarkings())
-                        if (sl.Count >= 2) ctx.DrawGeometry(null, P(Brushes.White, 1.2), Line(sl));
+                        if (sl.Count >= 2) ctx.DrawGeometry(null, P(sb, 1.2), Line(sl));
+                }
+                if (e.HasBusMarkings) ctx.DrawGeometry(BusPaint, null, Shapes(e.BusMarkings()));
                 foreach (var dl in e.DividerLines())
                 {
                     if (dl.Count < 2) continue;
@@ -883,7 +1034,7 @@ public class MapCanvas : Control
         if (e.LabelCache == null || !ReferenceEquals(e.LabelKey, e.Polygon)) { e.LabelCache = DxfWriter.LabelPoint(e); e.LabelKey = e.Polygon; }
         var p = ToScreen(e.LabelCache.Value);
         // parcheggi: anche il numero dei posti auto, es. «Parcheggio 3 (P17)»
-        var label = e.Type == ElementType.Parcheggio && e.StallCount > 0 ? $"{e.Name} (P{e.StallCount})" : e.Name;
+        var label = e.IsParking && e.StallCount > 0 ? $"{e.Name} (P{e.StallCount})" : e.Name;
         var ft = Text(label, 11, TextBrush, true);
         var o = new Point(p.X - ft.Width / 2, p.Y - ft.Height / 2);
         ctx.FillRectangle(LabelBg, new Rect(o.X - 4, o.Y - 1, ft.Width + 8, ft.Height + 2), 3);
@@ -1117,6 +1268,8 @@ public class MapCanvas : Control
 
     RoadMarking? _dragMark; V2? _markLast; bool _markMoved;
     Maneuver? _dragMan; V2? _manLast; bool _manMoved; int _dragManV = -1; bool _manVMoved;
+    int _dragPoint = -1; bool _pointMoved;
+    Editor.FeatureHit? _hoverFeature;
     Driveway? _dragDrive; V2? _driveLast; bool _driveMoved; int _dragPost = -1; bool _postMoved;
     int _dragCross = -1; bool _crossMoved;
 
@@ -1169,6 +1322,19 @@ public class MapCanvas : Control
             case Mode.PlaceManeuver:
                 ed.ManeuverClick(ed.SnapOn && ed.FindSnap(w, Tol) is { } msn2 ? msn2.P : w, e.ClickCount >= 2);
                 break;
+            case Mode.HideFeatures:
+                ed.ToggleFeatureAt(w, Tol);
+                InvalidateBackground();
+                break;
+            case Mode.PlacePoint when ed.PickingJunction:
+                ed.JunctionClick(w, Tol, e.ClickCount >= 2);
+                break;
+            case Mode.Cut:
+                ed.CutClick(ed.SnapOn && ed.FindSnap(w, Tol) is { } ctsn ? ctsn.P : w);
+                break;
+            case Mode.PlacePoint:
+                ed.PointClick(ed.SnapOn && ed.FindSnap(w, Tol) is { } ptsn ? ptsn.P : w);
+                break;
             case Mode.PlaceDriveway:
                 ed.DrivewayClick(ed.SnapOn && ed.FindSnap(w, Tol) is { } dsn ? dsn.P : w);
                 break;
@@ -1210,6 +1376,7 @@ public class MapCanvas : Control
                 if (e.ClickCount >= 2 && ed.InsertManeuverVertex(w, 6 / _s) is var mn and >= 0) { _dragManV = mn; e.Pointer.Capture(this); return; }
                 if (ed.HitManeuver(w, 5 / _s) is { } hman) { ed.SelectManeuver(hman); _dragMan = hman; _manLast = w; _manMoved = false; e.Pointer.Capture(this); return; }
                 if (ed.HitDrivewayHandle(w, 8 / _s) is var dp and >= 0) { _dragPost = dp; e.Pointer.Capture(this); return; }
+                if (ed.HitPointHandle(w, 7 / _s) is var pth and >= 0) { _dragPoint = pth; _pointMoved = false; e.Pointer.Capture(this); return; }
                 if (ed.HitDriveway(w, 4 / _s) is { } hd) { ed.SelectDriveway(hd); _dragDrive = hd; _driveLast = w; _driveMoved = false; e.Pointer.Capture(this); return; }
                 if (ed.HitMarking(w, 2 / _s) is { } hm) { ed.SelectMarking(hm); _dragMark = hm; _markLast = w; _markMoved = false; e.Pointer.Capture(this); return; }
                 if (ed.HitSectionEnd(w, Tol) is var se and >= 0) { _dragSecEnd = se; e.Pointer.Capture(this); return; }
@@ -1270,6 +1437,7 @@ public class MapCanvas : Control
         if (_dragCross >= 0) { _crossMoved = true; ed.MoveCrossVertex(_dragCross, ed.SnapOn && ed.FindSnap(w, Tol) is { } cs ? cs.P : w, false); InvalidateVisual(); return; }
         if (_dragManV >= 0) { _manVMoved = true; ed.MoveManeuverVertex(_dragManV, ed.SnapOn && ed.FindSnap(w, Tol) is { } mps ? mps.P : w, false); InvalidateVisual(); return; }
         if (_dragMan is { } dm2 && _manLast is { } ml2) { ed.MoveManeuver(dm2, w - ml2, false); _manLast = w; _manMoved = true; InvalidateVisual(); return; }
+        if (_dragPoint >= 0) { _pointMoved = true; ed.MovePointHandle(_dragPoint, _dragPoint == 0 && ed.SnapOn && ed.FindSnap(w, Tol) is { } pps0 ? pps0.P : w, false); InvalidateVisual(); return; }
         if (_dragPost >= 0) { _postMoved = true; ed.MoveDrivewayHandle(_dragPost, _dragPost <= 1 && ed.SnapOn && ed.FindSnap(w, Tol) is { } ps ? ps.P : w, false); InvalidateVisual(); return; }
         if (_dragDrive is { } dd && _driveLast is { } dl0) { ed.MoveDriveway(dd, w - dl0, false); _driveLast = w; _driveMoved = true; InvalidateVisual(); return; }
         if (_dragMark is { } dm && _markLast is { } ml) { ed.MoveMarking(dm, w - ml, false); _markLast = w; _markMoved = true; InvalidateVisual(); return; }
@@ -1286,6 +1454,22 @@ public class MapCanvas : Control
                 break;
             case Mode.PlaceManeuver:
             case Mode.PlaceDriveway:
+            case Mode.HideFeatures:
+                Cursor = new Cursor(StandardCursorType.Hand);
+                _hoverFeature = ed.FeatureAt(w, Tol);
+                InvalidateVisual();
+                break;
+            case Mode.Cut:
+                Cursor = new Cursor(StandardCursorType.Cross);
+                ed.Snap = ed.SnapOn ? ed.FindSnap(w, Tol) : null;
+                InvalidateVisual();
+                break;
+            case Mode.PlacePoint when ed.PickingJunction:
+                Cursor = new Cursor(StandardCursorType.Hand);
+                ed.Snap = null;
+                ed.JunctionHoverAt(w, Tol);
+                break;
+            case Mode.PlacePoint:
                 Cursor = new Cursor(StandardCursorType.Cross);
                 ed.Snap = ed.SnapOn ? ed.FindSnap(w, Tol) : null;
                 break;
@@ -1308,7 +1492,7 @@ public class MapCanvas : Control
                 break;
             case Mode.Idle:
                 Cursor = HitPhoto(sp) != null || (ShowSections ? ed.HitSection(w, Tol) : null) != null ? new Cursor(StandardCursorType.Hand)
-                    : ed.HitCrossVertex(w, 7 / _s) >= 0 || ed.HitMarking(w, 2 / _s) != null || ed.HitDrivewayHandle(w, 8 / _s) >= 0 || ed.HitManeuverVertex(w, 7 / _s) >= 0 || ed.HitManeuver(w, 5 / _s) != null || ed.HitDriveway(w, 4 / _s) != null ? new Cursor(StandardCursorType.SizeAll) : ed.HitSectionEnd(w, Tol) >= 0 || ed.HitVarHandle(w, Tol) != null || ed.HitCp(w, Tol) >= 0 ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default;
+                    : ed.HitPointHandle(w, 7 / _s) >= 0 || ed.HitCrossVertex(w, 7 / _s) >= 0 || ed.HitMarking(w, 2 / _s) != null || ed.HitDrivewayHandle(w, 8 / _s) >= 0 || ed.HitManeuverVertex(w, 7 / _s) >= 0 || ed.HitManeuver(w, 5 / _s) != null || ed.HitDriveway(w, 4 / _s) != null ? new Cursor(StandardCursorType.SizeAll) : ed.HitSectionEnd(w, Tol) >= 0 || ed.HitVarHandle(w, Tol) != null || ed.HitCp(w, Tol) >= 0 ? new Cursor(StandardCursorType.SizeAll) : Cursor.Default;
                 break;
         }
         InvalidateVisual();
@@ -1333,6 +1517,8 @@ public class MapCanvas : Control
         _dragMan = null; _manLast = null; _manMoved = false;
         if (_dragManV >= 0 && _ed != null) { if (_manVMoved) _ed.MoveManeuverVertex(_dragManV, _ed.SnapOn && _ed.FindSnap(ToWorld(e.GetPosition(this)), Tol) is { } mvs ? mvs.P : ToWorld(e.GetPosition(this)), true); else _ed.NotifyAll(); }
         _dragManV = -1; _manVMoved = false;
+        if (_dragPoint >= 0 && _ed != null) { if (_pointMoved) _ed.MovePointHandle(_dragPoint, ToWorld(e.GetPosition(this)) is var pw && _dragPoint == 0 && _ed.SnapOn && _ed.FindSnap(pw, Tol) is { } pps1 ? pps1.P : pw, true); else _ed.NotifyAll(); }
+        _dragPoint = -1; _pointMoved = false;
         if (_dragPost >= 0 && _ed != null) { if (_postMoved) _ed.MoveDrivewayHandle(_dragPost, _dragPost <= 1 && _ed.SnapOn && _ed.FindSnap(ToWorld(e.GetPosition(this)), Tol) is { } pps ? pps.P : ToWorld(e.GetPosition(this)), true); else _ed.NotifyAll(); }
         _dragPost = -1; _postMoved = false;
         if (_dragCross >= 0 && _ed != null) { if (_crossMoved) _ed.MoveCrossVertex(_dragCross, _ed.SnapOn && _ed.FindSnap(ToWorld(e.GetPosition(this)), Tol) is { } cs ? cs.P : ToWorld(e.GetPosition(this)), true); else _ed.NotifyAll(); }
