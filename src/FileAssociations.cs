@@ -1,9 +1,9 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 
 namespace CicloDraft;
 
 /// <summary>
-/// Windows: .ciclo e .cicloz si aprono con CicloDraft con un doppio clic. Le chiavi vanno nel registro dell'utente
+/// Windows: .ciclo e .ciclozip (e i vecchi .cicloz) si aprono con CicloDraft con un doppio clic. Le chiavi vanno nel registro dell'utente
 /// (HKCU, senza permessi di amministratore) e puntano all'eseguibile avviato per ultimo. Sul Mac lo dichiara Info.plist.
 /// </summary>
 static class FileAssociations
@@ -21,7 +21,8 @@ static class FileAssociations
                 Path.GetFileName(exe).Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase)) return;
             bool changed = false;
             changed |= Set(".ciclo", "CicloDraft.Progetto", "Progetto CicloDraft", exe);
-            changed |= Set(".cicloz", "CicloDraft.Pacchetto", "Progetto CicloDraft da condividere", exe);
+            changed |= Set(".ciclozip", "CicloDraft.Pacchetto", "Progetto CicloDraft da condividere", exe);
+            changed |= Set(".cicloz", "CicloDraft.Pacchetto", "Progetto CicloDraft da condividere", exe);   // pacchetti vecchi
             if (changed) SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); // le icone si aggiornano subito
         }
         catch { }

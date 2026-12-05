@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using CicloDraft.IO;
@@ -30,8 +30,8 @@ public partial class Export3DWindow : Window
         BuildingsCheck.IsChecked = tot > 0;
         int trees = data?.Layers.Where(l => l.Role != 0 && l.IsTrees).Sum(l => l.Points.Count) ?? 0;
         TreesText.Text = trees > 0
-            ? $"Alberi dal livello {string.Join(", ", data!.Layers.Where(l => l.Role != 0 && l.IsTrees).Select(l => l.Name))}: {trees.ToString("N0", It)} (quelli che cadono sul progetto vengono tolti). Lampioni ogni 25 m sui marciapiedi del progetto."
-            : "Nessun livello di alberi (es. DBGT: ALBERO; aggiungilo nel ritaglio). Lampioni ogni 25 m sui marciapiedi del progetto.";
+            ? $"Alberi dal livello {string.Join(", ", data!.Layers.Where(l => l.Role != 0 && l.IsTrees).Select(l => l.Name))}: {trees.ToString("N0", It)} (quelli che cadono sul progetto vengono tolti)."
+            : "Nessun livello di alberi (es. DBGT: ALBERO; aggiungilo nel ritaglio).";
         TreesCheck.IsEnabled = trees > 0;
 
         CloseBtn.Click += (_, _) => Close();
@@ -50,7 +50,6 @@ public partial class Export3DWindow : Window
         RaisedBikeLane = RaisedBikeCheck.IsChecked == true,
         Textures = TexturesCheck.IsChecked == true,
         Trees = TreesCheck.IsChecked == true,
-        StreetLights = LightsCheck.IsChecked == true,
         BikeSymbols = BikeSymCheck.IsChecked == true,
         Sun = SunCheck.IsChecked == true
     };

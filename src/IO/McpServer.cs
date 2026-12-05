@@ -80,7 +80,7 @@ public static class McpServer
     /// <summary>Risposte a initialize, ping e tools/list quando il programma non è aperto (usato dal ponte).</summary>
     public static JsonNode? HandleOffline(JsonObject msg) => Handle(msg);
 
-    static readonly HashSet<string> OpenTools = new() { "apri_progetto", "apri_geopackage", "apri_cicloz" };
+    static readonly HashSet<string> OpenTools = new() { "apri_progetto", "apri_geopackage", "apri_ciclozip", "apri_cicloz" };
 
     /// <summary>Come Handle, ma le aperture di file passano dalla finestra del programma (che è asincrona).</summary>
     static async Task<JsonNode?> HandleAsync(JsonNode? msg)
@@ -120,7 +120,7 @@ public static class McpServer
             if (Ed.Data == null) throw new ToolError(Ed.Message);
             return new { aperto = path, sistema_di_riferimento = Ed.Data.Crs, livelli = Layers() };
         }
-        if (name == "apri_cicloz")
+        if (name is "apri_ciclozip" or "apri_cicloz")
         {
             var info = ProjectPackage.ReadInfo(path);
             var pname = info?.Nome is { Length: > 0 } n ? n : Path.GetFileNameWithoutExtension(path);
@@ -391,19 +391,19 @@ public static class McpServer
                 ["contesto"] = Prop("boolean", "Includi muri e livelli di sfondo (predefinito: sì)"),
                 ["etichette"] = Prop("boolean", "Includi i testi con nome e misure (predefinito: sì)")
             }, new[] { "percorso" }),
-        Tool("condividi_progetto", "Condividi progetto (.cicloz)",
-            "Crea un pacchetto .cicloz (zip) con il progetto, il suo GeoPackage e i fotoinserimenti, da mandare a un'altra persona.",
+        Tool("condividi_progetto", "Condividi progetto (.ciclozip)",
+            "Crea un pacchetto .ciclozip (zip) con il progetto, il suo GeoPackage e i fotoinserimenti, da mandare a un'altra persona.",
             new JsonObject
             {
-                ["percorso"] = Prop("string", "File .cicloz da scrivere"),
+                ["percorso"] = Prop("string", "File .ciclozip da scrivere"),
                 ["fotoinserimenti"] = Prop("boolean", "Includi le foto dei fotoinserimenti con i loro file (predefinito: sì)"),
                 ["foto_senza_auto"] = Prop("boolean", "Includi le foto ripulite dalle auto (predefinito: sì)")
             }, new[] { "percorso" }),
-        Tool("apri_cicloz", "Apri pacchetto (.cicloz)",
-            "Estrae un pacchetto .cicloz in una cartella nuova (con il nome del progetto) e apre il progetto che contiene.",
+        Tool("apri_ciclozip", "Apri pacchetto (.ciclozip)",
+            "Estrae un pacchetto .ciclozip (anche il vecchio .cicloz) in una cartella nuova (con il nome del progetto) e apre il progetto che contiene.",
             new JsonObject
             {
-                ["percorso"] = Prop("string", "File .cicloz"),
+                ["percorso"] = Prop("string", "File .ciclozip"),
                 ["cartella"] = Prop("string", "Cartella in cui creare la cartella del progetto (predefinita: quella del pacchetto)")
             }, new[] { "percorso" }),
         Tool("esporta_csv", "Esporta CSV", "Esporta le misure di tutti gli elementi in CSV.",
@@ -516,6 +516,7 @@ public static class McpServer
                 var r = ProjectPackage.Create(path, Ed.Project, Ed.Data!, pname, o);
                 return new { pacchetto = path, contenuto = r };
             }
+            case "apri_ciclozip":
             case "apri_cicloz":
             {
                 var path = Str(a, "percorso");

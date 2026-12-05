@@ -1,4 +1,4 @@
-using CicloDraft.Geometry;
+﻿using CicloDraft.Geometry;
 using CicloDraft.IO;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.Operation.Union;
@@ -20,6 +20,7 @@ public partial class Editor
     /// <summary>Contorni uniti della scelta: uno per ogni gruppo di parti che si toccano.</summary>
     public readonly List<List<V2>> PickedRings = new();
     public bool HasPick => AreaParts.Count > 0 || MultiSel.Count > 0;
+    public int PickCount => AreaParts.Count + MultiSel.Count;
     /// <summary>Le parti scelte racchiudono un vuoto (un elemento non può avere buchi).</summary>
     public bool PickHole;
 
@@ -116,7 +117,7 @@ public partial class Editor
         }
         UpdatePick();
         Message = HasPick && PickBlocker() is { } why && why != "Niente di scelto." ? why
-            : PickType is { } pt ? $"Scelti {AreaParts.Count + MultiSel.Count}: altri clic per aggiungere o togliere, poi «Crea {Element.TypeLabel(pt).ToLowerInvariant()}» in alto. Esc annulla." : "";
+            : PickType is { } pt ? $"Scelti {AreaParts.Count + MultiSel.Count}: altri clic per aggiungere o togliere, poi «Conferma» in alto. Esc annulla." : "";
         NotifyAll();
     }
 
@@ -152,7 +153,7 @@ public partial class Editor
         if (Mode != Mode.Idle) CancelDraft(false);
         Selected = null; SelectedSection = null; SelectedMarking = null; SelectedDriveway = null; SelectedManeuver = null;
         ClearPick(); PickType = t;
-        Message = $"Clic sui poligoni della mappa o sugli elementi da unire in un «{Element.TypeLabel(t)}» (un altro clic li toglie); poi «Crea» in alto. Esc annulla.";
+        Message = $"Clic sui poligoni della mappa o sugli elementi da unire in un «{Element.TypeLabel(t)}» (un altro clic li toglie); poi «Conferma» in alto. Esc annulla.";
         NotifyAll();
     }
 

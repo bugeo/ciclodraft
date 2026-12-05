@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="CicloDraft.SharePackageWindow"
         Title="CicloDraft · Condividi progetto"
@@ -7,7 +7,7 @@
   <StackPanel>
     <Border Background="{StaticResource RailBackground}" Padding="16,12">
       <StackPanel Spacing="2">
-        <TextBlock Text="Condividi progetto (.cicloz)" FontWeight="SemiBold" FontSize="15" />
+        <TextBlock Text="Condividi progetto (.ciclozip)" FontWeight="SemiBold" FontSize="15" />
         <TextBlock Text="Un solo file con il progetto, il GeoPackage e i fotoinserimenti" Foreground="{StaticResource TextSecondary}" FontSize="12" />
       </StackPanel>
     </Border>
@@ -35,7 +35,7 @@
         <TextBlock x:Name="StatusText" Classes="note" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" />
         <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
           <Button x:Name="CloseBtn" Content="Chiudi" />
-          <Button x:Name="ShareBtn" Content="Salva .cicloz…" Classes="accent" />
+          <Button x:Name="ShareBtn" Content="Salva .ciclozip…" Classes="accent" />
         </StackPanel>
       </StackPanel>
     </Border>

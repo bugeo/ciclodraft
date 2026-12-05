@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\vr.html" LogicalName="CicloDraft.Assets.vr.html" />
+    <EmbeddedResource Include="Assets\supporto.jpg" LogicalName="CicloDraft.Assets.supporto.jpg" />
   </ItemGroup>
 
   <ItemGroup>

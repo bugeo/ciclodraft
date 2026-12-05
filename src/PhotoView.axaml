@@ -6,122 +6,174 @@
         Background="{StaticResource WindowBackground}"
         Focusable="True"
         >
+  <UserControl.Styles>
+    <Style Selector="ToggleButton.steptab">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="6,6,0,0" />
+      <Setter Property="Padding" Value="16,8" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+    </Style>
+    <Style Selector="ToggleButton.steptab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#14FFFFFF" />
+      <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+    </Style>
+    <Style Selector="ToggleButton.steptab:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Foreground" Value="#FF0F1A14" />
+    </Style>
+    <Style Selector="ToggleButton.steptab:checked">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.pairbox">
+      <Setter Property="Background" Value="{StaticResource CardBackground}" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+  </UserControl.Styles>
   <DockPanel>
 
-    <Border DockPanel.Dock="Top" Classes="toolbar" Padding="12,8">
+    <Border DockPanel.Dock="Top" Classes="toolbar" Padding="12,8,12,0">
       <StackPanel Spacing="8">
-        <!-- prima riga: chiudi e nome del file -->
-        <StackPanel Orientation="Horizontal" Spacing="10">
-          <Button x:Name="CloseViewBtn" Classes="mapbtn" ToolTip.Tip="Chiude il fotoinserimento e torna alla mappa (resta salvato)">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <TextBlock Text="✕" VerticalAlignment="Center" />
-              <TextBlock Text="Chiudi" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <PathIcon Data="{StaticResource IconEye}" Width="16" Height="16" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
-          <TextBlock x:Name="TitleText" Text="Fotoinserimento" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        </StackPanel>
-        <!-- seconda riga: tutti i comandi -->
-        <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
-          <Button x:Name="ResetPointsBtn" ToolTip.Tip="Elimina tutti i punti di controllo e la fotocamera calcolata, e riparte dal primo punto">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource IconRedo}" Width="13" Height="13" />
-              <TextBlock Text="Reset" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Rectangle Classes="sep" Height="24" VerticalAlignment="Center" />
-          <ToggleButton x:Name="ModePoints" Content="1 · Punti" IsChecked="True" />
-          <ToggleButton x:Name="ModeVerify" Content="2 · Verifica" />
-          <ToggleButton x:Name="ModeInsert" Content="3 · Fotoinserimento" />
-          <Rectangle Classes="sep" Height="24" VerticalAlignment="Center" />
-          <ToggleButton x:Name="DeformBtn" IsVisible="False" ToolTip.Tip="Attiva la modalità Deforma: clicca quattro vertici sulla foto, poi trascinali per deformare il progetto. Premi di nuovo per uscire.">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource IconPencil}" Width="13" Height="13" />
-              <TextBlock Text="Deforma" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton x:Name="MaskModeBtn" IsVisible="False" ToolTip.Tip="Maschere: disegna sulla foto dei poligoni dove il progetto non si vede (pali, alberi, auto, persone davanti alla strada). Premi di nuovo per uscire.">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="M3,3H21V21H3V3M5,5V19H19V5H5M7,7H17V17H7V7Z" Width="13" Height="13" />
-              <TextBlock Text="Maschere" VerticalAlignment="Center" />
-            </StackPanel>
-          </ToggleButton>
-          <Button x:Name="ResetWarpBtn" IsVisible="False" ToolTip.Tip="Riporta il progetto com'era prima della deformazione">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource IconRedo}" Width="13" Height="13" />
-              <TextBlock Text="Annulla deformazione" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <CheckBox x:Name="CleanCheck" Content="Rimuovi auto" VerticalAlignment="Center" ToolTip.Tip="Toglie dalla foto le auto che toccano i tracciati disegnati e ricostruisce lo sfondo. La prima volta il calcolo richiede circa un minuto; poi si passa subito dalla foto ripulita a quella originale." />
-          <Rectangle Classes="sep" Height="24" VerticalAlignment="Center" />
-          <Button x:Name="ExportBtn" Content="Esporta immagine…" Classes="primary" />
-        </WrapPanel>
+        <!-- prima riga: chiudi, nome della foto e comandi del passo -->
+        <DockPanel>
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button x:Name="CloseViewBtn" Classes="mapbtn" ToolTip.Tip="Chiude il fotoinserimento e torna alla mappa (resta salvato)">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="✕" VerticalAlignment="Center" />
+                <TextBlock Text="Chiudi" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <PathIcon Data="{StaticResource IconEye}" Width="16" Height="16" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+            <TextBlock x:Name="TitleText" Text="Fotoinserimento" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+        </DockPanel>
+        <!-- seconda riga: i tre passi come schede -->
+        <Border BorderBrush="{StaticResource AccentBrush}" BorderThickness="0,0,0,2">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <ToggleButton x:Name="ModePoints" Classes="steptab" Content="1 · Inserimento punti" IsChecked="True" />
+            <ToggleButton x:Name="ModeVerify" Classes="steptab" Content="2 · Verifica allineamenti" />
+            <ToggleButton x:Name="ModeInsert" Classes="steptab" Content="3 · Fotoinserimento" />
+          </StackPanel>
+        </Border>
       </StackPanel>
     </Border>
 
     <Border DockPanel.Dock="Bottom" Classes="statusbar" Padding="12,6">
       <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource TextPrimary}"
-                 Text="Apri una foto della via. Poi clicca un punto riconoscibile sulla foto e lo stesso punto sulla mappa." />
+                 Text="Clicca un punto riconoscibile sulla foto, poi lo stesso punto sulla mappa." />
     </Border>
 
-    <Border DockPanel.Dock="Right" Width="400" Classes="panel" BorderThickness="1,0,0,0">
-      <DockPanel>
-        <Border DockPanel.Dock="Top" Height="330" BorderBrush="{StaticResource CardBorder}" BorderThickness="0,0,0,1">
-          <DockPanel>
-            <Border DockPanel.Dock="Top" Background="{StaticResource CardBackground}" BorderBrush="{StaticResource CardBorder}" BorderThickness="0,0,0,1" Padding="8,5">
-              <DockPanel>
-                <CheckBox x:Name="ShowProjectCheck" DockPanel.Dock="Right" Content="Progetto" IsChecked="True" FontSize="12" />
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                  <Button x:Name="RotLeftBtn" Content="⟲ 15°" FontSize="11.5" Padding="6,3" />
-                  <Button x:Name="RotRightBtn" Content="⟳ 15°" FontSize="11.5" Padding="6,3" />
-                  <Button x:Name="RotNorthBtn" Content="Nord in alto" FontSize="11.5" Padding="6,3" />
-                  <Button x:Name="RotCamBtn" Content="Come la foto" FontSize="11.5" Padding="6,3" />
-                </StackPanel>
-              </DockPanel>
-            </Border>
-            <c:PickMapCanvas x:Name="PickMap" />
-          </DockPanel>
+    <!-- passo 1: foto e mappa affiancate (16:9, in alto), sotto i punti. Passi 2 e 3: foto grande e impostazioni a destra -->
+    <Grid x:Name="Body" Margin="12,8,12,12" ColumnDefinitions="*,12,*" RowDefinitions="Auto,Auto,*">
+      <!-- fascia dei comandi di contesto: a sinistra quelli della foto, a destra quelli della mappa, al centro quelli di tutto -->
+      <StackPanel x:Name="CtxLeft" Margin="0,0,0,8" MinHeight="32" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left" VerticalAlignment="Center">
+          <StackPanel x:Name="HeightHintRow" Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="k" Text="Foto scattata" VerticalAlignment="Center" />
+            <ComboBox x:Name="HeightHintCombo" Width="170" SelectedIndex="0" FontSize="12">
+              <ComboBoxItem>a piedi (1,7 m)</ComboBoxItem>
+              <ComboBoxItem>da Street View (2,5 m)</ComboBoxItem>
+              <ComboBoxItem>da una finestra (6 m)</ComboBoxItem>
+            </ComboBox>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel x:Name="CtxCenter" Grid.ColumnSpan="3" Margin="0,0,0,8" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Button x:Name="ResetPointsBtn" ToolTip.Tip="Elimina tutti i punti di controllo e la fotocamera calcolata">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource IconRedo}" Width="13" Height="13" />
+              <TextBlock Text="Reset" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <StackPanel x:Name="CtxRight" Grid.Column="2" Margin="0,0,0,8" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="RotLeftBtn" Content="⟲ 15°" FontSize="12" Padding="8,4" />
+          <Button x:Name="RotRightBtn" Content="⟳ 15°" FontSize="12" Padding="8,4" />
+          <Button x:Name="RotNorthBtn" Content="Nord" FontSize="12" Padding="8,4" ToolTip.Tip="Nord in alto" />
+          <Button x:Name="RotCamBtn" Content="Come la foto" FontSize="12" Padding="8,4" />
+          <CheckBox x:Name="ShowProjectCheck" Content="Progetto" IsChecked="True" FontSize="12" Margin="6,0,0,0" />
+        </StackPanel>
+
+      <Border x:Name="PhotoBox" Grid.Row="1" VerticalAlignment="Top" Background="#FF101215" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" ClipToBounds="True">
+        <c:PhotoCanvas x:Name="Photo" />
+      </Border>
+
+      <Border x:Name="MapBox" Grid.Row="1" Grid.Column="2" VerticalAlignment="Top" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" ClipToBounds="True">
+        <c:PickMapCanvas x:Name="PickMap" />
+      </Border>
+
+      <!-- passo 1: i punti inseriti -->
+      <DockPanel x:Name="PointsPanel" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,12,0,0">
+        <Border DockPanel.Dock="Bottom" Margin="0,10,0,0" Padding="0,8,0,0" BorderBrush="{StaticResource CardBorder}" BorderThickness="0,1,0,0">
+          <TextBlock x:Name="CameraText" Classes="note" TextAlignment="Center" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" Text="Fotocamera non ancora calcolata." />
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <ItemsControl x:Name="PairsList">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Center" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:PairRow">
+                <Button Classes="pairbox" Width="172" Padding="10,8" BorderBrush="{Binding Frame}" BorderThickness="2"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                  <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="3">
+                    <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14" Foreground="#FF4F9A" />
+                    <TextBlock Text="{Binding Err}" FontSize="11.5" Foreground="{Binding ErrBrush}" FontFeatures="+tnum" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Button Classes="pairdel" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="3" Background="Transparent" BorderThickness="0" ToolTip.Tip="Elimina il punto">
+                      <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" Foreground="{StaticResource ErrorBrush}" />
+                    </Button>
+                    <TextBlock Grid.Row="1" Text="{Binding Text}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Row="2" Text="Quota (m)" FontSize="11" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" />
+                    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                      <NumericUpDown Classes="pairz" Value="{Binding Z, Mode=OneWay}" Minimum="-5" Maximum="300" Increment="0.5" FormatString="0.00" FontSize="12" MinHeight="28" />
+                      <Button Grid.Column="1" Classes="pairh" Padding="6,4" ToolTip.Tip="Quota = altezza dell'edificio più vicino (gronda)">
+                        <PathIcon Data="M3,21V8L12,3L21,8V21H15V14H9V21H3Z" Width="13" Height="13" />
+                      </Button>
+                    </Grid>
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+
+      <!-- passi 2 e 3: impostazioni a destra -->
+      <Border x:Name="SidePanel" Grid.Row="1" Grid.Column="2" Grid.RowSpan="2" Classes="panel" BorderThickness="1,0,0,0" IsVisible="False">
+        <DockPanel>
+        <Border DockPanel.Dock="Bottom" Padding="14,12" BorderBrush="{StaticResource CardBorder}" BorderThickness="0,1,0,0" IsVisible="{Binding #ExportBtn.IsVisible}">
+          <Button x:Name="ExportBtn" Content="Esporta immagine…" Classes="primary wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,10" IsVisible="False" />
         </Border>
         <ScrollViewer x:Name="SideScroll">
           <StackPanel>
-            <Border x:Name="PointsSection" Classes="section">
-              <StackPanel Spacing="8">
-                <TextBlock Classes="step" Text="PUNTI DI CONTROLLO" />
-                <TextBlock Classes="note" Text="Clic su un punto della foto, poi sullo stesso punto della mappa. Servono almeno 4 punti ben distribuiti, vicini e lontani, a destra e a sinistra; meglio 6–8. Spigoli degli edifici a terra, angoli dei marciapiedi; con Maiusc+clic sulla mappa si sceglie una linea (cordolo, striscia, facciata) e sulla foto basta un suo punto qualsiasi. Per correggere un punto, trascinalo sulla foto o sulla mappa (sulla mappa si aggancia di nuovo)." />
-                <ListBox x:Name="PairsList" MaxHeight="190" Background="Transparent">
-                  <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="local:PairRow">
-                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                        <Border Width="20" Height="20" CornerRadius="10" Background="#D81B60">
-                          <TextBlock Text="{Binding N}" FontSize="10.5" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="2" Text="{Binding Err}" FontSize="11.5" Foreground="{Binding ErrBrush}" FontFeatures="+tnum" VerticalAlignment="Center" />
-                      </Grid>
-                    </DataTemplate>
-                  </ListBox.ItemTemplate>
-                </ListBox>
-                <StackPanel x:Name="PairEditor" Spacing="6" IsVisible="False">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                    <TextBlock Classes="k" TextWrapping="Wrap" Text="Quota del punto sul piano stradale (m): 0 a terra, altezza della gronda per uno spigolo alto" VerticalAlignment="Center" />
-                    <NumericUpDown x:Name="PairZBox" Grid.Column="1" Width="110" Minimum="-5" Maximum="300" Increment="0.5" FormatString="0.00" FontSize="12" />
-                  </Grid>
+            <Border x:Name="ToolsSection" Classes="section" IsVisible="False">
+              <StackPanel Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <ToggleButton x:Name="DeformBtn" IsVisible="False" ToolTip.Tip="Deforma: clicca quattro vertici sulla foto, poi trascinali per deformare il progetto. Premi di nuovo per uscire.">
                   <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Button x:Name="UseHeightBtn" Content="Quota = altezza edificio" FontSize="12" />
-                    <Button x:Name="DeletePairBtn" Content="Elimina punto" FontSize="12" Foreground="{StaticResource ErrorBrush}" />
+                    <PathIcon Data="{StaticResource IconPencil}" Width="13" Height="13" />
+                    <TextBlock Text="Deforma" VerticalAlignment="Center" />
                   </StackPanel>
+                </ToggleButton>
+                  <Button x:Name="ResetWarpBtn" IsVisible="False" ToolTip.Tip="Riporta il progetto com'era prima della deformazione">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconRedo}" Width="13" Height="13" />
+                    <TextBlock Text="Annulla deformazione" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
                 </StackPanel>
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBlock Classes="k" Text="La foto è stata scattata" VerticalAlignment="Center" />
-                  <ComboBox x:Name="HeightHintCombo" Grid.Column="1" Width="170" SelectedIndex="0" FontSize="12">
-                    <ComboBoxItem>a piedi (1,7 m)</ComboBoxItem>
-                    <ComboBoxItem>da Street View (2,5 m)</ComboBoxItem>
-                    <ComboBoxItem>da una finestra (6 m)</ComboBoxItem>
-                  </ComboBox>
-                </Grid>
-                <Border Background="{StaticResource CardBackground}" CornerRadius="6" Padding="10,8">
-                  <TextBlock x:Name="CameraText" Classes="note" Foreground="{StaticResource TextPrimary}" Text="Fotocamera non ancora calcolata." />
-                </Border>
+                <CheckBox x:Name="CleanCheck" Content="Rimuovi auto" VerticalAlignment="Center" IsVisible="False" ToolTip.Tip="Toglie dalla foto le auto che toccano i tracciati disegnati e ricostruisce lo sfondo. La prima volta il calcolo richiede circa un minuto." />
+              </StackPanel>
+            </Border>
+            <Border x:Name="VerifySection" Classes="section">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="step" Text="VERIFICA" />
+                <StackPanel Spacing="4">
+                  <StackPanel Orientation="Horizontal" Spacing="8"><Rectangle Width="18" Height="3" Fill="#FF4040" VerticalAlignment="Center" /><TextBlock Classes="k" Text="Edifici a terra" /></StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8"><Rectangle Width="18" Height="3" Fill="#FFD600" VerticalAlignment="Center" /><TextBlock Classes="k" Text="Gronde" /></StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8"><Rectangle Width="18" Height="3" Fill="#00E5FF" VerticalAlignment="Center" /><TextBlock Classes="k" Text="Marciapiedi esistenti" /></StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8"><Rectangle Width="18" Height="3" Fill="#2979FF" VerticalAlignment="Center" /><TextBlock Classes="k" Text="Progetto" /></StackPanel>
+                </StackPanel>
+                <TextBlock x:Name="CameraText2" Classes="note" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" />
               </StackPanel>
             </Border>
 
@@ -142,7 +194,6 @@
                 <StackPanel Orientation="Horizontal" Spacing="14">
                   <CheckBox x:Name="MarkingsCheck" Content="Segnaletica" IsChecked="True" FontSize="12" />
                   <CheckBox x:Name="BikeSymCheck" Content="Simboli bici" IsChecked="True" FontSize="12" />
-                  <CheckBox x:Name="LightsCheck" Content="Lampioni" FontSize="12" />
                 </StackPanel>
                 <CheckBox x:Name="TreesCheck" Content="Alberi del progetto (alberi e filari disegnati)" IsChecked="True" FontSize="12" ToolTip.Tip="Gli alberi e i filari aggiunti nel progetto, con la chioma e l'altezza scelte. Quelli dei livelli di base sono già nella foto." />
                 <CheckBox x:Name="UsersCheck" Content="Persone e veicoli (auto, moto, bici, pedoni)" FontSize="12" ToolTip.Tip="Mette nel fotoinserimento gli utenti della strada del progetto, come nella vista 3D: auto, moto e camion sulle corsie, ciclisti sulle piste, pedoni sui marciapiedi, auto in sosta" />
@@ -151,26 +202,37 @@
                   <Slider x:Name="BrushSlider" Grid.Column="1" Minimum="3" Maximum="150" Value="25" />
                   <Button x:Name="ClearMaskBtn" Grid.Column="2" Content="Svuota maschera" FontSize="12" />
                 </Grid>
-                <TextBlock Classes="note" Text="Sulla foto: rotella = zoom · tasto destro = sposta." />
               </StackPanel>
             </Border>
 
             <Border x:Name="MasksSection" Classes="section" IsVisible="False">
               <StackPanel Spacing="8">
-                <TextBlock Classes="step" Text="MASCHERE" />
-                <TextBlock Classes="note" TextWrapping="Wrap" Text="Dove c'è una maschera il progetto non si vede e resta la foto: per un palo, un albero, un'auto o una persona davanti alla strada. Premi «Maschere» in alto (al passo 3), poi clic sui vertici sulla foto; doppio clic, Invio o clic sul primo vertice per chiuderla. Trascina un vertice per spostarlo, dentro la maschera per spostarla tutta; Canc elimina quella scelta." />
-                <TextBlock x:Name="MaskInfo" Classes="k" TextWrapping="Wrap" Text="Nessuna maschera." />
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <Button x:Name="DeleteMaskBtn" Content="Elimina maschera" FontSize="12" IsEnabled="False" />
-                  <Button x:Name="ClearMasksBtn" Content="Elimina tutte" FontSize="12" IsEnabled="False" Foreground="{StaticResource ErrorBrush}" />
-                </StackPanel>
+                <TextBlock Classes="step" Text="MASCHERE DI CANCELLAZIONE" />
+                <ToggleButton x:Name="MaskModeBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                              ToolTip.Tip="Disegna sulla foto un poligono dove il progetto non si vede (palo, albero, auto, persona davanti alla strada): clic sui vertici, doppio clic, Invio o clic sul primo vertice per chiuderlo">
+                  <TextBlock Text="+ Aggiungi maschera cancellazione" />
+                </ToggleButton>
+                <ItemsControl x:Name="MasksList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:MaskRow">
+                      <Button Classes="maskrow" Background="{Binding Back}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="10,6" Margin="0,0,0,4">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                          <Button Grid.Column="1" Classes="maskdel" Padding="3" Background="Transparent" BorderThickness="0" ToolTip.Tip="Elimina la maschera">
+                            <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" Foreground="{StaticResource ErrorBrush}" />
+                          </Button>
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <CheckBox x:Name="HideMasksCheck" Content="Nascondi maschere" FontSize="12" IsChecked="False" />
               </StackPanel>
             </Border>
           </StackPanel>
         </ScrollViewer>
-      </DockPanel>
-    </Border>
-
-    <c:PhotoCanvas x:Name="Photo" />
+        </DockPanel>
+      </Border>
+    </Grid>
   </DockPanel>
 </UserControl>

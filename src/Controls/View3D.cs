@@ -128,7 +128,7 @@ public partial class View3D : Control
         _building = true;
         try
         {
-            var o = new Export3DOptions { Textures = false, Ground = false, BikeSymbols = false, Sun = false, Trees = true, StreetLights = false, Buildings = false };
+            var o = new Export3DOptions { Textures = false, Ground = false, BikeSymbols = false, Sun = false, Trees = true, Buildings = false };
             // il progetto si legge qui (thread dell'interfaccia): la scena si calcola su una copia
             var copy = ProjectFile.ToProject(ProjectFile.FromJson(ProjectFile.ToJson("vista3d.ciclo", proj, data)), data?.Origin ?? new V2(0, 0));
             copy.Regenerate();
@@ -606,7 +606,7 @@ public partial class View3D : Control
                 }
                 foreach (var ch in n.Children) Node(ch);
             }
-            var o = new Export3DOptions { Textures = true, Ground = true, BikeSymbols = true, Sun = false, Trees = true, StreetLights = true, Buildings = false };
+            var o = new Export3DOptions { Textures = true, Ground = true, BikeSymbols = true, Sun = false, Trees = true, Buildings = false };
             Node(Export3D.BuildScene(copy, data, o, out _, out _, out _));
             var list = Export3D.BuildingNodes(data, new Export3DOptions { Textures = tex, DefaultBuildingHeight = o.DefaultBuildingHeight });
             for (int i = 0; i < list.Count; i++) if (i >= hidden.Length || !hidden[i]) Node(list[i].Node);

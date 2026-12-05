@@ -1,10 +1,10 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text.Json;
 using CicloDraft.Model;
 
 namespace CicloDraft.IO;
 
-/// <summary>Cosa mettere nel pacchetto .cicloz.</summary>
+/// <summary>Cosa mettere nel pacchetto .ciclozip.</summary>
 public class PackageOptions
 {
     public bool Photos { get; set; } = true;
@@ -13,20 +13,23 @@ public class PackageOptions
 }
 
 /// <summary>
-/// Pacchetto di progetto .cicloz: uno zip con il progetto (.ciclo, percorsi relativi), il suo GeoPackage, le foto dei
+/// Pacchetto di progetto .ciclozip: uno zip con il progetto (.ciclo, percorsi relativi), il suo GeoPackage, le foto dei
 /// fotoinserimenti con i loro file e info.json (formato, versione, contenuto). Si apre con «Apri progetto»: viene estratto
 /// in una cartella e poi aperto come un progetto normale.
 /// </summary>
 public static class ProjectPackage
 {
-    public const string Ext = ".cicloz";
+    public const string Ext = ".ciclozip";
+    /// <summary>Estensione usata fino a dicembre 2026: i pacchetti vecchi si aprono ancora.</summary>
+    public const string OldExt = ".cicloz";
+    public static bool IsPackage(string path) => path.EndsWith(Ext, StringComparison.OrdinalIgnoreCase) || path.EndsWith(OldExt, StringComparison.OrdinalIgnoreCase);
     public const int FormatVersion = 1;
     const string InfoName = "info.json";
     static readonly string[] PhotoSidecars = { ".fotoinserimento.json", ".maschera.png", ".senza_auto.png" };
 
     public class Info
     {
-        public string Formato { get; set; } = "cicloz";
+        public string Formato { get; set; } = "ciclozip";
         public int Versione { get; set; } = FormatVersion;
         public string CreatoCon { get; set; } = "";
         public string Data { get; set; } = "";

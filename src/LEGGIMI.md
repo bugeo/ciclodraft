@@ -30,11 +30,26 @@ partendo da un GeoPackage con i muri delle abitazioni, ed esportare il progetto 
 
 ## Flusso di lavoro
 
-0. **Ritaglia dati** (per file grandi, es. il DBGT comunale) – menu *File → Ritaglia dati…*. Si apre
-   da solo anche quando con *Apri GeoPackage…* scegli un file più grande di 25 MB.
-   - *Aggiungi file*: uno o più GeoPackage (`.gpkg`) e shapefile (`.shp`, con i suoi `.dbf`/`.shx`
-     accanto; se i dati sono in uno `.zip`, estrailo prima).
-   - **Livelli**: *Tieni* = il livello va nel file ritagliato; *Mostra* = lo disegna sulla mappa.
+0. **Dati di partenza** – dalla schermata iniziale, **Apri dati…** (o trascinando file e cartelle sulla finestra):
+   GeoPackage, shapefile, archivi `.zip` scaricati dalla Regione (anche uno dentro l'altro: si estraggono da soli in
+   una cartella temporanea, pulita dopo una settimana), cartelle intere, GeoJSON, KML/KMZ, GML, DXF ASCII.
+   - Se i dati pesano più di 25 MB il programma propone di **ritagliarne solo una parte** (*Ritaglia una parte*, consigliato)
+     oppure di aprirli tutti (*Apri tutto*).
+   - Un GeoPackage si apre così com'è. Gli altri formati si convertono da soli in un GeoPackage, salvato accanto ai file
+     (per i dati estratti da uno zip, o dove non si può scrivere, in `Documenti\CicloDraft`), con tutti i livelli di linee e
+     poligoni e gli alberi, e si apre. Se i file sono in sistemi di riferimento diversi si passa dal ritaglio, per tenerne uno.
+   - Un progetto `.ciclo`/`.ciclozip` trascinato si apre come progetto.
+   - GeoJSON e KML sono in gradi: si portano in metri in **WGS 84 / UTM** (fuso 32 o 33, secondo la longitudine).
+   - GML: il sistema di riferimento si legge da `srsName` (es. EPSG:7791).
+   - DXF: un livello per layer CAD e tipo di geometria (polilinee chiuse = poligoni; blocchi e cerchi = punti).
+     Il sistema di riferimento si riconosce solo se è Gauss-Boaga (EPSG 3003/3004 dall'intervallo delle coordinate).
+     I codici numerici delle CTRN (diversi per ogni Regione) non sono ancora tradotti.
+   - Non si leggono: File Geodatabase `.gdb` (esportalo in GeoPackage da QGIS) e DWG (salvalo come DXF).
+   - *File → Ritaglia dati…* apre direttamente il ritaglio, descritto qui sotto.
+
+   **Ritaglia dati** (per file grandi, es. il DBGT comunale, e per tutti i formati diversi dal GeoPackage).
+   - *Aggiungi file* (o trascinali sulla finestra): gli stessi formati di *Apri dati…*, zip e cartelle compresi.
+   - **Livelli**: *Tieni* = il livello va nel file ritagliato e si vede sulla mappa (un solo segno).
      Il programma propone i livelli utili (per il DBGT: `EDIFC_CR_EDF_IS` edifici, `EDI_MIN_CR_EDF_IS`
      edifici minori, `AC_PED` marciapiedi, `AC_VEI` carreggiate, `AC_CIC` ciclabili, `EL_STR` assi,
      `AR_STR`, `SV_STR`, `EL_DIV` cancellate, recinzioni e muretti, `MU_DIV_MU_DIV_SUP` muri divisori, e per il 3D `UN_VOL` con le altezze degli edifici e `ALBERO`). *Cerca* filtra l'elenco per nome.
@@ -52,7 +67,7 @@ partendo da un GeoPackage con i muri delle abitazioni, ed esportare il progetto 
    - Esempio: il DBGT di Mantova (123 MB, 86 livelli) ritagliato sull'area dello shapefile AC_PED
      diventa un file di 2 MB con 8 livelli, in meno di un secondo.
 
-In alto ci sono i menu: **File** (Apri progetto, Apri GeoPackage, Ritaglia dati, Salva, Salva con nome, Condividi progetto),
+In alto ci sono i menu: **File** (Apri progetto, Apri dati, Ritaglia dati, Salva, Salva con nome, Condividi progetto),
 **Modifica** (Annulla, Ripeti),
 **Esporta** (DXF, 3D, CSV, PDF) e **Visualizza** (*Etichette con i nomi degli elementi*
 sulla mappa, attive o no; DXF con o senza contesto, con o senza etichette). Il riquadro con la **cornice verde** è quello su cui agire adesso (stessi colori e stessa
@@ -66,8 +81,11 @@ lì dipendono i pulsanti di contesto, e la finestra è in un solo stato alla vol
 dei livelli i riquadri dei livelli con un ruolo attivo (muri, marciapiedi, edifici 3D) sono più chiari di quelli di sfondo. Sulla mappa: **+ Aggiungi** in alto al centro; in basso a sinistra i pulsanti per mostrare o nascondere **Gruppi**, **Etichette**, **Sezioni** e **Foto ins.** (con sopra la scala); in basso a destra **3D**, **Adatta vista**, la rotazione
 e gli strumenti penna e testo.
 
-1. **Avvio** – al centro della mappa: *Apri progetto…* (un `.ciclo` salvato) oppure
-   *Apri GeoPackage…* (anche dal menu File, Ctrl+O apre un progetto, Ctrl+S salva). Aprendo un
+1. **Avvio** – al centro della mappa: *Apri progetto…* (un `.ciclo`, oppure un pacchetto `.ciclozip`, che si estrae da
+   solo in una cartella con il suo nome accanto al pacchetto e si apre) oppure
+   *Apri dati…* (anche dal menu File; sotto ai due pulsanti, **Scarica i dati del tuo comune** apre la pagina del wiki
+   *Dati-cartografici-regionali* con i siti delle Regioni da cui scaricare i dati e i loro formati; sotto al riquadro, il
+   riquadro **CicloDraft è open source** con *Offrimi un caffè*; Ctrl+O apre un progetto, Ctrl+S salva). Aprendo un
    GeoPackage il primo passo sono i livelli; aprendo un progetto salvato i livelli sono già impostati
    e il loro riquadro resta chiuso (*Modifica* lo riapre).
    Sotto ai pulsanti c'è l'elenco **Aperti di recente** con gli ultimi 5 progetti e GeoPackage aperti:
@@ -105,8 +123,9 @@ e gli strumenti penna e testo.
      si misurano superficie e perimetro.
    - **Seleziona poligoni esistenti**: clic sui poligoni della mappa (aree libere, non gli edifici) o sugli elementi già
      disegnati da usare; un altro clic li toglie (non servono Ctrl o il doppio clic). Le parti che si toccano diventano un
-     solo elemento. In alto compare **Crea «tipo»**: premuto, ogni gruppo di parti diventa un elemento poligono del tipo
-     scelto, come con *Crea elemento* dalla mappa. Esc o ✕ annullano.
+     solo elemento. Dal primo poligono scelto si accende in alto, verde, **Conferma (n) poligoni selezionati**: premuto, ogni
+     gruppo di parti diventa un elemento poligono del tipo scelto, come con *Crea elemento* dalla mappa. Se la scelta non va
+     bene (per esempio le parti racchiudono un vuoto) il pulsante resta verde e al clic un avviso spiega il motivo. Esc o ✕ annullano.
    - **Disegna tracciato**: l'elemento si sviluppa lungo una linea. Compaiono tre pulsanti; un clic su uno di loro
      vale subito e il disegno parte:
      - **Un bordo** (`| ▢`): l'elemento sta da un lato della linea (es. un marciapiede lungo i muri, una ciclabile lungo
@@ -411,7 +430,7 @@ il mezzo parte allineato al primo tratto e le ruote posteriori lo inseguono, qui
 disegnate anche la sagoma di partenza e quella di arrivo.
 
 In **rosso** le parti che finiscono fuori dalla strada: marciapiedi, piste ciclabili, parcheggi, aiuole e gli **edifici**
-(livelli con ruolo *Muri abitazioni*). Un **cerchio rosso con il punto esclamativo** segna gli angoli dove i tratti vicini sono
+(livelli con ruolo *Muri abitazioni*). Alberi e filari non contano: le chiome stanno sopra il mezzo. Un **cerchio rosso con il punto esclamativo** segna gli angoli dove i tratti vicini sono
 troppo corti per la curva (raggio minimo 3,3 m per l'auto, 3,6 m per il furgone all'asse posteriore): lì serve allontanare
 i punti o una manovra in più tempi. Nel riquadro **Manovra mezzo**: il mezzo (**Auto** o **Furgone**, le stesse misure del passo carraio),
 **Inverti il verso del percorso**, lunghezza, superficie dell'ingombro e l'elenco di ciò che attraversa con i m².
@@ -542,7 +561,6 @@ Twinmotion, Unreal, Unity, SketchUp, 3ds Max e nei visualizzatori web.
   sagome irregolari e con cortili; colmi e compluvi seguono l'asse della sagoma e il colmo non sale oltre 3,5 m. Le stesse facciate si vedono nella vista 3D e nei fotoinserimenti.
 - **Alberi** dai punti del livello alberi (DBGT: `ALBERO`, tra i livelli consigliati del ritaglio),
   con dimensioni e forme variabili; quelli che cadono sul progetto vengono tolti.
-- **Lampioni** ogni 25 m sui marciapiedi del progetto, verso la strada.
 - **Simboli bici** dipinti ogni 25 m sulla pista (due, in versi opposti, se è bidirezionale).
 - **Sole** (luce direzionale da sud-ovest) già impostato.
 - Senza *Materiali realistici* la scena usa colori uniformi (file più leggero).
@@ -592,6 +610,25 @@ Il fotoinserimento disegna il progetto in prospettiva su una foto reale della vi
   mostra o le nasconde.
 - L'elenco si salva nel progetto (`.ciclo`, con il percorso della foto anche relativo alla cartella del
   progetto). Punti, fotocamera, maschera e foto senza auto si salvano da soli accanto alla foto.
+
+Nel fotoinserimento (prende tutta la finestra sotto i menu: la colonna di sinistra si nasconde e torna alla chiusura) i
+tre passi sono **schede** in alto: *1 · Inserimento punti*, *2 · Verifica allineamenti*, *3 · Fotoinserimento*.
+Sotto le schede c'è la fascia dei comandi del passo: a sinistra quelli della foto, a destra quelli della mappa, al
+centro quelli che valgono per tutto.
+- **Inserimento punti**: a sinistra la foto (16:9), a destra la mappa del progetto, alta come la foto e larga quanto lo
+  spazio che resta. Nella fascia: a sinistra *Foto scattata* (a piedi, da Street View, da una finestra), al centro *Reset*, a destra
+  la rotazione della mappa e la casella *Progetto*. Sotto, un riquadro per ogni punto (P1, P2…) con l'errore in pixel, la
+  descrizione, la **quota** (si scrive lì, o con la casetta si prende l'altezza dell'edificio più vicino) e il cestino per
+  eliminarlo; clic sul riquadro per evidenziare il punto. I riquadri sono al centro; sotto, su una riga, i dati della
+  fotocamera. Il riquadro della foto è 16:9 (una foto con altre proporzioni ci sta dentro, centrata).
+- **Verifica allineamenti**: la foto grande con le linee della mappa; a destra la legenda dei colori e la fotocamera.
+- **Fotoinserimento**: la foto grande; a destra le impostazioni (resa del progetto, maschere), senza la mappa e senza
+  l'elenco dei punti. In cima alla colonna *Deforma* e *Annulla deformazione*, sotto *Rimuovi auto*; in fondo
+  *Esporta immagine…*. **Maschere di cancellazione**: sono sempre visibili sulla foto (azzurre, con il nome M1, M2…).
+  *+ Aggiungi maschera cancellazione* ne disegna una nuova (clic sui vertici, doppio clic, Invio o clic sul primo vertice
+  per chiuderla). Nell'elenco ogni maschera ha una riga con il cestino; un clic sulla maschera, sulla foto o nell'elenco,
+  la sceglie e illumina la sua riga; trascinando un vertice o l'interno la si corregge, Canc la elimina. *Nascondi
+  maschere* (spento in modo predefinito) le toglie dalla vista, ma continuano a valere.
 
 Nel fotoinserimento:
 
@@ -677,7 +714,7 @@ Il progetto si può percorrere a grandezza naturale con un visore **Meta Quest**
 Wi-Fi: niente cavo e niente app da installare, basta il browser del visore.
 
 1. In CicloDraft: pulsante **VR** in basso a destra sulla mappa (accanto a *3D*) oppure *Visualizza → Visore VR (Meta Quest)…*.
-   Si apre una finestra che prepara la scena (edifici con le facciate, alberi, lampioni, progetto con la segnaletica e,
+   Si apre una finestra che prepara la scena (edifici con le facciate, alberi, progetto con la segnaletica e,
    se vuoi, persone e veicoli) e mostra un indirizzo come `https://192.168.1.23:47830`.
 2. Visore e PC devono essere sulla **stessa rete Wi-Fi**. La prima volta Windows chiede se permettere a CicloDraft le
    connessioni in arrivo: consenti le **reti private**.
@@ -889,7 +926,7 @@ sui file `.ciclo` (si salvano con `salva_progetto`; se il progetto è aperto nel
 | `nuova_versione_gruppo` | copia il gruppo in «Nome – versione N» e nasconde l'originale |
 | `elimina_gruppo` | elimina il gruppo; gli elementi restano, senza gruppo |
 | `salva_progetto` | salva il `.ciclo` (stesso file o un altro) |
-| `condividi_progetto` / `apri_cicloz` | crea un pacchetto `.cicloz` (progetto, GeoPackage, fotoinserimenti) o ne estrae e apre uno |
+| `condividi_progetto` / `apri_cicloz` | crea un pacchetto `.ciclozip` (progetto, GeoPackage, fotoinserimenti) o ne estrae e apre uno |
 | `progetti_recenti` | i progetti aperti di recente nel programma (per trovare quello su cui lavori) |
 | `elenco_note` | i tratti disegnati con la penna e le note di testo: colore, punti, lunghezza, testo, elementi vicini |
 | `disegna_lungo_nota` | nuovo elemento usando un tratto come linea (bordo, interasse o poligono) |
@@ -1022,19 +1059,19 @@ Per riaprire un progetto su un altro computer servono **sia il `.ciclo` sia il `
 disegno, il GeoPackage la cartografia su cui è disegnato. Senza il GeoPackage mancherebbero gli edifici, i ruoli
 dei livelli e l'origine delle coordinate. Se ci sono fotoinserimenti servono anche le foto con i loro file.
 
-Il modo più semplice è un **pacchetto `.cicloz`**, un unico file con tutto il progetto:
+Il modo più semplice è un **pacchetto `.ciclozip`**, un unico file con tutto il progetto (i pacchetti creati con le versioni precedenti, con l'estensione `.cicloz`, si aprono ancora):
 
-1. *File → Condividi progetto (.cicloz)…*: la finestra mostra che cosa entra nel pacchetto e quanto pesa. Il
+1. *File → Condividi progetto (.ciclozip)…*: la finestra mostra che cosa entra nel pacchetto e quanto pesa. Il
    progetto e il GeoPackage ci sono sempre, intero e senza ritagli. Si possono togliere i **fotoinserimenti** o
    solo le **foto senza auto**, che sono le più pesanti e si possono ricalcolare con «Rimuovi auto».
-2. Il file `.cicloz` si manda come un qualsiasi allegato: per email, con un servizio di trasferimento file, su una
+2. Il file `.ciclozip` si manda come un qualsiasi allegato: per email, con un servizio di trasferimento file, su una
    chiavetta.
-3. Chi lo riceve lo apre con *File → Apri progetto…* oppure con un **doppio clic** sul file. Il programma chiede
-   **dove metterlo**, crea lì una cartella con il nome del progetto, ci estrae tutto e apre il progetto. Se la
-   cartella esiste già ne crea una nuova (*nome (2)*), senza sovrascrivere niente. Da quel momento è un progetto
-   normale e si salva nella sua cartella. Per rimandarlo indietro si crea un nuovo `.cicloz`.
+3. Chi lo riceve lo apre con *File → Apri progetto…* oppure con un **doppio clic** sul file. Il programma crea
+   accanto al pacchetto una cartella con il nome del progetto, ci estrae tutto e apre il progetto (se lì non si può
+   scrivere, la cartella va in `Documenti\CicloDraft`). Se la cartella esiste già ne crea una nuova (*nome (2)*), senza sovrascrivere niente. Da quel momento è un progetto
+   normale e si salva nella sua cartella. Per rimandarlo indietro si crea un nuovo `.ciclozip`.
 
-Dentro, il `.cicloz` è un normale archivio **zip**:
+Dentro, il `.ciclozip` è un normale archivio **zip**:
 
 ```
 via_roma.ciclo            il progetto, con i percorsi relativi al pacchetto
@@ -1051,7 +1088,7 @@ Le foto con lo stesso nome che vengono da cartelle diverse vengono rinominate (*
 
 Altre cose da sapere:
 
-- Il doppio clic su `.cicloz` e `.ciclo` funziona dopo aver avviato CicloDraft almeno una volta. Su Windows
+- Il doppio clic su `.ciclozip` e `.ciclo` funziona dopo aver avviato CicloDraft almeno una volta. Su Windows
   l'associazione punta all'ultimo eseguibile avviato. Sul Mac la dichiara l'app stessa.
 - Senza pacchetto si può anche copiare a mano il `.ciclo` e il `.gpkg` **nella stessa cartella**. Il GeoPackage si
   cerca prima nel percorso salvato, poi nella cartella del progetto con lo stesso nome; se non lo trova, il programma
@@ -1100,7 +1137,7 @@ Nel repository il codice sta nella cartella `src` e il sito web nella cartella `
 | `IO/` | lettura GeoPackage, scrittura DXF/CSV, file di progetto |
 | `IO/SourceData.cs`, `IO/ShpReader.cs` | lettura di file grandi (indice spaziale del GeoPackage) e shapefile |
 | `IO/GpkgClipper.cs` | ritaglio e scrittura del GeoPackage ridotto |
-| `IO/ProjectPackage.cs`, `SharePackageWindow.axaml`, `FileAssociations.cs` | pacchetto `.cicloz` (creazione ed estrazione), finestra «Condividi progetto», doppio clic sui file su Windows |
+| `IO/ProjectPackage.cs`, `SharePackageWindow.axaml`, `FileAssociations.cs` | pacchetto `.ciclozip` (creazione ed estrazione), finestra «Condividi progetto», doppio clic sui file su Windows |
 | `ClipWindow.axaml`, `Controls/ClipCanvas.cs` | finestra *Ritaglia dati* |
 | `IO/Export3D.cs`, `IO/Textures.cs`, `Export3DWindow.axaml` | esportazione 3D in glTF/GLB, texture generate, finestra |
 | `IO/PhotoMatch.cs`, `IO/PhotoRender.cs`, `PhotoView.axaml`, `Controls/PhotoCanvas.cs`, `Controls/PickMapCanvas.cs` | fotoinserimento: calcolo della fotocamera, disegno sulla foto, finestra |

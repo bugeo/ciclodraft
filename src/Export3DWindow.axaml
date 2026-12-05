@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="CicloDraft.Export3DWindow"
         Title="CicloDraft · Esporta 3D"
@@ -21,7 +21,6 @@
         </CheckBox>
         <StackPanel Orientation="Horizontal" Spacing="16">
           <CheckBox x:Name="TreesCheck" FontSize="12" IsChecked="True" Content="Alberi" />
-          <CheckBox x:Name="LightsCheck" FontSize="12" IsChecked="True" Content="Lampioni" />
           <CheckBox x:Name="BikeSymCheck" FontSize="12" IsChecked="True" Content="Simboli bici" />
           <CheckBox x:Name="SunCheck" FontSize="12" IsChecked="True" Content="Sole" />
         </StackPanel>

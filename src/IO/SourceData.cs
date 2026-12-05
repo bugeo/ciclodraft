@@ -8,7 +8,7 @@ using NtsGeometry = NetTopologySuite.Geometries.Geometry;
 
 namespace CicloDraft.IO;
 
-public enum SourceKind { Gpkg, Shp }
+public enum SourceKind { Gpkg, Shp, Mem }
 
 public record SourceColumn(string Name, string SqlType);
 
@@ -34,6 +34,8 @@ public class SourceLayer : INotifyPropertyChanged
     public List<SourceColumn> Columns { get; } = new();
     public string? PkColumn { get; set; }
     public ShpReader? Shp { get; set; }
+    /// <summary>Elementi già letti in memoria (GeoJSON, KML, GML, DXF, OpenStreetMap).</summary>
+    public List<(NtsGeometry geom, object?[] attrs)>? Mem { get; set; }
 
     // anteprima (coordinate locali)
     public List<Ring>? Preview;
@@ -68,7 +70,12 @@ public static class SourceData
         var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
         if (ext == ".shp") return new List<SourceLayer> { OpenShp(path) };
         if (ext == ".gpkg") return OpenGpkg(path);
-        throw new InvalidDataException("Formato non supportato: usa un GeoPackage (.gpkg) o uno shapefile (.shp).");
+        if (ext is ".geojson" or ".json") return Importers.ReadGeoJson(path);
+        if (ext is ".kml" or ".kmz") return Importers.ReadKml(path);
+        if (ext == ".gml") return Importers.ReadGml(path);
+        if (ext == ".dxf") return Importers.ReadDxf(path);
+        if (ext == ".dwg") throw new InvalidDataException("il DWG non si legge direttamente: salvalo come DXF dal programma CAD.");
+        throw new InvalidDataException("formato non supportato. Si leggono GeoPackage, shapefile, GeoJSON, KML/KMZ, GML, DXF e archivi .zip.");
     }
 
     static SourceLayer OpenShp(string path)
@@ -168,6 +175,16 @@ public static class SourceData
     /// <summary>Elementi del livello che possono stare nel riquadro (null = tutti). Restituisce geometria e attributi.</summary>
     public static IEnumerable<(NtsGeometry geom, object?[] attrs)> Features(SourceLayer l, BBox? filter, CancellationToken ct = default)
     {
+        if (l.Kind == SourceKind.Mem)
+        {
+            foreach (var (g, a) in l.Mem!)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (filter is { } f && !Overlaps(g.EnvelopeInternal, f)) continue;
+                yield return (g, a);
+            }
+            yield break;
+        }
         if (l.Kind == SourceKind.Shp)
         {
             foreach (var (g, a) in l.Shp!.Read())

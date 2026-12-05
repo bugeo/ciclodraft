@@ -33,7 +33,7 @@ public sealed class VrScene
         var o = new Export3DOptions
         {
             Buildings = opt.Buildings, Textures = opt.Facades, Trees = opt.Trees, Sun = false, Ground = true,
-            StreetLights = true, BikeSymbols = true, Markings = true, ExistingSidewalks = true
+            BikeSymbols = true, Markings = true, ExistingSidewalks = true
         };
         if (opt.Radius > 0)
         {

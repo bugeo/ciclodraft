@@ -41,7 +41,8 @@ public static class ManeuverCalc
 
     /// <summary>Elementi che il mezzo non dovrebbe attraversare: tutto tranne carreggiate, corsie e corsie ciclabili.</summary>
     static bool Obstacle(Element e) => e.Type is not (ElementType.Carreggiata or ElementType.Corsia or ElementType.CorsiaDoppia
-        or ElementType.CorsiaCiclabile or ElementType.Separatore or ElementType.SostaBus or ElementType.Rotatoria or ElementType.Intersezione or ElementType.Indefinito);
+        or ElementType.CorsiaCiclabile or ElementType.Separatore or ElementType.SostaBus or ElementType.Rotatoria or ElementType.Intersezione or ElementType.Indefinito
+        or ElementType.Albero or ElementType.FilareAlberi);   // le chiome stanno in alto: il mezzo ci passa sotto
 
     public static void Ensure(Maneuver m, Project p, GpkgData? data)
     {

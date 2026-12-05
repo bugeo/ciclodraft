@@ -67,7 +67,7 @@ with open(os.path.join(app, "Contents", "Info.plist"), "w") as f:
       <key>UTTypeIdentifier</key><string>it.ciclodraft.pacchetto</string>
       <key>UTTypeDescription</key><string>Progetto CicloDraft da condividere</string>
       <key>UTTypeConformsTo</key><array><string>public.zip-archive</string></array>
-      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>cicloz</string></array></dict>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>ciclozip</string><string>cicloz</string></array></dict>
     </dict>
   </array>
 </dict>

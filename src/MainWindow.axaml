@@ -21,13 +21,13 @@
         <Menu x:Name="MainMenu" VerticalAlignment="Center">
           <MenuItem Header="_File">
             <MenuItem x:Name="OpenProjMenu" Header="Apri progetto…" InputGesture="Ctrl+O" />
-            <MenuItem x:Name="OpenGpkgMenu" Header="Apri GeoPackage…" />
+            <MenuItem x:Name="OpenGpkgMenu" Header="Apri dati (GeoPackage, shapefile, zip, DXF…)…" />
             <MenuItem x:Name="ClipMenu" Header="Ritaglia dati…" />
             <Separator />
             <MenuItem x:Name="SaveProjMenu" Header="Salva" InputGesture="Ctrl+S" />
             <MenuItem x:Name="SaveAsProjMenu" Header="Salva con nome…" />
             <Separator />
-            <MenuItem x:Name="ShareProjMenu" Header="Condividi progetto (.cicloz)…" />
+            <MenuItem x:Name="ShareProjMenu" Header="Condividi progetto (.ciclozip)…" />
           </MenuItem>
           <MenuItem Header="_Modifica">
             <MenuItem x:Name="UndoMenu" Header="Annulla" InputGesture="Ctrl+Z" />
@@ -66,7 +66,7 @@
     <!-- Barra di stato -->
     <Border DockPanel.Dock="Bottom" Classes="statusbar" Padding="12,6">
       <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="16">
-        <TextBlock x:Name="StatusText" Grid.Column="0" Text="Apri un progetto o un GeoPackage per iniziare." TextWrapping="Wrap" FontSize="12.5" VerticalAlignment="Center" Foreground="{StaticResource TextPrimary}" />
+        <TextBlock x:Name="StatusText" Grid.Column="0" Text="Apri un progetto o dei dati per iniziare." TextWrapping="Wrap" FontSize="12.5" VerticalAlignment="Center" Foreground="{StaticResource TextPrimary}" />
         <!-- stato della finestra principale: da qui dipendono i pulsanti di contesto (uno solo alla volta) -->
         <Border x:Name="StatePill" Grid.Column="1" Classes="statepill" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="7">
@@ -79,7 +79,7 @@
     </Border>
 
     <!-- ═══════════ Pannello sinistro: la guida, un riquadro per passo ═══════════ -->
-    <Border DockPanel.Dock="Left" Width="350" Classes="panel" BorderThickness="0,0,1,0">
+    <Border x:Name="LeftColumn" DockPanel.Dock="Left" Width="350" Classes="panel" BorderThickness="0,0,1,0">
       <Grid x:Name="LeftGrid" RowDefinitions="*,Auto">
       <ScrollViewer x:Name="LeftScroll">
         <StackPanel Margin="16,14,16,16">
@@ -204,10 +204,11 @@
         </StackPanel>
       </ScrollViewer>
       <!-- livelli di base: in fondo alla colonna (mentre si scelgono i ruoli prende tutta la colonna) -->
-      <ScrollViewer x:Name="LayersScroll" Grid.Row="1">
-          <!-- 2. Livelli: da confermare prima di disegnare -->
+      <Panel x:Name="LayersScroll" Grid.Row="1">
+          <!-- 2. Livelli: da confermare prima di disegnare (l'elenco scorre, «Conferma» resta sempre in fondo) -->
           <Border x:Name="LayersCard" Classes="card" IsVisible="False" Margin="16,8,16,14">
-            <StackPanel Spacing="8">
+            <DockPanel>
+            <StackPanel DockPanel.Dock="Top" Spacing="8">
               <DockPanel>
                 <Button x:Name="EditLayersBtn" DockPanel.Dock="Right" Classes="link" Content="Modifica" IsVisible="False" VerticalAlignment="Center" />
                 <TextBlock Classes="sectionTitle" Text="Livelli di base" />
@@ -225,8 +226,11 @@
                 </ToggleButton>
                 <Button x:Name="ShowAllFeaturesBtn" Grid.Column="1" Classes="link" Content="Mostra tutti" VerticalAlignment="Center" FontSize="12" />
               </Grid>
-              <StackPanel x:Name="LayersBody" Spacing="8">
-                <TextBlock Classes="note" Text="Per ogni livello scegli il ruolo e se vederlo sulla mappa. Il programma propone i ruoli dai nomi: controllali e conferma." />
+            </StackPanel>
+              <DockPanel x:Name="LayersBody" Margin="0,8,0,0">
+                <TextBlock DockPanel.Dock="Top" Classes="note" Margin="0,0,0,8" Text="Per ogni livello scegli il ruolo e se vederlo sulla mappa. Il programma propone i ruoli dai nomi: controllali e conferma." />
+                <Button x:Name="ConfirmLayersBtn" DockPanel.Dock="Bottom" Classes="wide primary" Content="Conferma i livelli" Margin="0,8,0,0" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <ItemsControl x:Name="LayersList">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="io:GpkgLayer">
@@ -251,11 +255,11 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <Button x:Name="ConfirmLayersBtn" Classes="wide primary" Content="Conferma i livelli" />
-              </StackPanel>
-            </StackPanel>
+                </ScrollViewer>
+              </DockPanel>
+            </DockPanel>
           </Border>
-      </ScrollViewer>
+      </Panel>
       </Grid>
     </Border>
 
@@ -386,14 +390,32 @@
         </Button>
       </StackPanel>
       <!-- all'avvio, al centro: da dove partire -->
-      <Border x:Name="StartCard" Classes="card active" Background="#FF262B33" HorizontalAlignment="Center" VerticalAlignment="Center" Width="460" Padding="26,22" BoxShadow="0 8 30 0 #40000000">
+      <StackPanel x:Name="StartCard" HorizontalAlignment="Center" VerticalAlignment="Center" Width="460" Spacing="12">
+      <Border Classes="card active" Background="#FF262B33" Padding="26,22" BoxShadow="0 8 30 0 #40000000">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-            <Button x:Name="OpenProjBtn" Classes="wide primary" Content="Apri progetto…" Padding="12,11" FontSize="13.5" />
-            <Button x:Name="OpenGpkgBtn" Grid.Column="1" Classes="wide primary" Content="Apri GeoPackage…" Padding="12,11" FontSize="13.5" />
+            <Button x:Name="OpenProjBtn" Classes="wide primary" Padding="12,11" VerticalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Top">
+              <StackPanel Spacing="3" VerticalAlignment="Top">
+                <PathIcon Data="{StaticResource IconFile}" Width="20" Height="20" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                <TextBlock Text="Apri progetto…" FontSize="13.5" HorizontalAlignment="Center" />
+                <TextBlock Text="(.ciclo, .ciclozip)" FontSize="11.5" Opacity="0.75" HorizontalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="OpenGpkgBtn" Grid.Column="1" Classes="wide primary" Padding="12,11" VerticalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Top">
+              <StackPanel Spacing="3" VerticalAlignment="Top">
+                <PathIcon Data="{StaticResource IconMap}" Width="20" Height="20" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                <TextBlock Text="Apri dati…" FontSize="13.5" HorizontalAlignment="Center" />
+                <TextBlock Text="(.zip, .gpkg, .shp, .dxf,&#10;.geojson, .kml, .gml, cartelle)" FontSize="11.5" Opacity="0.75" TextAlignment="Center" HorizontalAlignment="Center" />
+                <TextBlock Text="oppure trascinali qui" FontSize="11.5" Opacity="0.75" HorizontalAlignment="Center" />
+              </StackPanel>
+            </Button>
           </Grid>
-          <Button x:Name="ClipLinkBtn" Classes="link" HorizontalAlignment="Center">
-            <TextBlock TextAlignment="Center" Text="Ritaglia un file grande…" />
+          <Button x:Name="DataSourcesBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,9"
+                  ToolTip.Tip="Pagina del wiki con i siti delle Regioni da cui scaricare i dati e i loro formati">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z" Width="15" Height="15" />
+              <TextBlock Text="Scarica i dati del tuo comune" VerticalAlignment="Center" />
+            </StackPanel>
           </Button>
           <StackPanel x:Name="RecentPanel" Spacing="4" Margin="0,6,0,0" IsVisible="False">
             <Rectangle Height="1" Fill="{StaticResource CardBorder}" Margin="0,0,0,6" />
@@ -402,6 +424,29 @@
           </StackPanel>
         </StackPanel>
       </Border>
+      <!-- supporto al progetto -->
+      <Border x:Name="SupportCard" Classes="card" Background="#FF262B33" Padding="18,16" BoxShadow="0 8 30 0 #40000000">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+          <Border Width="72" Height="72" CornerRadius="36" ClipToBounds="True" Background="#FF3A414C" VerticalAlignment="Top">
+            <Grid>
+              <PathIcon x:Name="SupportPlaceholder" Data="M12,4A4,4 0 0,1 16,8A4,4 0 0,1 12,12A4,4 0 0,1 8,8A4,4 0 0,1 12,4M12,14C16.42,14 20,15.79 20,18V20H4V18C4,15.79 7.58,14 12,14Z" Width="34" Height="34" Foreground="#FF9AA3AD" />
+              <Image x:Name="SupportPhoto" Stretch="UniformToFill" />
+            </Grid>
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="8">
+            <TextBlock Text="CicloDraft è open source" FontWeight="SemiBold" FontSize="14" />
+            <TextBlock Classes="note" TextWrapping="Wrap"
+                       Text="Mantenerlo e aggiungere nuove funzionalità richiede molto tempo ed energie. Se questo programma ti piace, supportami." />
+            <Button x:Name="SupportBtn" Classes="primary" HorizontalAlignment="Left" Padding="12,7" ToolTip.Tip="buymeacoffee.com/bugeo">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <PathIcon Data="M2,21H20V19H2M20,8H18V5H20M20,3H4V13A4,4 0 0,0 8,17H14A4,4 0 0,0 18,13V10H20A2,2 0 0,0 22,8V5C22,3.89 21.1,3 20,3Z" Width="15" Height="15" />
+                <TextBlock Text="Offrimi un caffè" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+      </StackPanel>
       <!-- ═══ riquadri di destra: galleggiano sopra la mappa (la mappa resta a tutta larghezza) ═══ -->
       <Border x:Name="RightPanel" Classes="floating" HorizontalAlignment="Right" VerticalAlignment="Stretch" Width="360" Margin="0,12,12,64">
         <ScrollViewer Background="{x:Null}" VerticalScrollBarVisibility="Auto">
@@ -410,7 +455,7 @@
             <Border x:Name="RightHintCard" Classes="card">
               <StackPanel Spacing="6">
                 <TextBlock Classes="sectionTitle" Text="Elemento" />
-                <TextBlock x:Name="RightHintText" Classes="note" Text="Apri un progetto o un GeoPackage per iniziare." />
+                <TextBlock x:Name="RightHintText" Classes="note" Text="Apri un progetto o dei dati per iniziare." />
               </StackPanel>
             </Border>
 
@@ -501,7 +546,7 @@
                   <!-- scelta del tipo di elemento, prima di disegnare -->
                   <StackPanel x:Name="TypeList" Spacing="4" IsVisible="False" />
                   <StackPanel x:Name="PickOptions" Spacing="8" IsVisible="False">
-                    <TextBlock Classes="note" TextWrapping="Wrap" Text="Clic sui poligoni della mappa (aree libere) o sugli elementi disegnati da usare; un altro clic li toglie. Le parti che si toccano diventano un solo elemento. Poi premi «Crea» in alto sulla mappa." />
+                    <TextBlock Classes="note" TextWrapping="Wrap" Text="Clic sui poligoni della mappa (aree libere) o sugli elementi disegnati da usare; un altro clic li toglie. Le parti che si toccano diventano un solo elemento. Poi premi «Conferma» in alto sulla mappa." />
                     <TextBlock x:Name="PickInfo" Classes="k" TextWrapping="Wrap" />
                   </StackPanel>
                   <StackPanel x:Name="JunctionOptions" Spacing="8" IsVisible="False">

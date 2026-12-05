@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CicloDraft.OsmWindow"
+        Title="CicloDraft · Parti da OpenStreetMap"
+        Width="620" Height="560" MinWidth="480" MinHeight="420"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{StaticResource RailBackground}" Padding="16,12">
+      <StackPanel Spacing="2">
+        <TextBlock Text="Parti da OpenStreetMap" FontWeight="SemiBold" FontSize="15" />
+        <TextBlock Text="Cerca l'indirizzo: CicloDraft scarica edifici, strade, marciapiedi, ciclabili, aree pedonali, verde, recinzioni e alberi della zona e li apre come GeoPackage" Foreground="{StaticResource TextSecondary}" FontSize="12" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <Border DockPanel.Dock="Bottom" Padding="14,10" Background="{StaticResource RailBackground}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="6" VerticalAlignment="Center">
+          <TextBlock x:Name="StatusText" FontSize="12.5" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap" />
+          <ProgressBar x:Name="Progress" IsIndeterminate="False" Height="4" IsVisible="False" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button x:Name="StopBtn" Content="Annulla" IsVisible="False" />
+          <Button x:Name="GetBtn" Content="Scarica e apri" Classes="accent" IsEnabled="False" />
+        </StackPanel>
+      </Grid>
+    </Border>
+    <StackPanel Margin="16,14" Spacing="10">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <TextBox x:Name="SearchBox" Watermark="Indirizzo e comune (es. via Pamedeo 3, Mantova) o lat, lon" />
+        <Button x:Name="SearchBtn" Grid.Column="1" Content="Cerca" />
+      </Grid>
+      <ListBox x:Name="ResultsList" Height="190" />
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Classes="k" Text="Area attorno al punto" VerticalAlignment="Center" />
+        <ComboBox x:Name="RadiusBox" SelectedIndex="1" MinWidth="200" FontSize="12">
+          <ComboBoxItem Content="300 × 300 m" />
+          <ComboBoxItem Content="500 × 500 m" />
+          <ComboBoxItem Content="800 × 800 m" />
+          <ComboBoxItem Content="1,2 × 1,2 km" />
+        </ComboBox>
+      </StackPanel>
+      <TextBlock Classes="note" TextWrapping="Wrap" Text="I dati di OpenStreetMap sono buoni per partire ma non sono un rilievo: gli edifici sono di solito precisi, le strade sono linee d'asse (senza bordi). Per il progetto definitivo conviene il database topografico della Regione." />
+      <TextBlock Classes="note" TextWrapping="Wrap" Text="Dati © OpenStreetMap contributors, licenza ODbL: citali se pubblichi tavole che li contengono." />
+    </StackPanel>
+  </DockPanel>
+</Window>

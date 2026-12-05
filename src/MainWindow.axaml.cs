@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -158,7 +158,8 @@ public partial class MainWindow : Window
         ClipMenu.Click += (_, _) => OpenClip(Array.Empty<string>());
         OpenGpkgMenu.Click += async (_, _) => await OpenGpkg();
         OpenProjMenu.Click += async (_, _) => await OpenProject();
-        ClipLinkBtn.Click += (_, _) => OpenClip(Array.Empty<string>());
+        SetupDrop();
+        SetupSupport();
         ConfirmLayersBtn.Click += (_, _) =>
         {
             _layersConfirmed = true;
@@ -294,8 +295,10 @@ public partial class MainWindow : Window
         ShowLabelsBtn.Click += (_, _) => { Map.ShowLabels = MapLabelsMenu.IsChecked = !Map.ShowLabels; UpdatePanels(); Map.Focus(); };
         ShowSectionsBtn.Click += (_, _) => { Map.ShowSections = !Map.ShowSections; UpdatePanels(); Map.Focus(); };
         ShowPhotosBtn.Click += (_, _) => { Map.ShowPhotoIcons = PhotoIconsMenu.IsChecked = !Map.ShowPhotoIcons; UpdatePanels(); Map.Focus(); };
-        CreateAreaBtn.Click += (_, _) =>
+        CreateAreaBtn.Click += async (_, _) =>
         {
+            // il pulsante è sempre acceso: se la scelta non va bene lo si dice qui
+            if (_ed.PickBlocker() is { } why) { await ShowAlert("Non posso creare l'elemento", why); return; }
             // da «Aggiungi elemento › Seleziona poligoni esistenti» il tipo è già scelto
             if (_ed.PickType is { } pt)
             {
@@ -421,7 +424,7 @@ public partial class MainWindow : Window
 
         _ed.AutoCommit = true;   // finito il disegno si salva subito e si passa a «Elemento selezionato»
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
-        if (string.IsNullOrEmpty(_ed.Message)) _ed.Message = "Per iniziare apri un progetto salvato o un GeoPackage (al centro, o dal menu File).";
+        if (string.IsNullOrEmpty(_ed.Message)) _ed.Message = "Per iniziare apri un progetto o dei dati (anche trascinandoli sulla finestra).";
         UpdatePanels();
     }
 
@@ -843,12 +846,15 @@ public partial class MainWindow : Window
             Map.ScaleBarLift = ViewToggles.IsVisible && !SectionPanel.IsVisible ? 46 : 0;
             MapSignBtn.IsVisible = false;
             CreateAreaBtn.IsVisible = hasData && _layersConfirmed && _ed.Mode == Mode.Idle && _ed.HasPick && !groupSel && !editGroup;
-            CreateAreaText.Text = _ed.PickType is { } ptt ? $"Crea {Element.TypeLabel(ptt).ToLowerInvariant()}" : "Crea elemento";
+            // «Seleziona poligoni esistenti»: dal primo poligono scelto si accende «Conferma (n) poligoni selezionati»
+            int nPick = _ed.PickCount;
+            CreateAreaText.Text = _ed.PickType is not null ? $"Conferma ({nPick}) {(nPick == 1 ? "poligono selezionato" : "poligoni selezionati")}" : "Crea elemento";
+            CreateAreaBtn.Classes.Set("primary", _ed.PickType is not null);
+            CreateAreaBtn.Classes.Set("accent", _ed.PickType is null);
             if (CreateAreaBtn.IsVisible)
             {
-                var why = _ed.PickBlocker();
-                CreateAreaBtn.IsEnabled = why == null;
-                ToolTip.SetTip(CreateAreaBtn, why);
+                CreateAreaBtn.IsEnabled = true;
+                ToolTip.SetTip(CreateAreaBtn, _ed.PickBlocker());
             }
             // tracciato / poligono: se si sta disegnando un poligono resta acceso «Poligono»
             if (_ed.Mode == Mode.Trace && _ed.DrawingElement) _kind = _ed.DraftPolygon ? 2 : 1;
@@ -1030,7 +1036,7 @@ public partial class MainWindow : Window
             PenBtn.IsVisible = TextBtn.IsVisible = hasData && _layersConfirmed && !Map3D.IsVisible;
             // i pulsanti in basso a destra restano fermi: il riquadro di destra si ferma sopra di loro
             NoteTools.Margin = new Avalonia.Thickness(0, 0, 14, 14);   // il riquadro della sezione si apre sopra di loro
-            RightHintText.Text = !hasData ? "Apri un progetto o un GeoPackage per iniziare."
+            RightHintText.Text = !hasData ? "Apri un progetto o dei dati per iniziare."
                 : !_layersConfirmed ? "Conferma i livelli a sinistra: poi qui potrai aggiungere e modificare gli elementi."
                 : "Nessun elemento selezionato. Clicca un elemento sulla mappa o nell'elenco a sinistra per modificarlo, oppure premi «Aggiungi».";
             bool leftOn = _ed.Data != null && _layersConfirmed;
@@ -1234,15 +1240,17 @@ public partial class MainWindow : Window
 
     async Task OpenGpkg()
     {
-        var path = await PickOpen("Apri GeoPackage", "GeoPackage", "*.gpkg");
-        if (path == null) return;
-        if (new FileInfo(path).Length > LargeFileBytes)
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Ok($"{Path.GetFileName(path)} è grande ({new FileInfo(path).Length / 1048576.0:0} MB): scegli l'area e i livelli da tenere, poi «Salva e apri in CicloDraft».");
-            OpenClip(new[] { path });
-            return;
-        }
-        LoadGpkg(path);
+            Title = "Apri dati", AllowMultiple = true,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType("Dati geografici (gpkg, shp, zip, geojson, kml, kmz, gml, dxf)") { Patterns = Importers.Patterns },
+                new FilePickerFileType("Progetto CicloDraft") { Patterns = new[] { "*.ciclo", "*.ciclozip", "*.cicloz" } },
+            }
+        });
+        var paths = files.Select(f => f.TryGetLocalPath()).Where(p => p != null).Cast<string>().ToList();
+        if (paths.Count > 0) await OpenData(paths);
     }
 
     public void LoadGpkg(string path)
@@ -1269,14 +1277,14 @@ public partial class MainWindow : Window
 
     async Task OpenProject()
     {
-        var path = await PickOpen("Apri progetto", "Progetto CicloDraft (.ciclo, .cicloz)", "*.ciclo;*.cicloz");
+        var path = await PickOpen("Apri progetto", "Progetto CicloDraft (.ciclo, .ciclozip)", "*.ciclo;*.ciclozip;*.cicloz");
         if (path == null) return;
         await OpenProjectPath(path);
     }
 
     public async Task OpenProjectPath(string path)
     {
-        if (path.EndsWith(ProjectPackage.Ext, StringComparison.OrdinalIgnoreCase)) await OpenPackage(path);
+        if (ProjectPackage.IsPackage(path)) await OpenPackage(path);
         else await OpenProjectPath(path, false);
     }
 
@@ -1284,12 +1292,12 @@ public partial class MainWindow : Window
     public async Task OpenFile(string path)
     {
         if (!File.Exists(path)) return;
-        if (path.EndsWith(".gpkg", StringComparison.OrdinalIgnoreCase)) LoadGpkg(path);
-        else await OpenProjectPath(path);
+        if (path.EndsWith(".ciclo", StringComparison.OrdinalIgnoreCase) || ProjectPackage.IsPackage(path)) await OpenProjectPath(path);
+        else await OpenData(new[] { path });
     }
 
     /// <summary>
-    /// Pacchetto .cicloz: si sceglie dove metterlo, viene estratto in una cartella nuova con il nome del progetto
+    /// Pacchetto .ciclozip: si sceglie dove metterlo, viene estratto in una cartella nuova con il nome del progetto
     /// e poi aperto come un progetto normale (si salva lì).
     /// </summary>
     public async Task OpenPackage(string path, string? parentDir = null)
@@ -1298,16 +1306,8 @@ public partial class MainWindow : Window
         {
             var info = ProjectPackage.ReadInfo(path);
             var name = info?.Nome is { Length: > 0 } n ? n : Path.GetFileNameWithoutExtension(path);
-            if (parentDir == null)
-            {
-                var start = await StorageProvider.TryGetFolderFromPathAsync(Path.GetDirectoryName(Path.GetFullPath(path))!);
-                var dirs = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-                {
-                    Title = $"Dove metto il progetto? Verrà creata la cartella «{name}»", AllowMultiple = false, SuggestedStartLocation = start
-                });
-                if (dirs.Count == 0 || dirs[0].TryGetLocalPath() is not { } chosen) return;
-                parentDir = chosen;
-            }
+            // si estrae accanto al pacchetto, in una cartella con il suo nome (se lì non si può scrivere, in Documenti\CicloDraft)
+            parentDir ??= Importers.WritableDir(Path.GetDirectoryName(Path.GetFullPath(path))!);
             var dest = ProjectPackage.FreeFolder(parentDir, name);
             var ciclo = await Task.Run(() => ProjectPackage.Extract(path, dest));
             await OpenProjectPath(ciclo, false);
@@ -1324,7 +1324,7 @@ public partial class MainWindow : Window
         {
             var dto = ProjectFile.Read(path);
             var gp = dto.GpkgPath;
-            // percorso relativo (pacchetti .cicloz): rispetto alla cartella del progetto
+            // percorso relativo (pacchetti .ciclozip): rispetto alla cartella del progetto
             if (gp != null && !Path.IsPathRooted(gp)) gp = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, ProjectFile.LocalRel(gp));
             if (gp == null || !File.Exists(gp))
             {
@@ -1681,6 +1681,7 @@ public partial class MainWindow : Window
         v.CloseRequested += ClosePhotoView;
         PhotoHost.Child = v;
         PhotoHost.IsVisible = true;
+        LeftColumn.IsVisible = false;   // il fotoinserimento prende tutta la larghezza
         _photoSig = ""; UpdatePhotoList(); UpdateState();
         await v.OpenPhoto(r.Path);
         v.Focus();
@@ -1692,6 +1693,7 @@ public partial class MainWindow : Window
         if (_photoView == null) return;
         var r = _photoRef;
         PhotoHost.Child = null; PhotoHost.IsVisible = false;
+        LeftColumn.IsVisible = true;
         _photoView = null; _photoRef = null;
         if (r != null && _ed.Data != null) ProjectFile.RefreshPhoto(r, _ed.Data.Origin);
         _photoSig = ""; UpdatePhotoList(); UpdateState();
@@ -2136,7 +2138,7 @@ public partial class MainWindow : Window
     (Action<string> export, BlenderExport.Camera cam)? BlenderJob()
     {
         if (Map3D.BlenderSetup(1920) is not { } bs || _ed.Data is not { } data) return null;
-        var o = new Export3DOptions { Textures = true, Buildings = true, Trees = true, StreetLights = true, BikeSymbols = true, Ground = true, HiddenBuildings = bs.hidden };
+        var o = new Export3DOptions { Textures = true, Buildings = true, Trees = true, BikeSymbols = true, Ground = true, HiddenBuildings = bs.hidden };
         return (dir => BlenderExport.Write(dir, bs.copy, data, o, bs.users ? View3D.UsersForVr(bs.copy) : null, bs.cam), bs.cam);
     }
 

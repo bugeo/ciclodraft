@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:CicloDraft.Controls"
         xmlns:io="using:CicloDraft.IO"
@@ -17,7 +17,7 @@
           <TextBlock Text="Ritaglia dati" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <Button x:Name="AddFilesBtn" Content="Aggiungi file (.gpkg, .shp)…" />
+          <Button x:Name="AddFilesBtn" Content="Aggiungi file…" ToolTip.Tip="GeoPackage, shapefile, zip, GeoJSON, KML/KMZ, GML, DXF. Si possono anche trascinare file e cartelle su questa finestra." />
           <Button x:Name="ZoomAllBtn" Content="Adatta vista" />
         </StackPanel>
       </DockPanel>
@@ -44,21 +44,19 @@
               <Button x:Name="NoneBtn" Content="Nessuno" FontSize="12" />
               <CheckBox x:Name="OnlyIncludedCheck" Content="Solo quelli tenuti" FontSize="12" />
             </StackPanel>
-            <Grid ColumnDefinitions="54,54,*" Margin="2,2,0,0">
-              <TextBlock Classes="k" Text="Tieni" FontSize="11" />
-              <TextBlock Grid.Column="1" Classes="k" Text="Mostra" FontSize="11" />
-              <TextBlock Grid.Column="2" Classes="k" Text="Livello" FontSize="11" />
+            <Grid ColumnDefinitions="54,*" Margin="2,2,0,0">
+              <TextBlock Classes="k" Text="Tieni" FontSize="11" ToolTip.Tip="Il livello si vede sulla mappa e va nel file ritagliato" />
+              <TextBlock Grid.Column="1" Classes="k" Text="Livello" FontSize="11" />
             </Grid>
           </StackPanel>
         </Border>
         <ListBox x:Name="LayersList" Background="Transparent" Padding="6,0">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="io:SourceLayer">
-              <Grid ColumnDefinitions="48,48,12,*" ColumnSpacing="4">
+              <Grid ColumnDefinitions="48,12,*" ColumnSpacing="4">
                 <CheckBox IsChecked="{Binding Include, Mode=TwoWay}" VerticalAlignment="Center" />
-                <CheckBox Grid.Column="1" IsChecked="{Binding Show, Mode=TwoWay}" VerticalAlignment="Center" />
-                <Border Grid.Column="2" Width="10" Height="10" CornerRadius="2" VerticalAlignment="Center" Background="{Binding Swatch}" />
-                <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="4,0,0,0">
+                <Border Grid.Column="1" Width="10" Height="10" CornerRadius="2" VerticalAlignment="Center" Background="{Binding Swatch}" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="4,0,0,0">
                   <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
                   <TextBlock Text="{Binding Info}" FontSize="11" Foreground="{StaticResource TextTertiary}" TextTrimming="CharacterEllipsis" />
                   <TextBlock Text="{Binding InArea}" FontSize="11" Foreground="{StaticResource AccentBrush}" IsVisible="{Binding InArea, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

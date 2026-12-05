@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
@@ -15,7 +15,7 @@ public partial class App : Application
         {
             var main = new MainWindow();
             desktop.MainWindow = main;
-            // file aperto con doppio clic (Windows) o passato sulla riga di comando: .ciclo, .cicloz, .gpkg
+            // file aperto con doppio clic (Windows) o passato sulla riga di comando: .ciclo, .ciclozip, .gpkg
             if (desktop.Args is { Length: > 0 } a && File.Exists(a[0]))
             {
                 var f = a[0];

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -13,7 +13,16 @@ using CicloDraft.Model;
 
 namespace CicloDraft;
 
-public record PairRow(ControlPair Pair, int N, string Text, string Err, IBrush ErrBrush);
+public record MaskRow(int Index, IBrush Back)
+{
+    public string Name => $"M{Index + 1}";
+}
+
+public record PairRow(ControlPair Pair, int N, string Text, string Err, IBrush ErrBrush, IBrush Frame)
+{
+    public string Name => $"P{N}";
+    public decimal Z => (decimal)Math.Round(Pair.Z, 2);
+}
 
 public partial class PhotoView : UserControl
 {
@@ -72,7 +81,7 @@ public partial class PhotoView : UserControl
             else ScheduleRender(0);
         };
         foreach (var s in new[] { ExposureSlider, ShadowSlider, OpacitySlider }) s.ValueChanged += (_, _) => { UpdateSliderTexts(); ScheduleRender(); };
-        foreach (var c in new[] { MarkingsCheck, BikeSymCheck, LightsCheck, TreesCheck }) c.IsCheckedChanged += (_, _) => ScheduleRender();
+        foreach (var c in new[] { MarkingsCheck, BikeSymCheck, TreesCheck }) c.IsCheckedChanged += (_, _) => ScheduleRender();
         UsersCheck.IsCheckedChanged += (_, _) => { if (_updating) return; _file.Users = UsersCheck.IsChecked == true; SaveSidecar(); ScheduleRender(0); };
         // punti di controllo: scelti e spostati trascinandoli, sulla foto o sulla mappa
         Photo.MarkSelected += i => { if (i < _file.Pairs.Count) { _sel = _file.Pairs[i]; RefreshPairsView(); } };
@@ -95,10 +104,22 @@ public partial class PhotoView : UserControl
         };
         // maschere a poligono
         MaskModeBtn.Click += (_, _) => SetMaskMode(MaskModeBtn.IsChecked == true);
-        Photo.MasksChanged += () => { StoreMasks(); ScheduleRender(0); };
+        Photo.MasksChanged += () => { StoreMasks(); ScheduleRender(0); if (Photo.MaskMode && Photo.MaskDraft.Count == 0) SetMaskMode(false); };
         Photo.MaskDraftChanged += () => { UpdateMaskInfo(); if (Photo.MaskDraft.Count > 0) Status($"Maschera: {Photo.MaskDraft.Count} vertici. Doppio clic, Invio o clic sul primo vertice per chiuderla; Esc annulla."); };
-        DeleteMaskBtn.Click += (_, _) => DeleteSelectedMask();
-        ClearMasksBtn.Click += (_, _) => { Photo.MaskPolys.Clear(); Photo.MaskSel = -1; Photo.MaskDraft.Clear(); StoreMasks(); ScheduleRender(0); Photo.InvalidateVisual(); };
+        MasksList.ItemsSource = _maskRows;
+        MasksList.AddHandler(Button.ClickEvent, (_, e) =>
+        {
+            if (e.Source is not Button b || b.DataContext is not MaskRow r) return;
+            if (b.Classes.Contains("maskdel")) { Photo.MaskSel = r.Index; DeleteSelectedMask(); }
+            else { Photo.MaskSel = Photo.MaskSel == r.Index ? -1 : r.Index; UpdateMaskInfo(); Photo.InvalidateVisual(); }
+            e.Handled = true;
+        });
+        HideMasksCheck.IsCheckedChanged += (_, _) =>
+        {
+            Photo.ShowMasks = HideMasksCheck.IsChecked != true;
+            if (!Photo.ShowMasks) Photo.MaskSel = -1;
+            UpdateMaskInfo(); Photo.InvalidateVisual();
+        };
         HeightHintCombo.SelectionChanged += (_, _) => { if (!_updating) { _file.CameraHeightHint = HeightHint; Solve(); } };
 
         Photo.PhotoClicked += p =>
@@ -110,32 +131,38 @@ public partial class PhotoView : UserControl
         Photo.MaskChanged += () => { SaveSidecar(); ScheduleRender(); };
         PickMap.Picked += (pts, line) => AddPair(pts, line);
 
-        PairsList.SelectionChanged += (_, _) =>
+        // riquadri dei punti: clic = sceglie il punto, cestino = lo elimina
+        PairsList.AddHandler(Button.ClickEvent, (_, e) =>
         {
-            if (_updating) return;
-            _sel = (PairsList.SelectedItem as PairRow)?.Pair;
-            Dispatcher.UIThread.Post(RefreshPairsView);
-        };
-        PairZBox.ValueChanged += (_, _) =>
+            if (e.Source is not Button b || b.DataContext is not PairRow r) return;
+            if (b.Classes.Contains("pairdel")) { _file.Pairs.Remove(r.Pair); if (_sel == r.Pair) _sel = null; SaveSidecar(); Solve(); }
+            else if (b.Classes.Contains("pairh"))
+            {
+                _sel = r.Pair;
+                if (BuildingHeightAt(r.Pair) is { } hv) { r.Pair.Z = Math.Round(hv, 2); SaveSidecar(); Solve(); }
+                else { Status("Nessun edificio con l'altezza vicino a questo punto."); RefreshPairsView(); }
+            }
+            else { _sel = _sel == r.Pair ? null : r.Pair; RefreshPairsView(); }
+            e.Handled = true;
+        });
+        Body.SizeChanged += (_, _) => LayoutStep();
+        CameraText.PropertyChanged += (_, e) =>
         {
-            if (_updating || _sel == null || PairZBox.Value is not { } v) return;
-            _sel.Z = (double)v; SaveSidecar(); Solve();
+            if (e.Property != TextBlock.TextProperty) return;
+            CameraText2.Text = CameraText.Text;
+            // nella fascia in basso su una riga sola
+            if (CameraText.Text is { } t && t.Contains('\n')) CameraText.Text = t.Replace("\n", "  ·  ");
         };
-        UseHeightBtn.Click += (_, _) =>
+        // quota direttamente nel riquadro del punto
+        PairsList.AddHandler(NumericUpDown.ValueChangedEvent, (_, e) =>
         {
-            if (_sel == null) return;
-            var h = BuildingHeightAt(_sel);
-            if (h is { } hv) { _sel.Z = Math.Round(hv, 2); SaveSidecar(); Solve(); }
-            else Status("Nessun edificio con altezza nei dati in quel punto: scrivi la quota a mano.");
-        };
-        DeletePairBtn.Click += (_, _) =>
-        {
-            if (_sel == null) return;
-            _file.Pairs.Remove(_sel); _sel = null; SaveSidecar(); Solve();
-        };
-
+            if (_updating || e.Source is not NumericUpDown nu || nu.DataContext is not PairRow r || nu.Value is not { } v) return;
+            if (Math.Abs(r.Pair.Z - (double)v) < 1e-9) return;
+            r.Pair.Z = (double)v; _sel = r.Pair; SaveSidecar(); Solve();
+        });
         KeyDown += (_, e) =>
         {
+            if (Photo.Mode == PhotoMode.Insert && !Photo.MaskMode && Photo.MaskSel >= 0 && e.Key == Key.Delete) { DeleteSelectedMask(); e.Handled = true; return; }
             if (Photo.MaskMode)
             {
                 if (e.Key == Key.Enter && Photo.FinishMaskDraft()) { e.Handled = true; return; }
@@ -306,11 +333,9 @@ public partial class PhotoView : UserControl
                 string z = Math.Abs(p.Z) > 1e-6 ? $" · quota {p.Z.ToString("0.0", It)} m" : " · a terra";
                 string err = double.IsNaN(p.Residual) || _cam == null ? "" : $"{p.Residual.ToString("0.0", It)} px";
                 IBrush brush = double.IsNaN(p.Residual) || _cam == null ? Brushes.Gray : p.Residual < 6 ? new SolidColorBrush(Color.Parse("#5EE09A")) : p.Residual < 15 ? new SolidColorBrush(Color.Parse("#FFB547")) : new SolidColorBrush(Color.Parse("#FF6B6B"));
-                _rows.Add(new PairRow(p, n++, (string.IsNullOrWhiteSpace(p.Note) || p.Note is "punto" or "linea" ? kind : p.Note) + z, err, brush));
+                IBrush frame = p == _sel ? (IBrush)this.FindResource("AccentBrush")! : Brushes.Transparent;
+                _rows.Add(new PairRow(p, n++, (string.IsNullOrWhiteSpace(p.Note) || p.Note is "punto" or "linea" ? kind : p.Note) + z, err, brush, frame));
             }
-            PairsList.SelectedItem = _rows.FirstOrDefault(r => r.Pair == _sel);
-            PairEditor.IsVisible = _sel != null;
-            if (_sel != null) PairZBox.Value = (decimal)_sel.Z;
 
             // marcatori sulla foto e sulla mappa
             Photo.Marks = _file.Pairs.Select((p, i) =>
@@ -427,11 +452,24 @@ public partial class PhotoView : UserControl
     {
         Photo.Mode = m;
         ModePoints.IsChecked = m == PhotoMode.Points; ModeVerify.IsChecked = m == PhotoMode.Verify; ModeInsert.IsChecked = m == PhotoMode.Insert;
-        ResetWarpBtn.IsVisible = DeformBtn.IsVisible = MaskModeBtn.IsVisible = m == PhotoMode.Insert;
-        // a destra: ai passi 1 e 2 i punti di controllo, al passo 3 la resa del progetto e le maschere (in cima)
-        PointsSection.IsVisible = m != PhotoMode.Insert;
-        RenderSection.IsVisible = MasksSection.IsVisible = m == PhotoMode.Insert;
+        ResetWarpBtn.IsVisible = DeformBtn.IsVisible = MaskModeBtn.IsVisible = CleanCheck.IsVisible = ExportBtn.IsVisible = m == PhotoMode.Insert;
+        ResetPointsBtn.IsVisible = HeightHintRow.IsVisible = CtxRight.IsVisible = CtxLeft.IsVisible = CtxCenter.IsVisible = m == PhotoMode.Points;
+        // passo 1: foto e mappa affiancate, punti sotto; passi 2 e 3: foto grande, a destra verifica o resa e maschere
+        bool pts = m == PhotoMode.Points;
+        MapBox.IsVisible = PointsPanel.IsVisible = pts;
+        SidePanel.IsVisible = !pts;
+        VerifySection.IsVisible = m == PhotoMode.Verify;
+        RenderSection.IsVisible = MasksSection.IsVisible = ToolsSection.IsVisible = m == PhotoMode.Insert;
+        Grid.SetRowSpan(PhotoBox, pts ? 1 : 2);
+        if (!pts)
+        {
+            Body.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
+            Body.ColumnDefinitions[1].Width = new GridLength(0);
+            Body.ColumnDefinitions[2].Width = new GridLength(380);
+            MapBox.Width = double.NaN;
+        }
         SideScroll.Offset = new Vector(0, 0);
+        LayoutStep();
         if (m != PhotoMode.Insert && Photo.DeformMode) SetDeform(false);
         if (m != PhotoMode.Insert && Photo.MaskMode) SetMaskMode(false);
         if (m == PhotoMode.Insert)
@@ -440,8 +478,32 @@ public partial class PhotoView : UserControl
             else ScheduleRender(0);
         }
         else if (m == PhotoMode.Verify)
-            Status("Rosso: edifici a terra · giallo: gronde (altezze del DBGT) · azzurro: marciapiedi · blu: progetto. Se combaciano con la foto, la fotocamera è giusta.");
+            Status("Se le linee combaciano con la foto, la fotocamera è giusta.");
         Photo.InvalidateVisual();
+    }
+
+    /// <summary>Al passo 1 foto e mappa sono due riquadri 16:9 della stessa altezza, in alto; negli altri la foto prende tutto lo spazio.</summary>
+    void LayoutStep()
+    {
+        if (Photo.Mode == PhotoMode.Points)
+        {
+            // foto 16:9 a sinistra; la mappa è alta come la foto e larga quanto lo spazio che resta (almeno 360 px)
+            double W = Body.Bounds.Width;
+            double h = Math.Max(120, Math.Min((W - 12 - Math.Max(360, W * 0.25)) * 9 / 16, Body.Bounds.Height - 200));
+            PhotoBox.Height = MapBox.Height = h;
+            MapBox.Width = double.NaN;
+            Body.ColumnDefinitions[0].Width = new GridLength(h * 16 / 9);
+            Body.ColumnDefinitions[1].Width = new GridLength(12);
+            Body.ColumnDefinitions[2].Width = new GridLength(1, GridUnitType.Star);
+            Photo.CenterVertically = true;
+            PhotoBox.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top;
+        }
+        else
+        {
+            PhotoBox.Height = double.NaN;
+            PhotoBox.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
+            Photo.CenterVertically = false;
+        }
     }
 
     void SetBrush(BrushMode b)
@@ -454,7 +516,7 @@ public partial class PhotoView : UserControl
     PhotoRenderOptions RenderOptions() => new()
     {
         Exposure = ExposureSlider.Value, ShadowTransfer = ShadowSlider.Value, Opacity = OpacitySlider.Value,
-        Markings = MarkingsCheck.IsChecked == true, BikeSymbols = BikeSymCheck.IsChecked == true, StreetLights = LightsCheck.IsChecked == true,
+        Markings = MarkingsCheck.IsChecked == true, BikeSymbols = BikeSymCheck.IsChecked == true,
         Trees = TreesCheck.IsChecked == true
     };
 
@@ -465,10 +527,11 @@ public partial class PhotoView : UserControl
         if (on && Photo.DeformMode) SetDeform(false);
         MaskModeBtn.IsChecked = on;
         Photo.MaskMode = on;
-        if (!on) { Photo.MaskDraft.Clear(); Photo.MaskSel = -1; }
+        if (!on) Photo.MaskDraft.Clear();
+        if (on && HideMasksCheck.IsChecked == true) HideMasksCheck.IsChecked = false;
         UpdateMaskInfo();
-        Status(on ? "Maschere: clic sui vertici sulla foto attorno a ciò che deve stare davanti al progetto; doppio clic, Invio o clic sul primo vertice per chiudere. Trascina i vertici per correggerla. Premi «Maschere» o Esc per uscire."
-                  : Photo.MaskPolys.Count > 0 ? $"Maschere chiuse: {Photo.MaskPolys.Count} maschere applicate." : "Maschere chiuse.");
+        Status(on ? "Nuova maschera: clic sui vertici attorno a ciò che deve stare davanti al progetto; doppio clic, Invio o clic sul primo vertice per chiuderla; Esc annulla."
+                  : "Clic su una maschera per sceglierla; trascina i vertici o l'interno per correggerla.");
         Photo.InvalidateVisual();
     }
 
@@ -486,13 +549,13 @@ public partial class PhotoView : UserControl
         UpdateMaskInfo();
     }
 
+    readonly ObservableCollection<MaskRow> _maskRows = new();
+
     void UpdateMaskInfo()
     {
-        int n = Photo.MaskPolys.Count;
-        MaskInfo.Text = n == 0 ? "Nessuna maschera." : n == 1 ? "1 maschera." : $"{n} maschere.";
-        if (Photo.MaskSel >= 0) MaskInfo.Text += $" Scelta: maschera {Photo.MaskSel + 1}.";
-        DeleteMaskBtn.IsEnabled = Photo.MaskSel >= 0;
-        ClearMasksBtn.IsEnabled = n > 0;
+        _maskRows.Clear();
+        IBrush sel = new SolidColorBrush(Color.Parse("#4000B8D4")), none = (IBrush)this.FindResource("CardBackground")!;
+        for (int i = 0; i < Photo.MaskPolys.Count; i++) _maskRows.Add(new MaskRow(i, i == Photo.MaskSel ? sel : none));
     }
 
     /// <summary>Maschera usata per il disegno: quella dipinta (auto, persone) più i poligoni.</summary>

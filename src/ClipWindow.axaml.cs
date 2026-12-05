@@ -1,6 +1,7 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CicloDraft.Controls;
@@ -26,9 +27,10 @@ public partial class ClipWindow : Window
     static readonly string[] Suggested =
     {
         "EDIFC_CR_EDF_IS", "EDI_MIN_CR_EDF_IS", "UN_VOL", "ALBERO", "AC_PED", "AC_VEI", "AC_CIC", "EL_STR", "AR_STR", "MAR_STR", "SV_STR",
-        "EL_DIV", "MU_DIV_MU_DIV_SUP"   // cancellate, recinzioni e muretti; muri divisori
+        "EL_DIV", "MU_DIV_MU_DIV_SUP",   // cancellate, recinzioni e muretti; muri divisori
+        "OSM_edifici", "OSM_strade", "OSM_marciapiedi", "OSM_ciclabili", "OSM_aree_pedonali", "OSM_alberi"
     };
-    static readonly string[] SuggestedWords = { "edific", "fabbric", "build", "marciap", "pedon", "ciclab", "strad", "carregg", "viabil" };
+    static readonly string[] SuggestedWords = { "edific", "fabbric", "build", "marciap", "pedon", "ciclab", "strad", "carregg", "viabil", "sidewalk", "footway", "cycle", "highway", "road", "fabbr", "case" };
 
     public ClipWindow() : this(Array.Empty<string>(), null) { }
 
@@ -65,9 +67,15 @@ public partial class ClipWindow : Window
 
         Opened += async (_, _) =>
         {
-            foreach (var f in files) await AddFile(f);
-            ZoomAll();
+            await AddPaths(files);
         };
+        DragDrop.SetAllowDrop(this, true);
+        DragDrop.AddDragOverHandler(this, (_, e) => e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None);
+        DragDrop.AddDropHandler(this, async (_, e) =>
+        {
+            if (e.DataTransfer.TryGetFiles() is not { } items) return;
+            await AddPaths(items.Select(i => i.TryGetLocalPath()).Where(p => p != null).Cast<string>());
+        });
         Closed += (_, _) => { _countCts?.Cancel(); _saveCts?.Cancel(); };
     }
 
@@ -82,17 +90,25 @@ public partial class ClipWindow : Window
             Title = "Aggiungi dati da ritagliare", AllowMultiple = true,
             FileTypeFilter = new[]
             {
-                new FilePickerFileType("GeoPackage o shapefile") { Patterns = new[] { "*.gpkg", "*.shp" } },
-                new FilePickerFileType("GeoPackage") { Patterns = new[] { "*.gpkg" } },
-                new FilePickerFileType("Shapefile") { Patterns = new[] { "*.shp" } },
+                new FilePickerFileType("Dati geografici (gpkg, shp, zip, geojson, kml, kmz, gml, dxf)") { Patterns = Importers.Patterns },
             }
         });
-        foreach (var f in res)
-            if (f.TryGetLocalPath() is { } p) await AddFile(p);
-        ZoomAll();
+        await AddPaths(res.Select(f => f.TryGetLocalPath()).Where(p => p != null).Cast<string>());
     }
 
-    public async Task AddFile(string path)
+    /// <summary>File, cartelle o archivi: si espandono e si aggiungono i file leggibili.</summary>
+    public async Task AddPaths(IEnumerable<string> paths)
+    {
+        var (files, notes) = await Task.Run(() => Importers.Expand(paths));
+        foreach (var f in files) await AddFile(f, false);
+        ZoomAll();
+        if (notes.Count > 0) Status(string.Join(" ", notes));
+        else if (files.Count == 0) Status("Nei file scelti non ci sono dati che CicloDraft sa leggere.");
+    }
+
+    public async Task AddFile(string path) => await AddPaths(new[] { path });
+
+    async Task AddFile(string path, bool _)
     {
         if (_files.Contains(path, StringComparer.OrdinalIgnoreCase)) return;
         Status($"Lettura di {Path.GetFileName(path)}…");
@@ -120,7 +136,7 @@ public partial class ClipWindow : Window
             RefreshList();
             FilesText.Text = string.Join("\n", _files.Select(f => $"{Path.GetFileName(f)} · {new FileInfo(f).Length / 1048576.0:0.0} MB"));
             UpdateCrs();
-            Status($"{Path.GetFileName(path)}: {layers.Count} livelli. Spunta «Tieni» per i livelli da salvare e «Mostra» per vederli sulla mappa.");
+            Status($"{Path.GetFileName(path)}: {layers.Count} livelli. Spunta «Tieni» per i livelli da salvare: si vedono anche sulla mappa.");
         }
         catch (Exception ex) { Status($"Non riesco a leggere {Path.GetFileName(path)}: {ex.Message}"); }
     }
@@ -131,12 +147,14 @@ public partial class ClipWindow : Window
         foreach (var l in set)
         {
             var n = l.Name.ToLowerInvariant();
-            bool sug = l.Kind == SourceKind.Shp && !l.IsPoint
+            bool dxf = l.FilePath.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase);
+            bool sug = (l.Kind == SourceKind.Shp || l.Kind == SourceKind.Mem && !dxf) && !l.IsPoint
                        || Suggested.Any(s => s.Equals(l.Name, StringComparison.OrdinalIgnoreCase))
+                       || l.IsPoint && GpkgReader.IsTreeName(l.Name)
                        || (!l.IsPoint && !n.EndsWith("_sr") && !n.EndsWith("_me") && SuggestedWords.Any(n.Contains));
             if (only == null) l.Include = sug;
             else if (sug) l.Include = true;
-            l.Show = l.Include && (!l.IsPoint || GpkgReader.IsTreeName(l.Name));
+            l.Show = l.Include;
         }
         // file piccolo senza nomi riconosciuti: si tengono tutte le linee e i poligoni
         if (only != null && !set.Any(l => l.Include) && set.Sum(l => l.Count) < 30000)
@@ -165,6 +183,7 @@ public partial class ClipWindow : Window
         }
         else if (e.PropertyName == nameof(SourceLayer.Include))
         {
+            l.Show = l.Include;   // un solo segno: i livelli tenuti sono quelli che si vedono
             if (!l.Include) l.InArea = "";
             UpdateCrs(); ScheduleCount(); Map.InvalidateVisual();
         }
@@ -236,7 +255,7 @@ public partial class ClipWindow : Window
     void UseSelectedExtent()
     {
         if (LayersList.SelectedItem is not SourceLayer l) { Status("Seleziona un livello nell'elenco (clic sul nome), poi premi di nuovo il pulsante."); return; }
-        if (l.Extent.IsEmpty) { Status($"L'estensione di {l.Name} non è nota: spunta «Mostra» per calcolarla."); return; }
+        if (l.Extent.IsEmpty) { Status($"L'estensione di {l.Name} non è nota: spunta «Tieni» per calcolarla."); return; }
         var e = l.Extent;
         Map.SetRect(new V2(e.MinX, e.MinY) - _origin, new V2(e.MaxX, e.MaxY) - _origin);
         ZoomArea();
@@ -333,7 +352,14 @@ public partial class ClipWindow : Window
         if (Options() is not { } o) { Status("Disegna prima l'area di interesse (rettangolo o poligono)."); return; }
         var first = _files.FirstOrDefault(f => f.EndsWith(".gpkg", StringComparison.OrdinalIgnoreCase)) ?? _files.First();
         var suggested = Path.GetFileNameWithoutExtension(first) + "_ritaglio.gpkg";
-        var folder = await StorageProvider.TryGetFolderFromPathAsync(Path.GetDirectoryName(first)!);
+        var dir = Path.GetDirectoryName(first)!;
+        if (Path.GetFullPath(dir).StartsWith(Path.GetFullPath(Importers.TempRoot), StringComparison.OrdinalIgnoreCase))
+        {
+            // dati estratti da uno zip: si propone una cartella vera, non quella temporanea
+            dir = Importers.DataFolder;
+            suggested = Importers.ZipNameOf(first) + "_ritaglio.gpkg";
+        }
+        var folder = await StorageProvider.TryGetFolderFromPathAsync(dir);
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Salva il GeoPackage ritagliato", SuggestedFileName = suggested, DefaultExtension = "gpkg",

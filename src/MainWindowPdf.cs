@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using CicloDraft.Controls;
@@ -157,7 +157,7 @@ public partial class MainWindow
             var mp = Sidecar(r.Path, ".maschera.png");
             Rgba? mask = File.Exists(mp) ? Rgba.Load(mp) : null;
             if (mask != null && (mask.W != photo.W || mask.H != photo.H)) mask = null;
-            var res = PhotoRender.Render(cam, photo, mask, copy, data, new PhotoRenderOptions { Supersample = 1, Markings = false, StreetLights = false, BikeSymbols = false });
+            var res = PhotoRender.Render(cam, photo, mask, copy, data, new PhotoRenderOptions { Supersample = 1, Markings = false, BikeSymbols = false });
             int n = 0;
             for (int i = 3; i < res.Layer.Px.Length; i += 4) if (res.Layer.Px[i] > 100) n++;
             return n;

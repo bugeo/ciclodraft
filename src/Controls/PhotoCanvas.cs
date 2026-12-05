@@ -1,4 +1,4 @@
-using CicloDraft.Geometry;
+﻿using CicloDraft.Geometry;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -86,7 +86,10 @@ public class PhotoCanvas : Control
     // ── maschere a poligono (pixel della foto): dove ci sono, la foto resta davanti al progetto ──
     public List<List<Point>> MaskPolys = new();
     /// <summary>Modalità «Maschere»: si disegnano, si modificano (trascinando i vertici) e si eliminano.</summary>
+    /// <summary>Si sta disegnando una maschera nuova («+ Aggiungi maschera»).</summary>
     public bool MaskMode;
+    /// <summary>Le maschere si vedono sulla foto al passo 3 (si nascondono solo con «Nascondi maschere»; valgono comunque).</summary>
+    public bool ShowMasks = true;
     public readonly List<Point> MaskDraft = new();
     public int MaskSel = -1;
     public event Action? MasksChanged, MaskDraftChanged;
@@ -125,12 +128,16 @@ public class PhotoCanvas : Control
         MaskBmp = ToBitmap(tint);
     }
 
+    /// <summary>Foto al centro in verticale (riquadro 16:9 del passo 1) invece che in alto.</summary>
+    public bool CenterVertically { get => _centerV; set { if (_centerV != value) { _centerV = value; Fit(); } } }
+    bool _centerV;
+
     public void Fit()
     {
-        if (Photo == null || Bounds.Width < 10) return;
-        // la foto occupa tutta la larghezza disponibile; se è più alta dello spazio, si centra e si sposta con il tasto destro
-        _s = Bounds.Width / Photo.PixelSize.Width;
-        _ox = 0; _oy = (Bounds.Height - Photo.PixelSize.Height * _s) / 2;
+        if (Photo == null || Bounds.Width < 10 || Bounds.Height < 10) return;
+        // tutta la foto nello spazio disponibile, allineata in alto (e al centro in orizzontale)
+        _s = Math.Min(Bounds.Width / Photo.PixelSize.Width, Bounds.Height / Photo.PixelSize.Height);
+        _ox = (Bounds.Width - Photo.PixelSize.Width * _s) / 2; _oy = _centerV ? (Bounds.Height - Photo.PixelSize.Height * _s) / 2 : 0;
         _fitted = true;
         InvalidateVisual();
     }
@@ -138,7 +145,7 @@ public class PhotoCanvas : Control
     Point ToScreen(Point p) => new(p.X * _s + _ox, p.Y * _s + _oy);
     Point ToPhoto(Point s) => new((s.X - _ox) / _s, (s.Y - _oy) / _s);
 
-    protected override void OnSizeChanged(SizeChangedEventArgs e) { base.OnSizeChanged(e); if (!_fitted) Fit(); }
+    protected override void OnSizeChanged(SizeChangedEventArgs e) { base.OnSizeChanged(e); Fit(); }
 
     public override void Render(DrawingContext ctx)
     {
@@ -175,7 +182,7 @@ public class PhotoCanvas : Control
 
         if (Mode == PhotoMode.Verify)
             foreach (var (a, b, col, w) in Wire) ctx.DrawLine(new Pen(col, w), ToScreen(a), ToScreen(b));
-        if (MaskMode) DrawMasks(ctx);
+        if (Mode == PhotoMode.Insert && (ShowMasks || MaskMode)) DrawMasks(ctx);
 
         if (Mode != PhotoMode.Insert)
             foreach (var (n, p, pred, sel) in Marks)
@@ -222,6 +229,12 @@ public class PhotoCanvas : Control
             bool sel = k == MaskSel;
             ctx.DrawGeometry(sel ? MaskFillSel : MaskFill, new Pen(MaskLine, sel ? 2.5 : 1.6, new DashStyle(new double[] { 4, 3 }, 0)), g);
             foreach (var q in poly) ctx.DrawEllipse(sel ? Brushes.White : MaskLine, new Pen(Brushes.Black, 1), ToScreen(q), sel ? 5.5 : 4, sel ? 5.5 : 4);
+            // nome della maschera (M1, M2…) al centro
+            var cx = ToScreen(new Point(poly.Average(q => q.X), poly.Average(q => q.Y)));
+            var ft = new FormattedText($"M{k + 1}", Ci, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Bold), 13, Brushes.White);
+            var rb = new Rect(cx.X - ft.Width / 2 - 5, cx.Y - ft.Height / 2 - 2, ft.Width + 10, ft.Height + 4);
+            ctx.DrawRectangle(sel ? B("#00B8D4", 255) : B("#000000", 150), null, rb, 4, 4);
+            ctx.DrawText(ft, new Point(rb.X + 5, rb.Y + 2));
         }
         if (MaskDraft.Count > 0)
         {
@@ -268,22 +281,30 @@ public class PhotoCanvas : Control
             if (clicks >= 2 || MaskDraft.Count >= 3 && Dist(ToScreen(MaskDraft[0]), sp) <= 10) { FinishMaskDraft(); return; }
             MaskDraft.Add(p); MaskDraftChanged?.Invoke(); InvalidateVisual(); return;
         }
+        MaskSel = -1;
+        MaskDraft.Add(p); MaskDraftChanged?.Invoke(); InvalidateVisual();
+    }
+
+    /// <summary>Fuori dal disegno: clic su un vertice o dentro una maschera la sceglie (e la si trascina); altrove la scelta si toglie.</summary>
+    bool MaskEditPress(Point sp, IPointer pointer)
+    {
+        var p = ToPhoto(sp);
         for (int k = MaskPolys.Count - 1; k >= 0; k--)
             for (int i = 0; i < MaskPolys[k].Count; i++)
                 if (Dist(ToScreen(MaskPolys[k][i]), sp) <= 9)
                 {
                     MaskSel = k; _dragMaskPoly = k; _dragMaskVert = i; _maskDragFrom = p; _maskStart = new List<Point>(MaskPolys[k]);
-                    pointer.Capture(this); InvalidateVisual(); MaskDraftChanged?.Invoke(); return;
+                    pointer.Capture(this); InvalidateVisual(); MaskDraftChanged?.Invoke(); return true;
                 }
         for (int k = MaskPolys.Count - 1; k >= 0; k--)
             if (InRing(MaskPolys[k], p))
             {
                 // dentro una maschera: la si sceglie (e la si sposta trascinando)
                 MaskSel = k; _dragMaskPoly = k; _dragMaskWhole = true; _maskDragFrom = p; _maskStart = new List<Point>(MaskPolys[k]);
-                pointer.Capture(this); InvalidateVisual(); MaskDraftChanged?.Invoke(); return;
+                pointer.Capture(this); InvalidateVisual(); MaskDraftChanged?.Invoke(); return true;
             }
-        MaskSel = -1;
-        MaskDraft.Add(p); MaskDraftChanged?.Invoke(); InvalidateVisual();
+        if (MaskSel >= 0) { MaskSel = -1; InvalidateVisual(); MaskDraftChanged?.Invoke(); }
+        return false;
     }
 
     int HitMark(Point sp)
@@ -390,6 +411,7 @@ public class PhotoCanvas : Control
         }
         if (!pt.Properties.IsLeftButtonPressed) return;
         if (MaskMode && Mode == PhotoMode.Insert) { MaskPress(pt.Position, e.ClickCount, e.Pointer); return; }
+        if (Mode == PhotoMode.Insert && ShowMasks && !Editing && Brush == BrushMode.None && MaskEditPress(pt.Position, e.Pointer)) return;
         if (Brush != BrushMode.None)
         {
             _painting = true; e.Pointer.Capture(this);

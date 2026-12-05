@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json.Nodes;
 using CicloDraft.Geometry;
 using CicloDraft.Model;
@@ -28,9 +28,6 @@ public class Export3DOptions
     public bool Textures { get; set; } = true;
     /// <summary>Alberi dai livelli di punti con nome «albero»/«tree».</summary>
     public bool Trees { get; set; } = true;
-    /// <summary>Lampioni lungo i marciapiedi del progetto.</summary>
-    public bool StreetLights { get; set; } = true;
-    public double StreetLightSpacing { get; set; } = 25;
     /// <summary>Simboli della bicicletta dipinti sulle piste ciclabili.</summary>
     public bool BikeSymbols { get; set; } = true;
     /// <summary>Luce del sole (KHR_lights_punctual).</summary>
@@ -82,8 +79,6 @@ public static class Export3D
     {
         new("Chioma 1", "#4E6B34", 0.95), new("Chioma 2", "#5F7A3A", 0.95), new("Chioma 3", "#46602F", 0.95)
     };
-    public static readonly Mat Metallo = new("Lampione (metallo)", "#34383C", 0.45, Metal: 0.7);
-    public static readonly Mat VetroLampada = new("Lampione (vetro)", "#EEE8D6", 0.2);
 
     public const int FacadeVariants = 24;
     const double BayW = 3.6, FloorH = 3.2, GroundH = 3.5;
@@ -556,24 +551,6 @@ public static class Export3D
             if (nTrees > 0) root.Children.Add(n);
         }
 
-        // ── lampioni ──
-        if (o.StreetLights)
-        {
-            var n = new Node { Name = "Lampioni" };
-            foreach (var e in project.Shown.Where(e => e.Error == null && e.Type == ElementType.Marciapiede && e.Mode == ElementMode.Offset))
-            {
-                double L = PL.Length(e.Guide);
-                for (double s = Math.Min(8, L / 2); s < L - 2; s += o.StreetLightSpacing)
-                {
-                    var t = PL.TangentAt(e.Guide, s); var nn = t.LeftNormal * e.Side;
-                    var pos = PL.PointAt(e.Guide, s) + nn * Math.Max(0.3, e.WidthAt(s) - o.CurbWidth - 0.35);
-                    if (data?.InsideBuilding(pos) == true) continue;
-                    StreetLight(n, pos, nn, hc);
-                }
-            }
-            if (n.Parts.Count > 0) root.Children.Add(n);
-        }
-
         AddCameras(root, project, box);
         return root;
     }
@@ -801,20 +778,6 @@ public static class Export3D
             var hint = ((pts[a] + pts[b] + pts[cc]) * (1.0 / 3)) - c;
             crown.TriSmooth(pts[a], pts[b], pts[cc], IcoV[a], IcoV[b], IcoV[cc], hint);
         }
-    }
-
-    /// <summary>Lampione stradale: palo, sbraccio verso la strada, armatura.</summary>
-    static void StreetLight(Node n, V2 pos, V2 towardRoad, double baseH)
-    {
-        var m = n.Part(Metallo);
-        const double H = 6.5, arm = 1.1;
-        Prism(m, pos, 0.11, 8, baseH, baseH + 0.6);           // basamento
-        Prism(m, pos, 0.065, 8, baseH + 0.6, baseH + H);       // palo
-        var d = towardRoad.Norm();
-        Box(m, pos + d * (arm / 2), d, arm + 0.1, 0.07, baseH + H - 0.08, baseH + H);
-        var head = pos + d * arm;
-        Box(m, head, d, 0.62, 0.26, baseH + H - 0.18, baseH + H - 0.02);
-        Box(n.Part(VetroLampada), head, d, 0.5, 0.2, baseH + H - 0.21, baseH + H - 0.18);
     }
 
     static void BuildElement(Node n, Element e, NtsGeometry geom, Export3DOptions o, GpkgData? data)

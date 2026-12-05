@@ -1,4 +1,4 @@
-using CicloDraft.Geometry;
+﻿using CicloDraft.Geometry;
 using CicloDraft.Model;
 using SkiaSharp;
 
@@ -40,7 +40,6 @@ public class PhotoRenderOptions
 {
     public bool Markings { get; set; } = true;
     public bool BikeSymbols { get; set; } = true;
-    public bool StreetLights { get; set; }
     public double CurbHeight { get; set; } = 0.15;
     public bool RaisedBikeLane { get; set; }
     /// <summary>Luminosità del progetto (1 = normale).</summary>
@@ -165,7 +164,7 @@ public static class PhotoRender
         var eo = new Export3DOptions
         {
             Buildings = false, Ground = false, ExistingSidewalks = false, Trees = o.Trees, Sun = false,
-            StreetLights = o.StreetLights, Markings = o.Markings, BikeSymbols = o.BikeSymbols, Textures = true,
+            Markings = o.Markings, BikeSymbols = o.BikeSymbols, Textures = true,
             CurbHeight = o.CurbHeight, RaisedBikeLane = o.RaisedBikeLane, FullStallsOnly = true
         };
         var scene = Export3D.BuildScene(project, data, eo, out _, out _, out _);
@@ -203,7 +202,7 @@ public static class PhotoRender
             }
             foreach (var c in n.Children) Walk(c);
         }
-        foreach (var c in scene.Children.Where(c => c.Name is "Progetto" or "Lampioni")) Walk(c);
+        foreach (var c in scene.Children.Where(c => c.Name is "Progetto")) Walk(c);
 
         // ── persone e veicoli: triangoli con il loro colore ──
         if (o.Users is { } us)
