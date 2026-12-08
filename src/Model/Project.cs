@@ -4,7 +4,7 @@ using NetTopologySuite.Geometries;
 namespace CicloDraft.Model;
 
 /// <summary>Indefinito: poligono appena disegnato, il tipo si sceglie dopo (sempre ultimo nell'elenco).</summary>
-public enum ElementType { Marciapiede, Ciclabile, Carreggiata, Corsia, Parcheggio, Aiuola, Separatore, CorsiaCiclabile, CorsiaDoppia, Ciclopedonale, SostaBus, Albero, FilareAlberi, Rotatoria, ParcheggioPettine, ParcheggioLisca, Intersezione, Indefinito }
+public enum ElementType { Marciapiede, Ciclabile, Carreggiata, Corsia, Parcheggio, Aiuola, Separatore, CorsiaCiclabile, CorsiaDoppia, Ciclopedonale, SostaBus, Albero, FilareAlberi, Rotatoria, ParcheggioPettine, ParcheggioLisca, Intersezione, Arbusto, CiclabileMono, Indefinito }
 
 /// <summary>Offset = larghezza impostata; Fill = riempie lo spazio fino a un secondo bordo.</summary>
 /// <summary>Offset/Fill = elementi «a tracciato» (bordo o interasse / riempimento); Polygon = poligono chiuso disegnato a mano.</summary>
@@ -52,6 +52,8 @@ public class EdgeAnchor
     public int Sd { get; set; } = 1;
     /// <summary>Vertice aggiunto da «segui il contorno» (lungo un muro): non è un punto chiave, si ricalcola.</summary>
     public bool Auto { get; set; }
+    /// <summary>Capo di un cambio di lato: Id·2 = inizio del raccordo, Id·2+1 = fine (0 = nessuno). Spostando il punto si sposta il raccordo.</summary>
+    public int Sw { get; set; }
     /// <summary>Punto in curva (Bézier): i lati che vi arrivano si curvano secondo la maniglia (Hx, Hy), simmetrica.</summary>
     public bool Curve { get; set; }
     /// <summary>Maniglia della curva: verso il punto successivo è P + H, verso il precedente P − H (metri).</summary>
@@ -86,6 +88,8 @@ public class SectionVariator
     public double T1 { get; set; }
     public double T2 { get; set; }
     public double Delta { get; set; }
+    /// <summary>Linee di mezzeria in più (+) o in meno (−) da qui in avanti.</summary>
+    public int DivDelta { get; set; }
     /// <summary>Quanto del cambio è applicato in t (0 prima del tratto, 1 dopo).</summary>
     public double Ramp(double t)
     {
@@ -93,6 +97,15 @@ public class SectionVariator
         if (Math.Abs(d) < 1e-9) return (T2 >= T1 ? t >= T2 : t <= T2) ? 1 : 0;
         return Math.Clamp((t - T1) / d, 0, 1);
     }
+}
+
+/// <summary>Cambio di lato lungo la linea: tra From e To l'elemento passa gradualmente dall'altra parte della linea
+/// (la linea che seguiva il bordo destro della strada passa a seguire il sinistro, o viceversa).</summary>
+public class SideSwitch
+{
+    public int Id { get; set; }
+    public double From { get; set; }
+    public double To { get; set; }
 }
 
 /// <summary>Fotoinserimento del progetto: la foto (punti, fotocamera e maschera stanno nei file accanto alla foto).</summary>
@@ -208,6 +221,32 @@ public class Element
         }
     }
 
+    List<V2>? _stallArea; object? _stallAreaKey;
+    /// <summary>Area degli stalli interi (da colorare): tra la prima e l'ultima linea trasversale, o nel filare dall'inizio
+    /// fino all'ultimo stallo intero. Lo spezzone che resta fuori non è un posto auto.</summary>
+    public List<V2>? FullStallsArea()
+    {
+        if (!HasStalls) return null;
+        if (_stallArea != null && ReferenceEquals(_stallAreaKey, Polygon)) return _stallArea;
+        double L = PL.Length(Guide);
+        double a = 0, b;
+        if (Type == ElementType.Parcheggio) b = FullStallsLength;
+        else { var st = StallLineStations(); if (st.Count < 2) return null; a = st[0]; b = st[^1]; }
+        if (b - a < 0.3) return null;
+        V2 Edge(double s, double d) { s = Math.Clamp(s, 0, L); var P = PL.PointAt(Guide, s); var n = PL.TangentAt(Guide, Math.Min(s, L - 0.01)).LeftNormal; return Centered ? P + n * (WidthAt(s) / 2 - d) : P + n * (Side * d); }
+        var far = new List<V2>(); var near = new List<V2>();
+        int k = Math.Max(2, (int)Math.Ceiling((b - a) / 0.5));
+        for (int i = 0; i <= k; i++)
+        {
+            double s = a + (b - a) * i / k;
+            far.Add(Edge(s, WidthAt(s)));
+            near.Add(Edge(s + StallSkew(s), 0));
+        }
+        near.Reverse();
+        _stallArea = PL.Dedup(far.Concat(near).ToList()); _stallAreaKey = Polygon;
+        return _stallArea;
+    }
+
     /// <param name="fullOnly">Solo gli stalli interi (fotoinserimento): niente spezzone finale, con la linea di chiusura dell'ultimo stallo.</param>
     public List<List<V2>> StallMarkings(bool fullOnly = false)
     {
@@ -259,8 +298,10 @@ public class Element
     }
     // ── alberi e rotatoria ──
     /// <summary>Albero e rotatoria si mettono con un punto (il centro); il loro contorno è un cerchio.</summary>
-    public bool IsPoint => Type is ElementType.Albero or ElementType.Rotatoria;
-    public bool IsTree => Type is ElementType.Albero or ElementType.FilareAlberi;
+    public bool IsPoint => Type is ElementType.Albero or ElementType.Arbusto or ElementType.Rotatoria;
+    public bool IsTree => Type is ElementType.Albero or ElementType.Arbusto or ElementType.FilareAlberi;
+    /// <summary>Altezza massima di un arbusto (m).</summary>
+    public const double ShrubMaxHeight = 1.2;
     /// <summary>Intersezione: le testate delle corsie che unisce (il contorno si ricalcola da loro).</summary>
     public List<JunctionLeg> Legs { get; set; } = new();
     public bool IsJunction => Legs.Count > 0;
@@ -271,7 +312,8 @@ public class Element
         var c = (Element)MemberwiseClone();
         c.Id = id;
         c.Profile = Profile.Select(p => new WidthPoint { T = p.T, W = p.W }).ToList();
-        c.Variators = Variators.Select(v => new SectionVariator { T1 = v.T1, T2 = v.T2, Delta = v.Delta }).ToList();
+        c.Variators = Variators.Select(v => new SectionVariator { T1 = v.T1, T2 = v.T2, Delta = v.Delta, DivDelta = v.DivDelta }).ToList();
+        c.SideSwitches = SideSwitches.Select(w => new SideSwitch { Id = w.Id, From = w.From, To = w.To }).ToList();
         c.LeftBounds = new(LeftBounds); c.RightBounds = new(RightBounds);
         c.Legs = Legs.Select(l => new JunctionLeg { El = l.El, End = l.End, X = l.X, Y = l.Y }).ToList();
         c.Inner = new(); c.Guide = new(); c.Outer = new(); c.Polygon = new(); c.Metrics = new();
@@ -297,7 +339,7 @@ public class Element
     {
         var res = new List<V2>();
         if (!IsTree || Error != null) return res;
-        if (Type == ElementType.Albero) { res.Add(Center); return res; }
+        if (Type is ElementType.Albero or ElementType.Arbusto) { res.Add(Center); return res; }
         if (Guide.Count < 2) return res;
         double L = PL.Length(Guide);
         int n = Math.Max(1, (int)Math.Round(L / Math.Max(1, TreeSpacing)));
@@ -411,11 +453,14 @@ public class Element
     {
         ElementType.Carreggiata => Metrics.WMean >= 5.5 ? 1 : 0,
         ElementType.CorsiaDoppia => 1,
-        ElementType.Ciclabile => Metrics.WMean >= 2.45 ? 1 : 0,
+        ElementType.Ciclabile => 1,
         _ => 0
     };
 
+    /// <summary>Pista ciclabile (bidirezionale o monodirezionale): frecce gialle per il verso di marcia.</summary>
+    public bool IsBikeLane => Type is ElementType.Ciclabile or ElementType.CiclabileMono;
     public int EffectiveDividers => Type == ElementType.Ciclopedonale ? (Separated && Mode != ElementMode.Polygon ? 1 : 0)
+        : Type == ElementType.Ciclabile ? (SupportsDividers ? 1 : 0)   // bidirezionale: sempre la mezzeria
         : !SupportsDividers ? 0 : Dividers >= 0 ? Dividers : AutoDividers;
 
     /// <summary>Le strisce di mezzeria: linee a k/(n+1) della larghezza, tra i due lati dell'elemento.</summary>
@@ -430,8 +475,36 @@ public class Element
         if (_divCache != null && _divN == n && ReferenceEquals(_divIn, Inner) && ReferenceEquals(_divOut, Outer)) return _divCache;
         var res = new List<List<V2>>();
         _divCache = res; _divN = n; _divIn = Inner; _divOut = Outer;
-        if (n <= 0 || Error != null || Inner.Count < 2 || Outer.Count < 2) return res;
+        bool varDiv = Variators.Any(v => v.DivDelta != 0);
+        if ((n <= 0 && !varDiv) || Error != null || Inner.Count < 2 || Outer.Count < 2) return res;
         double L = PL.Length(Inner);
+        if (varDiv)
+        {
+            // il numero di linee cambia con i variatori: nel tratto del variatore le linee che restano si spostano per gradi;
+            // quelle in più nascono alla fine del tratto, quelle in meno finiscono all'inizio
+            double Lg = Guide.Count >= 2 ? PL.Length(Guide) : L;
+            var vs = Variators.OrderBy(v => Math.Min(v.T1, v.T2)).ToList();
+            double NEff(double t) => Math.Max(0, n + vs.Sum(v => v.DivDelta * v.Ramp(t)));
+            int NLow(double t) => Math.Max(0, n + vs.Sum(v => v.Ramp(t) >= 1 - 1e-9 ? v.DivDelta : v.DivDelta < 0 && t >= Math.Min(v.T1, v.T2) ? v.DivDelta : 0));
+            int maxN = Math.Max(n, Enumerable.Range(0, vs.Count + 1).Max(k => n + vs.Take(k).Sum(v => v.DivDelta)));
+            var smp = new List<(V2 a, V2 b, double t)>();
+            var stations = new SortedSet<double>();
+            for (double s = 0; s < L; s += 1.0) stations.Add(s);
+            stations.Add(L);
+            foreach (var v in vs) for (int k = 0; k <= 8; k++) stations.Add(Math.Clamp((v.T1 + (v.T2 - v.T1) * k / 8.0) / Math.Max(1e-6, Lg) * L, 0, L));
+            foreach (var s in stations) { var a = PL.PointAt(Inner, s); smp.Add((a, PL.Project(Outer, a).Point, s / Math.Max(1e-6, L) * Lg)); }
+            for (int k = 1; k <= maxN; k++)
+            {
+                var run = new List<V2>();
+                foreach (var (a, b, t) in smp)
+                {
+                    if (k <= NLow(t)) run.Add(a + (b - a) * (k / (NEff(t) + 1)));
+                    else if (run.Count > 0) { if (run.Count >= 2) res.Add(PL.Simplify(PL.Dedup(run), 0.02)); run = new List<V2>(); }
+                }
+                if (run.Count >= 2) res.Add(PL.Simplify(PL.Dedup(run), 0.02));
+            }
+            return res;
+        }
         var samples = new List<(V2 a, V2 b)>();
         for (double s = 0; ; s += 1.0)
         {
@@ -477,6 +550,38 @@ public class Element
     /// <summary>Progressive in cui la larghezza cambia andamento (punti del profilo e capi dei variatori).</summary>
     public IEnumerable<double> WidthBreaks => Profile.Select(x => x.T).Concat(Variators.SelectMany(v => new[] { v.T1, v.T2 }));
 
+    /// <summary>Cambi di lato lungo la linea (solo corsie e carreggiate a tracciato su un bordo).</summary>
+    public List<SideSwitch> SideSwitches { get; set; } = new();
+    public bool CanSwitchSide => Mode == ElementMode.Offset && !Centered && Type is ElementType.Corsia or ElementType.Carreggiata or ElementType.CorsiaDoppia;
+    public bool HasSideSwitches => CanSwitchSide && SideSwitches.Count > 0;
+
+    /// <summary>Lato dell'elemento alla progressiva t: +1 a sinistra della linea, −1 a destra; nei raccordi passa per gradi dall'uno all'altro.</summary>
+    public double SideAt(double t)
+    {
+        double v = Side;
+        if (!HasSideSwitches) return v;
+        foreach (var w in SideSwitches.OrderBy(x => Math.Min(x.From, x.To)))
+        {
+            double a = Math.Min(w.From, w.To), b = Math.Max(Math.Max(w.From, w.To), a + 0.01);
+            if (t <= a) return v;
+            if (t < b) return v * (1 - 2 * (t - a) / (b - a));
+            v = -v;
+        }
+        return v;
+    }
+    /// <summary>Distanze (con segno, + a sinistra della linea) dei due lati dell'elemento alla progressiva t.</summary>
+    public double LoAt(double t, double? w = null) => (SideAt(t) - 1) / 2 * (w ?? WidthAt(t));
+    public double HiAt(double t, double? w = null) => (SideAt(t) + 1) / 2 * (w ?? WidthAt(t));
+    /// <summary>Lato «Outer» (bordo esterno) e lato «Inner» (sulla linea) alla progressiva t, come distanze con segno dalla guida.</summary>
+    public double OuterOffset(double t, double? w = null) => Centered ? WidthAt(t) / 2 : Side > 0 ? HiAt(t, w) : LoAt(t, w);
+    public double InnerOffset(double t, double? w = null) => Centered ? -WidthAt(t) / 2 : Side > 0 ? LoAt(t, w) : HiAt(t, w);
+    /// <summary>Lato che sta sulla linea alla progressiva t (0 dove l'elemento le è appoggiato) e lato opposto.</summary>
+    public (double anchor, double far) BandAt(double t, double? w = null)
+    {
+        double v = SideAt(t), lo = LoAt(t, w), hi = HiAt(t, w);
+        return v >= 0 ? (lo, hi) : (hi, lo);
+    }
+
     public double WidthAt(double t)
     {
         double w = BaseWidthAt(t);
@@ -519,6 +624,19 @@ public class Element
         }
         if (Mode == ElementMode.Polygon || Guide.Count < 2) return new();
         if (Centered) return new List<V2>(Guide);
+        if (HasSideSwitches && Inner.Count >= 2 && Outer.Count >= 2)
+        {
+            double Li = PL.Length(Inner);
+            var mid = new List<V2>();
+            for (double t = 0; ; t += 1.0)
+            {
+                bool last = t >= Li; if (last) t = Li;
+                var p = PL.PointAt(Inner, t);
+                mid.Add((p + PL.Project(Outer, p).Point) * 0.5);
+                if (last) break;
+            }
+            return PL.Simplify(PL.Dedup(mid), 0.03);
+        }
         return PL.OffsetProfile(Guide, t => WidthAt(t) / 2, Side, WidthBreaks, 5);
     }
 
@@ -529,10 +647,29 @@ public class Element
         .Where(t => t is not (ElementType.CorsiaDoppia or ElementType.Indefinito))
         .OrderBy(TypeLabel, StringComparer.Create(new System.Globalization.CultureInfo("it-IT"), true)).ToArray();
 
+    /// <summary>Larghezza minima suggerita (m), dalle norme italiane (DM 557/1999 per le piste ciclabili, DM 5/11/2001 per
+    /// le corsie, DM 236/1989 per i marciapiedi accessibili); null dove non ha senso.</summary>
+    public static double? MinWidth(ElementType t) => t switch
+    {
+        ElementType.Ciclabile => 2.50,
+        ElementType.CiclabileMono => 1.50,
+        ElementType.CorsiaCiclabile => 1.50,
+        ElementType.Ciclopedonale => 2.50,
+        ElementType.Marciapiede => 1.50,
+        ElementType.Corsia => 2.75,
+        ElementType.Carreggiata => 5.50,
+        ElementType.Parcheggio => 2.00,
+        ElementType.ParcheggioPettine => 5.00,
+        ElementType.ParcheggioLisca => 4.80,
+        ElementType.SostaBus => 3.00,
+        _ => null
+    };
+
     public static string TypeLabel(ElementType t) => t switch
     {
         ElementType.Marciapiede => "Marciapiede",
-        ElementType.Ciclabile => "Pista ciclabile",
+        ElementType.Ciclabile => "Pista ciclabile bidirezionale",
+        ElementType.CiclabileMono => "Pista ciclabile monodirezionale",
         ElementType.Carreggiata => "Carreggiata",
         ElementType.Corsia => "Corsia",
         ElementType.Parcheggio => "Parcheggio filare",
@@ -545,6 +682,7 @@ public class Element
         ElementType.CorsiaDoppia => "Corsia doppia",
         ElementType.SostaBus => "Sosta bus",
         ElementType.Albero => "Albero",
+        ElementType.Arbusto => "Arbusto",
         ElementType.FilareAlberi => "Filare di alberi",
         ElementType.Rotatoria => "Rotatoria",
         ElementType.Intersezione => "Intersezione",
@@ -555,7 +693,8 @@ public class Element
     public static double DefaultWidth(ElementType t) => t switch
     {
         ElementType.Marciapiede => 1.50,
-        ElementType.Ciclabile => 2.50,
+        ElementType.Ciclabile => 2.50,        // larghezza minima della pista bidirezionale (DM 557/1999)
+        ElementType.CiclabileMono => 1.50,    // larghezza minima della pista monodirezionale
         ElementType.Carreggiata => 6.00,
         ElementType.Corsia => 3.00,
         ElementType.Parcheggio => 2.00,
@@ -568,6 +707,7 @@ public class Element
         ElementType.CorsiaDoppia => 6.00,
         ElementType.SostaBus => 3.00,
         ElementType.Albero or ElementType.FilareAlberi => 6.00,   // diametro della chioma
+        ElementType.Arbusto => 1.50,
         ElementType.Rotatoria => 14.00,                           // raggio esterno
         _ => 1.5
     };
@@ -619,7 +759,10 @@ public class Project
     public int? OnlyGroup;
     /// <summary>Con OnlyGroup: si vedono anche gli elementi senza gruppo (la base comune, per i fotoinserimenti).</summary>
     public bool OnlyGroupWithBase;
-    public bool IsShown(Element e) => OnlyGroup is { } og ? e.Group == og || OnlyGroupWithBase && e.Group == 0 : e.Group == 0 || Groups.FirstOrDefault(g => g.Id == e.Group) is not { Visible: false };
+    /// <summary>Tipi spenti con «Filtra elementi» (solo per la sessione, non si salvano).</summary>
+    public HashSet<ElementType> HiddenTypes { get; } = new();
+    public bool IsShown(Element e) => !HiddenTypes.Contains(e.Type) && IsShownByGroup(e);
+    bool IsShownByGroup(Element e) => OnlyGroup is { } og ? e.Group == og || OnlyGroupWithBase && e.Group == 0 : e.Group == 0 || Groups.FirstOrDefault(g => g.Id == e.Group) is not { Visible: false };
     public IEnumerable<Element> Shown => Elements.Where(IsShown);
     /// <summary>La linea è visibile (non appartiene a un elemento nascosto).</summary>
     public bool IsShown(RoadEdge ed) => ed.Owner < 0 || Find(ed.Owner) is not { } o || IsShown(o);
@@ -702,6 +845,56 @@ public class Project
         // filare: la superficie è quella delle chiome
         foreach (var e in Elements.Where(x => x.Type == ElementType.FilareAlberi && x.Error == null))
             e.Metrics.Area = e.TreePositions().Count * Math.PI * e.Radius * e.Radius;
+        ComputeOverlaps();
+    }
+
+    /// <summary>Parti in cui un elemento sconfina dentro un altro (in rosso sulla mappa). Non contano la carreggiata, la rotatoria,
+    /// l'intersezione (contengono corsie e parcheggi) e gli alberi; i bordi che si toccano appena non sono sconfinamenti.</summary>
+    public List<List<V2>> Overlaps { get; } = new();
+    /// <summary>Le coppie di elementi che si sovrappongono (per l'elenco e i test).</summary>
+    public List<(Element A, Element B, double Area)> OverlapPairs { get; } = new();
+
+    void ComputeOverlaps()
+    {
+        Overlaps.Clear(); OverlapPairs.Clear();
+        var gf = NetTopologySuite.NtsGeometryServices.Instance.CreateGeometryFactory();
+        var items = new List<(Element e, NetTopologySuite.Geometries.Geometry g)>();
+        foreach (var e in Elements)
+        {
+            if (e.Error != null || e.Polygon.Count < 3 || e.IsTree || !IsShown(e)
+                || e.Type is ElementType.Carreggiata or ElementType.Rotatoria or ElementType.Intersezione) continue;
+            try
+            {
+                var cs = e.Polygon.Select(v => new Coordinate(v.X, v.Y)).ToList();
+                if (!cs[0].Equals2D(cs[^1])) cs.Add(cs[0]);
+                if (cs.Count < 4) continue;
+                NetTopologySuite.Geometries.Geometry g = gf.CreatePolygon(cs.ToArray());
+                if (!g.IsValid) g = g.Buffer(0);
+                if (!g.IsEmpty) items.Add((e, g));
+            }
+            catch { }
+        }
+        for (int i = 0; i < items.Count; i++)
+            for (int j = i + 1; j < items.Count; j++)
+            {
+                var (a, b) = (items[i].g, items[j].g);
+                if (!a.EnvelopeInternal.Intersects(b.EnvelopeInternal)) continue;
+                try
+                {
+                    var x = a.Intersection(b);
+                    if (x.IsEmpty || x.Area < 0.05) continue;
+                    // un velo largo pochi centimetri lungo un bordo comune non è uno sconfinamento: conta se da qualche parte supera i 20 cm
+                    bool any = false;
+                    for (int k = 0; k < x.NumGeometries; k++)
+                        if (x.GetGeometryN(k) is NetTopologySuite.Geometries.Polygon pg && pg.Area >= 0.05 && !pg.Buffer(-0.1).IsEmpty)
+                        {
+                            Overlaps.Add(pg.ExteriorRing.Coordinates.Select(c => new V2(c.X, c.Y)).ToList());
+                            any = true;
+                        }
+                    if (any) OverlapPairs.Add((items[i].e, items[j].e, x.Area));
+                }
+                catch { }
+            }
     }
 
     /// <summary>L'elemento dipende (direttamente o tramite altri elementi) dal bordo strada edgeId?</summary>
@@ -727,7 +920,7 @@ public class Project
 
     /// <summary>Distanza (con segno, verso la normale sinistra della guida) del contorno sd dalla guida.</summary>
     static double SideOffset(Element e, int sd, double s) =>
-        e.Centered ? (sd > 0 ? -1 : 1) * e.WidthAt(s) / 2 : (sd > 0 ? e.Side * e.WidthAt(s) : 0);
+        e.Centered ? (sd > 0 ? -1 : 1) * e.WidthAt(s) / 2 : (sd > 0 ? e.OuterOffset(s) : e.InnerOffset(s));
 
     public static V2? AnchorPoint(Element e, double s, int sd = 1)
     {
@@ -952,6 +1145,37 @@ public class Project
             var right = PL.OffsetProfile(guide, t => e.WidthAt(t) / 2, -1, e.WidthBreaks, maxLoop);
             e.Inner = left; e.Guide = guide; e.Outer = right;
             }
+        }
+        else if (e.Mode == ElementMode.Offset && e.HasSideSwitches)
+        {
+            // cambio di lato: fuori dai raccordi i due lati sono paralleli alla linea (da una parte o dall'altra); nei raccordi
+            // si collegano con tratti dritti, così il raccordo non si attorciglia anche se la linea fa angoli stretti
+            var guide = PL.Simplify(b, e.Smooth);
+            double Lg = PL.Length(guide), maxLoop = Math.Max(5, 4 * e.MaxProfileWidth);
+            var cuts = e.SideSwitches.Select(w => (a: Math.Clamp(Math.Min(w.From, w.To), 0, Lg), b: Math.Clamp(Math.Max(w.From, w.To), 0, Lg)))
+                .OrderBy(x => x.a).ToList();
+            var lo = new List<V2>(); var hi = new List<V2>();
+            double from = 0;
+            foreach (var c in cuts.Append((a: Lg, b: Lg)))
+            {
+                double to = Math.Max(from, c.a);
+                if (to - from >= 0.05)
+                {
+                    var part = PL.Dedup(PL.Sub(guide, from, to));
+                    if (part.Count >= 2)
+                    {
+                        double f0 = from;
+                        var brk = e.WidthBreaks.Where(t => t > f0 && t < to).Select(t => t - f0);
+                        lo.AddRange(PL.OffsetProfile(part, t => e.LoAt(f0 + Math.Min(t, to - f0 - 1e-6) + 1e-6), 1, brk, maxLoop));
+                        hi.AddRange(PL.OffsetProfile(part, t => e.HiAt(f0 + Math.Min(t, to - f0 - 1e-6) + 1e-6), 1, brk, maxLoop));
+                    }
+                }
+                from = Math.Max(from, c.b);
+            }
+            lo = PL.Despike(PL.Dedup(lo)); hi = PL.Despike(PL.Dedup(hi));
+            if (lo.Count < 2 || hi.Count < 2) { e.Error = "I cambi di lato coprono tutto l'elemento"; return; }
+            e.Guide = guide;
+            if (e.Side > 0) { e.Inner = lo; e.Outer = hi; } else { e.Inner = hi; e.Outer = lo; }
         }
         else if (e.Mode == ElementMode.Offset)
         {

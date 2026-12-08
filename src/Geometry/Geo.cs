@@ -188,6 +188,23 @@ public static class PL
     /// Offset a larghezza variabile. side = +1 a sinistra del verso della linea, -1 a destra.
     /// width(s) restituisce la larghezza alla progressiva s del tratto base.
     /// </summary>
+    /// <summary>Toglie i piccoli ritorni indietro (uncini) di una linea: un punto dove la linea torna indietro per meno di un metro.</summary>
+    public static List<V2> Despike(List<V2> l, double maxLen = 1.0)
+    {
+        var r = new List<V2>(l);
+        bool changed = true;
+        while (changed && r.Count > 2)
+        {
+            changed = false;
+            for (int i = 1; i + 1 < r.Count; i++)
+            {
+                var a = r[i] - r[i - 1]; var b = r[i + 1] - r[i];
+                if (V2.Dot(a, b) < 0 && Math.Min(a.Len, b.Len) < maxLen) { r.RemoveAt(i); changed = true; break; }
+            }
+        }
+        return r;
+    }
+
     public static List<V2> OffsetProfile(IReadOnlyList<V2> b, Func<double, double> width, int side,
         IEnumerable<double> extraStations, double maxLoop)
     {

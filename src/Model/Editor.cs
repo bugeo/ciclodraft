@@ -3,7 +3,7 @@ using CicloDraft.IO;
 
 namespace CicloDraft.Model;
 
-public enum Mode { Idle, Trace, PickBase, PickRange, SetWidth, PickOther, EditLine, PickVar, PickSection, PlaceMarking, PlaceDriveway, PlaceManeuver, PickBounds, PlacePoint, HideFeatures, Cut }
+public enum Mode { Idle, Trace, PickBase, PickRange, SetWidth, PickOther, EditLine, PickVar, PickSection, PlaceMarking, PlaceDriveway, PlaceManeuver, PickBounds, PlacePoint, HideFeatures, Cut, PickSwitch }
 
 /// <summary>Punto agganciato: su un muro/livello dei dati (Layer, Ring) oppure su una linea del progetto (Line, Key).</summary>
 public record SnapInfo(V2 P, GpkgLayer? Layer, int Ring, double RingStation, bool Vertex, Ring? Line = null, string? Key = null)
@@ -157,7 +157,7 @@ public partial class Editor
         // linea di un elemento ridisegnata: l'elemento la segue per intero
         if (edge.Owner >= 0 && Project.Find(edge.Owner) is { } owner)
         {
-            owner.Start = 0; owner.End = PL.Length(edge.Points); owner.ToEnd = true; owner.Profile.Clear(); owner.Variators.Clear();
+            owner.Start = 0; owner.End = PL.Length(edge.Points); owner.ToEnd = true; owner.Profile.Clear(); owner.Variators.Clear(); owner.SideSwitches.Clear();
         }
         Project.Regenerate();
         Mode = Mode.Idle; TracePts.Clear(); TraceSnaps.Clear(); TraceAuto.Clear();
@@ -297,9 +297,28 @@ public partial class Editor
         var pts = new List<V2>();
         Project.UpdateLinkedEdges();
         if (an.All(a => a.El < 0) && !an.Any(a => a.Curve)) edge.Points = PL.Dedup(an.Select(a => new V2(a.X, a.Y)).ToList());
-        if (edge.Owner >= 0 && Project.Find(edge.Owner) is { } own) { own.Start = 0; own.End = PL.Length(edge.Points); own.ToEnd = true; }
+        if (edge.Owner >= 0 && Project.Find(edge.Owner) is { } own)
+        {
+            own.Start = 0; own.End = PL.Length(edge.Points); own.ToEnd = true;
+            SyncSwitches(own, edge);
+        }
         Project.Regenerate();
         if (_editReturn == Mode.SetWidth) { DraftStart = 0; DraftEnd = PL.Length(edge.Points); BuildPreview(); }
+    }
+
+    /// <summary>I raccordi dei cambi di lato seguono i loro due punti della linea: spostandoli si spostano inizio e fine.</summary>
+    static void SyncSwitches(Element e, RoadEdge edge)
+    {
+        if (e.SideSwitches.Count == 0 || edge.Anchors == null || edge.Points.Count < 2) return;
+        double L = PL.Length(edge.Points);
+        double St(EdgeAnchor a) { double t = PL.Project(edge.Points, new V2(a.X, a.Y)).Station; return e.Reverse ? L - t : t; }
+        foreach (var w in e.SideSwitches.Where(x => x.Id > 0))
+        {
+            var fa = edge.Anchors.FirstOrDefault(a => a.Sw == w.Id * 2);
+            var ta = edge.Anchors.FirstOrDefault(a => a.Sw == w.Id * 2 + 1);
+            if (fa != null) w.From = Math.Round(St(fa), 3);
+            if (ta != null) w.To = Math.Round(St(ta), 3);
+        }
     }
 
     public int HitKeyPoint(V2 w, double tol) => OnEitherLine(() => HitKeyPoint1(w, tol), i => i >= 0);
@@ -424,7 +443,7 @@ public partial class Editor
         var p = FindSnap(w, tol)?.P ?? w;
         var na = final ? MakeAnchor(p, edge!.Id) : new EdgeAnchor { X = p.X, Y = p.Y };
         na.Follow = an[i].Follow && na.El >= 0;
-        na.Curve = an[i].Curve; na.Hx = an[i].Hx; na.Hy = an[i].Hy;
+        na.Curve = an[i].Curve; na.Hx = an[i].Hx; na.Hy = an[i].Hy; na.Sw = an[i].Sw;
         an[i] = na;
         EditSel = Refollow(an, i, final && FollowOn);
         ApplyLineEdit();
@@ -1111,6 +1130,7 @@ public partial class Editor
         if (Mode == Mode.PlaceManeuver) { Mode = Mode.Idle; ManeuverPts.Clear(); Message = "Manovra annullata."; }
         ClearPick();
         if (Mode == Mode.PickVar) { Mode = Mode.Idle; VarStart = null; Message = "Variatore annullato."; }
+        if (Mode == Mode.PickSwitch) { Mode = Mode.Idle; Message = "Cambio di lato annullato."; }
         if (Mode is Mode.PickBase or Mode.PickRange or Mode.SetWidth or Mode.PickOther or Mode.PickBounds)
         {
             // la linea disegnata per un elemento non confermato si butta
@@ -1135,7 +1155,7 @@ public partial class Editor
     /// <summary>Tipi che lungo il bordo di una carreggiata stanno dentro (sulla strada) o fuori (oltre il bordo).</summary>
     static bool GoesInsideRoad(ElementType t) => t is ElementType.Parcheggio or ElementType.ParcheggioPettine or ElementType.ParcheggioLisca or ElementType.SostaBus or ElementType.Corsia or ElementType.CorsiaDoppia
         or ElementType.CorsiaCiclabile or ElementType.Separatore;
-    static bool GoesOutsideRoad(ElementType t) => t is ElementType.Marciapiede or ElementType.Ciclabile or ElementType.Aiuola
+    static bool GoesOutsideRoad(ElementType t) => t is ElementType.Marciapiede or ElementType.Ciclabile or ElementType.CiclabileMono or ElementType.Aiuola
         or ElementType.Ciclopedonale;
 
     /// <summary>
@@ -1214,7 +1234,7 @@ public partial class Editor
 
     public void Select(Element? e)
     {
-        if (!ReferenceEquals(e, Selected)) { VarSel = -1; if (Mode == Mode.PickVar) { Mode = Mode.Idle; VarStart = null; } }
+        if (!ReferenceEquals(e, Selected)) { VarSel = -1; if (Mode == Mode.PickVar) { Mode = Mode.Idle; VarStart = null; } if (Mode == Mode.PickSwitch) Mode = Mode.Idle; }
         if (e != null) { SelectedSection = null; SelectedMarking = null; SelectedDriveway = null; SelectedManeuver = null; }
         ClearPick();
         Selected = e; NotifyAll();
@@ -1224,14 +1244,16 @@ public partial class Editor
     public (V2 a, V2 b) CrossLine(Element e, double t)
     {
         var P = PL.PointAt(e.Guide, t); var n = PL.TangentAt(e.Guide, t).LeftNormal; double w = e.WidthAt(t);
-        return e.Centered ? (P + n * (w / 2), P - n * (w / 2)) : (P, P + n * (e.Side * w));
+        if (e.Centered) return (P + n * (w / 2), P - n * (w / 2));
+        var (an, far) = e.BandAt(t, w);
+        return (P + n * an, P + n * far);
     }
 
     public V2 CpWorld(Element e, WidthPoint cp)
     {
         var P = PL.PointAt(e.Guide, cp.T);
         var n = PL.TangentAt(e.Guide, cp.T).LeftNormal;
-        return P + n * (e.Side * cp.W);
+        return P + n * (e.Centered ? cp.W : e.BandAt(cp.T, cp.W).far);
     }
 
     public int HitCp(V2 w, double tol)
@@ -1275,7 +1297,8 @@ public partial class Editor
         bool endpoint = DragCp == 0 || DragCp == e.Profile.Count - 1;
         double t = endpoint ? cp.T : Math.Clamp(PL.Project(e.Guide, w).Station, lo, hi);
         var P = PL.PointAt(e.Guide, t); var n = PL.TangentAt(e.Guide, t).LeftNormal;
-        double wd = V2.Dot(w - P, n) * e.Side;
+        var (an0, far0) = e.BandAt(t);
+        double wd = (V2.Dot(w - P, n) - an0) * (far0 >= an0 ? 1 : -1);
         cp.T = t; cp.W = Math.Clamp(Math.Round(wd, 2), 0.05, 100);
         Project.Regenerate();
         Message = $"Punto a {cp.T:0.00} m: larghezza {cp.W:0.00} m";
@@ -1369,6 +1392,35 @@ public partial class Editor
         Project.Regenerate(); NotifyAll();
     }
 
+    public bool CanInvertAnchor => Selected is { Mode: ElementMode.Offset, Centered: false, Error: null } e && e.Guide.Count >= 2 && e.Outer.Count >= 2;
+
+    /// <summary>
+    /// Inverti bordo di aggancio: l'elemento resta dov'è, la sua linea passa sul lato opposto (il bordo che prima seguiva la
+    /// larghezza diventa la linea, e la larghezza si misura dall'altra parte). Gli elementi e i punti agganciati ai suoi due
+    /// lati restano sullo stesso contorno.
+    /// </summary>
+    public void InvertAnchor()
+    {
+        if (!CanInvertAnchor || Selected is not { } e) return;
+        // la linea passa sull'altro lato dell'elemento ovunque (nei raccordi con tratti dritti): stessi cambi, lato opposto
+        var same = e.SideSwitches.Select(x => new SideSwitch { Id = x.Id, From = x.From, To = x.To }).ToList();
+        if (!MoveLineAcross(e, same, -e.Side)) return;
+        // i due lati si scambiano: chi era agganciato al bordo esterno ora lo trova come «Inner», e viceversa
+        EdgeRef Swap(EdgeRef r) => r.Id == e.Id && r.Kind is EdgeKind.Inner or EdgeKind.Outer ? new EdgeRef(r.Kind == EdgeKind.Inner ? EdgeKind.Outer : EdgeKind.Inner, r.Id) : r;
+        foreach (var o in Project.Elements.Where(x => x != e))
+        {
+            o.Base = Swap(o.Base);
+            if (o.Other is { } oo) o.Other = Swap(oo);
+            o.LeftBounds = o.LeftBounds.Select(Swap).ToList(); o.RightBounds = o.RightBounds.Select(Swap).ToList();
+        }
+        foreach (var ed in Project.Edges)
+            foreach (var k in ed.Anchors ?? new())
+                if (k.El == e.Id) k.Sd = -k.Sd;
+        Project.Regenerate();
+        Message = $"{e.Name}: la linea di aggancio ora è sull'altro lato; l'elemento non si è spostato.";
+        NotifyAll();
+    }
+
     public void FlipSelected()
     {
         if (Selected is not { Mode: ElementMode.Offset } e) return;
@@ -1387,6 +1439,175 @@ public partial class Editor
     public double? VarStart;
     /// <summary>Variatore da evidenziare (l'ultimo aggiunto o modificato).</summary>
     public int VarSel = -1;
+
+    // ── cambio di lato: la corsia passa dall'altra parte della sua linea (la linea che seguiva un bordo passa all'altro) ──
+    public bool CanAddSideSwitch => Mode == Mode.Idle && Selected is { Error: null, Mode: ElementMode.Offset, Centered: false, IsBounded: false } s
+        && Junction.CanJoin(s) && s.Guide.Count >= 2 && PL.Length(s.Guide) > 12;
+
+    public void StartSideSwitch()
+    {
+        if (!CanAddSideSwitch) return;
+        Mode = Mode.PickSwitch;
+        Message = "Cambio di lato: clic sulla linea dove deve avvenire. Il tratto evidenziato diventa un'intersezione; dopo, l'elemento si aggancia all'altro lato. Esc annulla.";
+        NotifyAll();
+    }
+
+    /// <summary>Raccordo proposto per un clic alla progressiva t: il segmento della linea che contiene t (il tratto che attraversa
+    /// la strada), se è lungo tra 1 e 60 m; altrimenti 5 m prima e dopo il clic.</summary>
+    public (double from, double to) SwitchSpan(Element e, double t)
+    {
+        double L = PL.Length(e.Guide), h = Math.Min(5, L / 4);
+        double a = Math.Clamp(t - h, 0, L), b = Math.Clamp(t + h, 0, L);
+        if (b - a < 2 * h) { if (a <= 0) b = Math.Min(L, 2 * h); else a = Math.Max(0, L - 2 * h); }
+        return (a, b);
+    }
+
+    /// <summary>
+    /// Cambio di lato: il tracciato si divide in tre. Il primo pezzo resta com'è; il terzo resta dov'è ma la sua linea
+    /// passa sull'altro lato (inverti bordo di aggancio); quello in mezzo (il tratto evidenziato) diventa un'intersezione
+    /// che unisce gli altri due, e li segue quando si spostano.
+    /// </summary>
+    public void ClickSideSwitch(V2 w)
+    {
+        if (Mode != Mode.PickSwitch || Selected is not { } e || StationOnSelected(w) is not { } t) return;
+        var (a, b) = SwitchSpan(e, t);
+        double L = PL.Length(e.Guide);
+        if (a < 0.5 || b > L - 0.5) { Message = "Il cambio di lato va messo lontano dai capi dell'elemento."; NotifyAll(); return; }
+        (V2 p, V2 q) Cross(double st)
+        {
+            var g = e.Guide; var P = PL.PointAt(g, st); var n = PL.TangentAt(g, st).LeftNormal;
+            double r = e.MaxProfileWidth + 3;
+            return (P - n * r, P + n * r);
+        }
+        var cb = Cross(b); var ca = Cross(a);
+        string name = e.Name;
+        // 1) taglio alla fine del tratto: e = inizio…b, c = b…fine
+        var c = CutElement(e, cb.p, cb.q, out var err, out _);
+        if (c == null) { Message = err ?? "Non riesco a dividere l'elemento."; NotifyAll(); return; }
+        Project.Regenerate();
+        // 2) taglio all'inizio del tratto: e = inizio…a, m = a…b (il pezzo in mezzo)
+        var m = CutElement(e, ca.p, ca.q, out err, out _);
+        if (m == null) { Project.Regenerate(); Mode = Mode.Idle; Message = err ?? "Non riesco a dividere l'elemento."; NotifyAll(); return; }
+        Project.Elements.Remove(m);
+        Project.Edges.RemoveAll(x => x.Owner == m.Id);
+        Project.Regenerate();
+        // 3) il pezzo dopo: stessa posizione, linea di aggancio sull'altro lato
+        Mode = Mode.Idle;
+        Selected = c;
+        InvertAnchor();
+        // 4) l'intersezione che unisce la fine del primo pezzo e l'inizio del terzo
+        var legs = new List<JunctionLeg> { new() { El = e.Id, End = 1 }, new() { El = c.Id, End = 0 } };
+        foreach (var l in legs) if (Junction.CapOf(Project, l) is { } cap) { l.X = cap.Mid.X; l.Y = cap.Mid.Y; }
+        var j = new Element { Id = Project.NextId++, Type = ElementType.Intersezione, Name = Project.NewName(ElementType.Intersezione), Width = 0 };
+        Adopt(j);
+        j.Group = e.Group;
+        j.Mode = ElementMode.Polygon; j.Base = new EdgeRef(EdgeKind.Road, -1);
+        j.Start = 0; j.End = 0; j.ToEnd = true; j.Side = 1;
+        j.Legs = legs;
+        Project.Elements.Insert(Project.Elements.IndexOf(c), j);
+        Project.Regenerate();
+        Selected = c; LastCreated = j;
+        Message = j.Error == null
+            ? $"{name} diviso in tre: {e.Name} resta com'era, {c.Name} resta dov'era con la linea sull'altro lato, {j.Name} li unisce. Ora sposta la linea di {c.Name} sul bordo che deve seguire («Modifica la linea»): l'intersezione la segue."
+            : $"{name} diviso, ma l'intersezione non si è formata: {j.Error}";
+        NotifyAll();
+    }
+
+    /// <summary>
+    /// Prima di aggiungere o togliere un cambio di lato: sposta la linea dell'elemento in modo che, con i cambi di lato nuovi
+    /// (newSwitches), l'elemento resti esattamente dov'è. Oltre il raccordo la linea passa sull'altro lato dell'elemento;
+    /// nel raccordo la attraversa per gradi.
+    /// </summary>
+    bool MoveLineAcross(Element e, List<SideSwitch> newSwitches, int? newSide = null)
+    {
+        var g = e.Guide;
+        if (g.Count < 2) return false;
+        double Lg = PL.Length(g);
+        var after = e.CloneAs(-1); after.SideSwitches = newSwitches; after.Side = newSide ?? e.Side;
+        // lati dell'elemento rispetto alla linea: (v − 1)/2·L e (v + 1)/2·L; con v che cambia, la linea si sposta di (v − v')/2·L.
+        // Fuori dai raccordi lo spostamento è costante (0 o una larghezza intera); nei raccordi la linea nuova è un tratto dritto.
+        double D(double t) => (e.SideAt(t) - after.SideAt(t)) / 2 * e.WidthAt(t);
+        var spans = e.SideSwitches.Concat(newSwitches)
+            .Select(w => (a: Math.Clamp(Math.Min(w.From, w.To), 0, Lg), b: Math.Clamp(Math.Max(w.From, w.To), 0, Lg)))
+            .Distinct().OrderBy(x => x.a).ToList();
+        var line = new List<V2>();
+        var map = new Dictionary<double, double>();   // progressiva vecchia → nuova, ai capi dei raccordi
+        double from = 0;
+        foreach (var sp in spans.Append((a: Lg, b: Lg)))
+        {
+            double to = Math.Max(from, sp.a);
+            if (to - from < 0.02) { double cur = line.Count > 1 ? PL.Length(line) : 0; map.TryAdd(from, cur); map.TryAdd(to, cur); }
+            else
+            {
+                var part = PL.Dedup(PL.Sub(g, from, to));
+                double f0 = from, mid = (from + to) / 2;
+                bool still = Math.Abs(D(mid)) < 0.01;
+                var piece = still ? part : PL.OffsetProfile(part, t => D(Math.Clamp(f0 + t, f0 + 1e-3, to - 1e-3)), 1,
+                    e.WidthBreaks.Where(t => t > f0 && t < to).Select(t => t - f0), Math.Max(5, 4 * e.MaxProfileWidth));
+                if (piece.Count >= 2)
+                {
+                    if (line.Count > 0) line.Add(piece[0]);
+                    map[from] = PL.Length(PL.Dedup(line.Count > 0 ? line : new List<V2> { piece[0] }));
+                    line.AddRange(piece);
+                    line = PL.Dedup(line);
+                    map[to] = PL.Length(line);
+                }
+            }
+            from = Math.Max(from, sp.b);
+        }
+        line = PL.Despike(PL.Dedup(line));
+        if (line.Count < 2) { Message = "Non riesco a spostare la linea."; NotifyAll(); return false; }
+        double M(double t) => map.TryGetValue(t, out var v) ? v : map.Count == 0 ? t : map.OrderBy(kv => Math.Abs(kv.Key - t)).First().Value;
+        foreach (var w in newSwitches)
+        {
+            double wa = Math.Clamp(Math.Min(w.From, w.To), 0, Lg), wb = Math.Clamp(Math.Max(w.From, w.To), 0, Lg);
+            w.From = Math.Round(M(wa), 2); w.To = Math.Round(M(wb), 2);
+        }
+        var own = e.Base.Kind == EdgeKind.Road && Project.FindEdge(e.Base.Id) is { } be && be.Owner == e.Id ? be : null;
+        if (own == null) { own = Project.AddEdge("Linea di " + e.Name); own.Owner = e.Id; }
+        // ogni raccordo ha i suoi due punti sulla linea (nuovi punti chiave): spostandoli si sposta il raccordo
+        int nextId = Math.Max(e.SideSwitches.Select(x => x.Id).DefaultIfEmpty(0).Max(), newSwitches.Select(x => x.Id).DefaultIfEmpty(0).Max());
+        foreach (var w in newSwitches) if (w.Id <= 0) w.Id = ++nextId;
+        var anchors = line.Select(p => new EdgeAnchor { X = p.X, Y = p.Y }).ToList();
+        var cum = new List<double> { 0 };
+        for (int i = 1; i < line.Count; i++) cum.Add(cum[^1] + V2.Dist(line[i - 1], line[i]));
+        void Mark(double t, int code)
+        {
+            int best = -1; double bd = 0.05;
+            for (int i = 0; i < cum.Count; i++) if (Math.Abs(cum[i] - t) < bd) { bd = Math.Abs(cum[i] - t); best = i; }
+            if (best >= 0) anchors[best].Sw = code;
+        }
+        foreach (var w in newSwitches) { Mark(Math.Min(w.From, w.To), w.Id * 2); Mark(Math.Max(w.From, w.To), w.Id * 2 + 1); }
+        own.Points = line; own.Anchors = anchors;
+        e.Base = new EdgeRef(EdgeKind.Road, own.Id); e.Start = 0; e.End = PL.Length(line); e.ToEnd = true; e.Reverse = false; e.Smooth = 0;
+        e.SideSwitches = newSwitches;
+        e.Side = newSide ?? e.Side;
+        return true;
+    }
+
+    public void SetSideSwitch(int i, double from, double to)
+    {
+        if (Selected is not { } e || i < 0 || i >= e.SideSwitches.Count) return;
+        double L = e.Guide.Count >= 2 ? PL.Length(e.Guide) : double.MaxValue;
+        from = Math.Clamp(from, 0, L); to = Math.Clamp(to, 0, L);
+        if (to < from) (from, to) = (to, from);
+        if (to - from < 0.1) to = Math.Min(L, from + 0.1);
+        e.SideSwitches[i].From = from; e.SideSwitches[i].To = to;
+        // scritti a mano: il raccordo non segue più i suoi due punti della linea
+        if (e.Base.Kind == EdgeKind.Road && Project.FindEdge(e.Base.Id) is { Anchors: { } an0 }) foreach (var a in an0) if (a.Sw / 2 == e.SideSwitches[i].Id) a.Sw = 0;
+        Project.Regenerate(); NotifyAll();
+    }
+
+    public void RemoveSideSwitch(int i)
+    {
+        if (Selected is not { } e || i < 0 || i >= e.SideSwitches.Count) return;
+        // anche togliendolo la corsia resta dov'è: oltre il raccordo la linea torna sull'altro lato
+        var ns = e.SideSwitches.Where((_, k) => k != i).Select(x => new SideSwitch { Id = x.Id, From = x.From, To = x.To }).ToList();
+        if (!MoveLineAcross(e, ns)) e.SideSwitches = ns;
+        Project.Regenerate();
+        Message = "Cambio di lato tolto.";
+        NotifyAll();
+    }
 
     public bool CanAddVariator => Mode == Mode.Idle && Selected is { Mode: ElementMode.Offset, Error: null } s && s.Guide.Count >= 2;
 
@@ -1491,6 +1712,27 @@ public partial class Editor
         Project.Regenerate();
         var (b2, a2) = VariatorWidths(e, i);
         Message = $"Variatore {i + 1}: da {b2:0.00} m a {a2:0.00} m ({(nd >= 0 ? "+" : "")}{nd:0.00} m).";
+        NotifyAll();
+    }
+
+    /// <summary>Numero di linee di mezzeria da questo variatore in avanti.</summary>
+    public int DividersAfter(Element e, int i)
+    {
+        var order = e.Variators.Select((v, k) => (v, k)).OrderBy(x => Math.Min(x.v.T1, x.v.T2)).ToList();
+        int n = e.EffectiveDividers;
+        foreach (var (v, k) in order) { n += v.DivDelta; if (k == i) break; }
+        return Math.Max(0, n);
+    }
+
+    /// <summary>Una linea di mezzeria in più (+1) o in meno (−1) da questo variatore in avanti.</summary>
+    public void ChangeVariatorDividers(int i, int d)
+    {
+        if (Selected is not { } e || i < 0 || i >= e.Variators.Count) return;
+        int after = DividersAfter(e, i) + d;
+        if (after < 0 || after > 8) return;
+        e.Variators[i].DivDelta += d; VarSel = i;
+        Project.Regenerate();
+        Message = $"Variatore {i + 1}: da qui {after} linee di mezzeria.";
         NotifyAll();
     }
 
@@ -1651,7 +1893,7 @@ public partial class Editor
         if (own == null) { own = Project.AddEdge("Linea di " + e.Name); own.Owner = e.Id; }
         own.Points = ring; own.Anchors = null;
         e.Mode = ElementMode.Polygon; e.Base = new EdgeRef(EdgeKind.Road, own.Id); e.Other = null;
-        e.Centered = false; e.Profile.Clear(); e.Variators.Clear(); e.Dividers = -1;
+        e.Centered = false; e.Profile.Clear(); e.Variators.Clear(); e.SideSwitches.Clear(); e.Dividers = -1;
         e.Start = 0; e.End = PL.Length(closed); e.ToEnd = true; e.Side = 1;
     }
 

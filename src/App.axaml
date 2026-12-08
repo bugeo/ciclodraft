@@ -1,4 +1,4 @@
-﻿<Application xmlns="https://github.com/avaloniaui"
+<Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="CicloDraft.App"
              Name="CicloDraft"
@@ -125,12 +125,12 @@
       <Setter Property="Foreground" Value="#FF0B0E14" />
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.accent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#FF4DDB8F" />
-      <Setter Property="BorderBrush" Value="#FF4DDB8F" />
+      <Setter Property="Background" Value="#FF3DF08E" />
+      <Setter Property="BorderBrush" Value="#FF3DF08E" />
       <Setter Property="Foreground" Value="#FF0B0E14" />
     </Style>
     <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.accent:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#FF1FA85F" />
+      <Setter Property="Background" Value="#FF00C864" />
     </Style>
     <Style Selector="Button.transparent">
       <Setter Property="Background" Value="Transparent" />
@@ -209,28 +209,47 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Margin" Value="0,8,0,0" />
     </Style>
-    <Style Selector="TabbedPage.side /template/ Border#PART_TabStrip, TabbedPage.sel /template/ Border#PART_TabStrip">
-      <Setter Property="Background" Value="#14FFFFFF" />
-      <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Padding" Value="3" />
+    <!-- stesso stile delle schede del fotoinserimento: scheda attiva grigia, riga sotto dello stesso grigio -->
+    <Style Selector="TabbedPage.side /template/ TabControl /template/ Border#PART_TabStrip, TabbedPage.sel /template/ TabControl /template/ Border#PART_TabStrip">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="BorderBrush" Value="{StaticResource TabActiveBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
     </Style>
     <Style Selector="TabbedPage.side /template/ TabControl TabItem, TabbedPage.sel /template/ TabControl TabItem">
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="Padding" Value="2,6" />
       <Setter Property="FontSize" Value="12" />
+      <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
-      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="CornerRadius" Value="6,6,0,0" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="TabbedPage.side /template/ TabControl TabItem">
       <Setter Property="Padding" Value="2,7" />
     </Style>
     <Style Selector="TabbedPage.side /template/ TabControl TabItem:pointerover, TabbedPage.sel /template/ TabControl TabItem:pointerover">
+      <Setter Property="Background" Value="#14FFFFFF" />
       <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
     </Style>
     <Style Selector="TabbedPage.side /template/ TabControl TabItem:selected, TabbedPage.sel /template/ TabControl TabItem:selected">
-      <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+      <Setter Property="Background" Value="{StaticResource TabActiveBrush}" />
+      <Setter Property="Foreground" Value="#FFFFFFFF" />
       <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <!-- il tema imposta lo sfondo direttamente sul bordo interno quando il mouse è sopra: la scheda attiva resta grigia subito -->
+    <Style Selector="TabbedPage.side /template/ TabControl TabItem:pointerover /template/ Border#PART_LayoutRoot, TabbedPage.sel /template/ TabControl TabItem:pointerover /template/ Border#PART_LayoutRoot, TabbedPage.side /template/ TabControl TabItem:pressed /template/ Border#PART_LayoutRoot, TabbedPage.sel /template/ TabControl TabItem:pressed /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="#14FFFFFF" />
+    </Style>
+    <Style Selector="TabbedPage.side /template/ TabControl TabItem:selected /template/ Border#PART_LayoutRoot, TabbedPage.sel /template/ TabControl TabItem:selected /template/ Border#PART_LayoutRoot, TabbedPage.side /template/ TabControl TabItem:selected:pointerover /template/ Border#PART_LayoutRoot, TabbedPage.sel /template/ TabControl TabItem:selected:pointerover /template/ Border#PART_LayoutRoot, TabbedPage.side /template/ TabControl TabItem:selected:pressed /template/ Border#PART_LayoutRoot, TabbedPage.sel /template/ TabControl TabItem:selected:pressed /template/ Border#PART_LayoutRoot">
+      <Setter Property="Background" Value="{StaticResource TabActiveBrush}" />
+    </Style>
+    <Style Selector="TabbedPage.side /template/ TabControl TabItem:selected:pointerover, TabbedPage.sel /template/ TabControl TabItem:selected:pointerover, TabbedPage.side /template/ TabControl TabItem:selected:pressed, TabbedPage.sel /template/ TabControl TabItem:selected:pressed">
+      <Setter Property="Foreground" Value="#FFFFFFFF" />
+    </Style>
+    <Style Selector="TabbedPage.side /template/ TabControl TabItem /template/ ContentPresenter#PART_SelectedPipe, TabbedPage.sel /template/ TabControl TabItem /template/ ContentPresenter#PART_SelectedPipe">
+      <Setter Property="IsVisible" Value="False" />
     </Style>
 
     <Style Selector="Grid.missing ComboBox">

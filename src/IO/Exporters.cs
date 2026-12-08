@@ -17,7 +17,7 @@ public static class DxfWriter
     public static string LayerFor(ElementType t) => t switch
     {
         ElementType.Marciapiede => "CD_MARCIAPIEDE",
-        ElementType.Ciclabile => "CD_PISTA_CICLABILE",
+        ElementType.Ciclabile or ElementType.CiclabileMono => "CD_PISTA_CICLABILE",
         ElementType.Carreggiata => "CD_CARREGGIATA",
         ElementType.Corsia => "CD_CORSIA",
         ElementType.Parcheggio => "CD_PARCHEGGIO",
@@ -28,6 +28,7 @@ public static class DxfWriter
         ElementType.Separatore => "CD_SEPARATORE_GIALLO",
         ElementType.SostaBus => "CD_SOSTA_BUS",
         ElementType.Albero or ElementType.FilareAlberi => "CD_ALBERI",
+        ElementType.Arbusto => "CD_ARBUSTI",
         ElementType.Rotatoria => "CD_ROTATORIA",
         ElementType.Intersezione => "CD_INTERSEZIONE",
         ElementType.CorsiaCiclabile => "CD_CORSIA_CICLABILE",
@@ -39,7 +40,7 @@ public static class DxfWriter
     static int ColorFor(ElementType t) => t switch
     {
         ElementType.Marciapiede => 8,
-        ElementType.Ciclabile => 1,
+        ElementType.Ciclabile or ElementType.CiclabileMono => 1,
         ElementType.Carreggiata => 250,
         ElementType.Corsia => 4,
         ElementType.Parcheggio or ElementType.ParcheggioPettine or ElementType.ParcheggioLisca => 5,
@@ -47,7 +48,7 @@ public static class DxfWriter
         ElementType.Ciclopedonale => 21,
         ElementType.Separatore => 2,
         ElementType.SostaBus => 6,
-        ElementType.Albero or ElementType.FilareAlberi => 3,
+        ElementType.Albero or ElementType.FilareAlberi or ElementType.Arbusto => 3,
         ElementType.Rotatoria => 250,
         ElementType.Intersezione => 8,
         ElementType.CorsiaCiclabile => 30,

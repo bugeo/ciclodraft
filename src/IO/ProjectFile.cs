@@ -131,6 +131,8 @@ public static class ProjectFile
         public List<double[]> Profile { get; set; } = new();
         /// <summary>Variatori di sezione: [inizio, fine, variazione] in metri.</summary>
         public List<double[]>? Variators { get; set; }
+        /// <summary>Cambi di lato lungo la linea: [da, a] in metri.</summary>
+        public List<double[]>? SideSwitches { get; set; }
         public EdgeKind? OtherKind { get; set; }
         public int? OtherId { get; set; }
         /// <summary>Riempimento dall'interasse: bordi a sinistra e a destra, come «tipo:id» (es. «Outer:3»).</summary>
@@ -213,7 +215,7 @@ public static class ProjectFile
             {
                 Id = e.Id, Name = e.Name,
                 Points = e.Points.Select(v => new[] { v.X + o.X, v.Y + o.Y }).ToList(),
-                Anchors = e.Anchors?.Select(a => new EdgeAnchor { X = a.X + o.X, Y = a.Y + o.Y, El = a.El, S = a.S, Follow = a.Follow, Sd = a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = a.Hx, Hy = a.Hy }).ToList(),
+                Anchors = e.Anchors?.Select(a => new EdgeAnchor { X = a.X + o.X, Y = a.Y + o.Y, El = a.El, S = a.S, Follow = a.Follow, Sd = a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = a.Hx, Hy = a.Hy, Sw = a.Sw }).ToList(),
                 Owner = e.Owner
             }).ToList(),
             Elements = p.Elements.Select(e => new ElementDto
@@ -223,7 +225,8 @@ public static class ProjectFile
                 BaseKind = e.Base.Kind, BaseId = e.Base.Id, Start = e.Start, End = e.End,
                 Side = e.Side, Width = e.Width, Smooth = e.Smooth, ToEnd = e.ToEnd,
                 Profile = e.Profile.Select(w => new[] { w.T, w.W }).ToList(),
-                Variators = e.Variators.Count == 0 ? null : e.Variators.Select(v => new[] { v.T1, v.T2, v.Delta }).ToList(),
+                Variators = e.Variators.Count == 0 ? null : e.Variators.Select(v => v.DivDelta != 0 ? new[] { v.T1, v.T2, v.Delta, v.DivDelta } : new[] { v.T1, v.T2, v.Delta }).ToList(),
+                SideSwitches = e.SideSwitches.Count == 0 ? null : e.SideSwitches.Select(w => new[] { w.From, w.To, w.Id }).ToList(),
                 OtherKind = e.Other?.Kind, OtherId = e.Other?.Id, Centered = e.Centered,
                 TwoLines = e.TwoLines ? true : null,
                 LeftBounds = e.LeftBounds.Count == 0 ? null : e.LeftBounds.Select(b => $"{b.Kind}:{b.Id}").ToList(),
@@ -326,7 +329,7 @@ public static class ProjectFile
             if (target == null) { target = new RoadEdge { Id = e.Id }; p.Edges.Add(target); }
             target.Name = e.Name;
             target.Points = e.Points.Select(a => new V2(a[0] - origin.X, a[1] - origin.Y)).ToList();
-            target.Anchors = e.Anchors?.Select(a => new EdgeAnchor { X = a.X - origin.X, Y = a.Y - origin.Y, El = a.El, S = a.S, Follow = a.Follow, Sd = a.Sd == 0 ? 1 : a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = a.Hx, Hy = a.Hy }).ToList();
+            target.Anchors = e.Anchors?.Select(a => new EdgeAnchor { X = a.X - origin.X, Y = a.Y - origin.Y, El = a.El, S = a.S, Follow = a.Follow, Sd = a.Sd == 0 ? 1 : a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = a.Hx, Hy = a.Hy, Sw = a.Sw }).ToList();
             target.Owner = e.Owner;
         }
         foreach (var d in dto.Elements)
@@ -337,7 +340,8 @@ public static class ProjectFile
                 Base = new EdgeRef(d.BaseKind, d.BaseId), Start = d.Start, End = d.End,
                 Side = d.Side == 0 ? 1 : d.Side, Width = d.Width, Smooth = d.Smooth, ToEnd = d.ToEnd,
                 Profile = d.Profile.Select(a => new WidthPoint { T = a[0], W = a[1] }).ToList(),
-                Variators = d.Variators?.Where(a => a.Length >= 3).Select(a => new SectionVariator { T1 = a[0], T2 = a[1], Delta = a[2] }).ToList() ?? new(),
+                Variators = d.Variators?.Where(a => a.Length >= 3).Select(a => new SectionVariator { T1 = a[0], T2 = a[1], Delta = a[2], DivDelta = a.Length >= 4 ? (int)a[3] : 0 }).ToList() ?? new(),
+                SideSwitches = d.SideSwitches?.Where(a => a.Length >= 2).Select(a => new SideSwitch { From = a[0], To = a[1], Id = a.Length >= 3 ? (int)a[2] : 0 }).ToList() ?? new(),
                 Other = d.OtherKind is { } k && d.OtherId is { } id ? new EdgeRef(k, id) : null,
                 LeftBounds = ParseRefs(d.LeftBounds), RightBounds = ParseRefs(d.RightBounds), TwoLines = d.TwoLines == true,
                 Centered = d.Centered, Dividers = d.Dividers, DividerStyle = d.DividerStyle,

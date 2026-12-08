@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using System.Text.Json.Nodes;
 using CicloDraft.Geometry;
 using CicloDraft.Model;
@@ -58,6 +58,7 @@ public static class Export3D
     public static readonly Mat Marciapiede = new("Marciapiede (lastre di pietra)", "#BDB5A6", 0.85, "pietra", 2.4, 2.4);
     public static readonly Mat MarciapiedeEsistente = new("Marciapiede esistente", "#A8A398", 0.88, "pietra_esistente", 2.4, 2.4);
     public static readonly Mat Cordolo = new("Cordolo (granito)", "#DAD7D0", 0.7, "granito", 1, 1);
+    public static readonly Mat Muretto = new("Muretto (cemento)", "#B9B5AD", 0.9, "granito", 1, 1);
     public static readonly Mat Ciclabile = new("Ciclabile (resina rossa)", "#B2442F", 0.82, "resina", 2, 2);
     public static readonly Mat Segnaletica = new("Segnaletica", "#F1F1EC", 0.6, "vernice", 1, 1);
     public static readonly Mat SegnaleticaGialla = new("Striscia gialla", "#EDBE1A", 0.6, "vernice_gialla", 1, 1);
@@ -436,7 +437,8 @@ public static class Export3D
                 {
                     var under = project.Shown.Where(x => !x.IsTree && x.Error == null && x.Polygon.Count >= 3 && PL.PointInRing(x.Polygon, tp)).OrderBy(x => x.Metrics.Area).FirstOrDefault();
                     double z0 = under is { HasHeight: true } u0 ? u0.Height : 0;
-                    ProjectTree(tn, tp, e.Radius, e.TreeHeight, z0);
+                    if (e.Type == ElementType.Arbusto) ProjectShrub(tn, tp, e.Radius, e.TreeHeight, z0);
+                    else ProjectTree(tn, tp, e.Radius, e.TreeHeight, z0);
                 }
                 proj.Children.Add(tn);
                 nElements++;
@@ -485,6 +487,38 @@ public static class Export3D
             try { projectUnion = NetTopologySuite.Operation.Union.UnaryUnionOp.Union(projectArea); } catch { }
         if (treeBlockers.Count > 0)
             try { treeUnion = NetTopologySuite.Operation.Union.UnaryUnionOp.Union(treeBlockers); } catch { }
+
+        // ── muretti e recinzioni dei livelli di base: alti quanto dice l'attributo, altrimenti 1,5 m; le linee diventano muri di 25 cm ──
+        // (anche nella vista 3D, dove gli edifici si aggiungono a parte; non nel fotoinserimento)
+        if ((o.Buildings || o.ExistingSidewalks) && data != null)
+        {
+            var n = new Node { Name = "Muretti e recinzioni" };
+            foreach (var l in data.Layers.Where(l => (LayerRole)l.Role == LayerRole.Recinzioni))
+            {
+                foreach (var lp in l.Polys)
+                {
+                    if (o.Area is { } ar && !InArea(lp.Poly, ar)) continue;
+                    double h = lp.Height is > 0.3 and < 8 ? lp.Height : 1.5;
+                    foreach (var p in Polys(Valid(lp.Poly)))
+                    {
+                        if (p.Area < 0.02) continue;
+                        Top(n.Part(Muretto), p, h, Planar.For(Muretto));
+                        Walls(p, 0, h, _ => (n.Part(Muretto), Muretto));
+                    }
+                }
+                foreach (var r in l.Rings.Where(r => !r.Closed && r.Pts.Count >= 2))
+                {
+                    var ls = Gf.CreateLineString(r.Pts.Select(q => new Coordinate(q.X, q.Y)).ToArray());
+                    if (o.Area is { } ar2 && !InArea(ls, ar2)) continue;
+                    foreach (var p in Polys(ls.Buffer(0.125, new NetTopologySuite.Operation.Buffer.BufferParameters { EndCapStyle = NetTopologySuite.Operation.Buffer.EndCapStyle.Flat })))
+                    {
+                        Top(n.Part(Muretto), p, 1.5, Planar.For(Muretto));
+                        Walls(p, 0, 1.5, _ => (n.Part(Muretto), Muretto));
+                    }
+                }
+            }
+            if (n.Parts.Count > 0) root.Children.Add(n);
+        }
 
         // ── marciapiedi esistenti fuori dal progetto ──
         if (o.ExistingSidewalks && data != null)
@@ -760,9 +794,18 @@ public static class Export3D
         Tree(n, p, trunkH, rx, ry, Math.Clamp(0.06 * height / 4 + 0.08, 0.1, 0.45), z0);
     }
 
+    /// <summary>Arbusto: solo la chioma, una palla schiacciata appoggiata a terra, alta al massimo 1,2 m.</summary>
+    public static void ProjectShrub(Node n, V2 p, double r, double height, double z0)
+    {
+        double j = 0.92 + Rnd(p, 5) * 0.16;
+        double h = Math.Clamp(height, 0.2, Element.ShrubMaxHeight);
+        double ry = h * 0.42;   // la chioma (con le sue irregolarità) va da terra fino a h
+        Tree(n, p, h * 0.5 - ry * 0.9, Math.Max(0.2, r * j), ry, 0, z0);
+    }
+
     static void Tree(Node n, V2 p, double trunkH, double rx, double ry, double trunkR, double z0)
     {
-        Prism(n.Part(Tronco), p, trunkR, 6, z0, z0 + trunkH + ry * 0.5, cap: false);
+        if (trunkR > 0) Prism(n.Part(Tronco), p, trunkR, 6, z0, z0 + trunkH + ry * 0.5, cap: false);
         var crown = n.Part(Chiome[(int)(Rnd(p, 2) * Chiome.Length) % Chiome.Length]);
         var c = P(p.X, p.Y, z0 + trunkH + ry * 0.9);
         var pts = new V3[IcoV.Length];
@@ -784,11 +827,11 @@ public static class Export3D
     {
         double hc = e.HasHeight ? e.Height : o.CurbHeight;
         bool raised = e.Type is ElementType.Marciapiede or ElementType.Aiuola or ElementType.Ciclopedonale
-                      || (e.Type == ElementType.Ciclabile && o.RaisedBikeLane);
+                      || (e.IsBikeLane && o.RaisedBikeLane);
         var surface = e.Type switch
         {
             ElementType.Marciapiede => Marciapiede,
-            ElementType.Ciclabile or ElementType.CorsiaCiclabile or ElementType.Ciclopedonale => Ciclabile,
+            ElementType.Ciclabile or ElementType.CiclabileMono or ElementType.CorsiaCiclabile or ElementType.Ciclopedonale => Ciclabile,
             ElementType.Separatore => SegnaleticaGialla,
             ElementType.Aiuola => Verde,
             ElementType.Parcheggio or ElementType.ParcheggioPettine or ElementType.ParcheggioLisca or ElementType.SostaBus => Parcheggio,
@@ -855,7 +898,7 @@ public static class Export3D
             var mk = n.Part(Segnaletica);
             switch (e.Type)
             {
-                case ElementType.Ciclabile when e.Mode == ElementMode.Offset && !e.Centered:
+                case ElementType.Ciclabile or ElementType.CiclabileMono when e.Mode == ElementMode.Offset && !e.Centered:
                 {
                     var edge = PL.OffsetProfile(e.Guide, t => Math.Max(0.1, e.WidthAt(t) - W / 2 - 0.05), e.Side, e.WidthBreaks, 5);
                     Stripe(mk, edge, W, hm);
@@ -885,7 +928,7 @@ public static class Export3D
         if (o.Markings)
         {
             var mk = n.Part(Segnaletica);
-            bool bike = e.Type is ElementType.Ciclabile or ElementType.CorsiaCiclabile;
+            bool bike = e.Type is ElementType.Ciclabile or ElementType.CiclabileMono or ElementType.CorsiaCiclabile;
             foreach (var line in e.DividerLines())
             {
                 if (line.Count < 2) continue;
@@ -905,11 +948,11 @@ public static class Export3D
         }
 
         // pittogrammi della bicicletta ogni 25 m (due, in versi opposti, se la pista è bidirezionale)
-        if (o.BikeSymbols && e.Type is ElementType.Ciclabile or ElementType.CorsiaCiclabile && e.Mode == ElementMode.Offset)
+        if (o.BikeSymbols && e.Type is ElementType.Ciclabile or ElementType.CiclabileMono or ElementType.CorsiaCiclabile && e.Mode == ElementMode.Offset)
         {
             var sym = n.Part(SimboloBici);
             double L = PL.Length(e.Guide);
-            bool bidir = e.Type == ElementType.Ciclabile && e.EffectiveDividers >= 1;
+            bool bidir = e.Type == ElementType.Ciclabile;
             for (double s = Math.Min(6, L / 2); s < L - 1; s += 25)
             {
                 var t = PL.TangentAt(e.Guide, s); var nn = t.LeftNormal * e.Side;
@@ -946,7 +989,7 @@ public static class Export3D
             ["perspective"] = new JsonObject { ["yfov"] = fovDeg * Math.PI / 180, ["znear"] = 0.1, ["zfar"] = 5000, ["aspectRatio"] = 16.0 / 9 }
         };
         // a terra: sulla pista ciclabile (punto di vista del ciclista), altrimenti in carreggiata o sul primo elemento
-        var bike = p.Shown.FirstOrDefault(e => e.Error == null && e.Type == ElementType.Ciclabile && e.Mode == ElementMode.Offset);
+        var bike = p.Shown.FirstOrDefault(e => e.Error == null && e.IsBikeLane && e.Mode == ElementMode.Offset);
         var road = p.Shown.FirstOrDefault(e => e.Error == null && e.Type == ElementType.Carreggiata);
         var line = road?.Inner ?? bike?.Inner ?? p.Shown.FirstOrDefault(e => e.Error == null)?.Inner
                    ?? p.Edges.FirstOrDefault(e => e.Points.Count >= 2)?.Points;

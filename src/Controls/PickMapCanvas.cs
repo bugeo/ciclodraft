@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -199,12 +199,6 @@ public class PickMapCanvas : Control
         {
             if (h.line) for (int i = 0; i + 1 < h.pts.Count; i++) ctx.DrawLine(new Pen(Hov, 4), S(h.pts[i]), S(h.pts[i + 1]));
             else ctx.DrawRectangle(null, new Pen(Hov, 2), new Rect(S(h.pts[0]) - new Vector(6, 6), new Size(12, 12)));
-        }
-        if (AwaitingPick)
-        {
-            var ft = new FormattedText("Clic: punto (si aggancia ai vertici) · Maiusc+clic: linea · Ctrl+rotella: ruota", Ci, FlowDirection.LeftToRight, Typeface.Default, 11.5, EdgeB);
-            ctx.FillRectangle(LabelBg, new Rect(8, 8, ft.Width + 12, ft.Height + 6), 4);
-            ctx.DrawText(ft, new Point(14, 11));
         }
     }
 

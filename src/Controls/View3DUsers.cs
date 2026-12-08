@@ -1,4 +1,4 @@
-﻿using CicloDraft.Geometry;
+using CicloDraft.Geometry;
 using CicloDraft.Model;
 using SkiaSharp;
 
@@ -487,7 +487,7 @@ public partial class View3D
         foreach (var e in p.Shown)
         {
             if (e.Error != null || e.Polygon.Count < 3) continue;
-            if (e.Type is not (ElementType.Carreggiata or ElementType.Corsia or ElementType.CorsiaDoppia or ElementType.Ciclabile
+            if (e.Type is not (ElementType.Carreggiata or ElementType.Corsia or ElementType.CorsiaDoppia or ElementType.Ciclabile or ElementType.CiclabileMono
                 or ElementType.CorsiaCiclabile or ElementType.Ciclopedonale or ElementType.Marciapiede or ElementType.Parcheggio or ElementType.ParcheggioPettine or ElementType.ParcheggioLisca or ElementType.SostaBus)) continue;
             Zone zone;
             try { zone = new Zone(e, p); } catch { continue; }
@@ -546,7 +546,7 @@ public partial class View3D
                     }
                     break;
                 }
-                case ElementType.Ciclabile or ElementType.CorsiaCiclabile or ElementType.Ciclopedonale:
+                case ElementType.Ciclabile or ElementType.CiclabileMono or ElementType.CorsiaCiclabile or ElementType.Ciclopedonale:
                 {
                     if (L < 3) break;
                     bool mixed = e.Type == ElementType.Ciclopedonale;

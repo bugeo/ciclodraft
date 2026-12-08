@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -248,6 +248,7 @@ public partial class MainWindow : Window
         };
         RotPlusBtn.Click += (_, _) => { if (Map3D.IsVisible) Map3D.RotateBy(-5); else Map.Rotate(5); };
         AddVarBtn.Click += (_, _) => { _ed.StartVariator(); Map.Focus(); };
+        AddSwitchBtn.Click += (_, _) => { if (_ed.Mode == Mode.PickSwitch) _ed.CancelDraft(); else _ed.StartSideSwitch(); Map.Focus(); };
         SelTabs.SelectionChanged += (_, _) => { if (SelTabs.SelectedIndex >= 0) _selTab = SelTabs.SelectedIndex; };
         CancelVarBtn.Click += (_, _) => _ed.CancelVariator();
         MapLabelsMenu.Click += (_, _) => { Map.ShowLabels = MapLabelsMenu.IsChecked; UpdatePanels(); };
@@ -264,13 +265,21 @@ public partial class MainWindow : Window
             _ed.EditOtherLine = false; _ed.StartEditLine(); Map.Focus();
         };
         JunctionCreateBtn.Click += (_, _) => { _ed.FinishJunction(); Map.Focus(); UpdatePanels(); };
-        ConvOneBtn.Click += (_, _) => _ed.ConvertSelected(Editor.TrackKind.OneBorder);
+        ConvOneBtn.Click += (_, _) => _ed.ConvertSelected(Editor.TrackKind.OneBorder, _ed.Selected is { } cs && Editor.KindOf(cs) == Editor.TrackKind.TwoBorders ? true : null);
+        ConvOneLeftBtn.Click += (_, _) => _ed.ConvertSelected(Editor.TrackKind.OneBorder, false);
         ConvTwoBtn.Click += (_, _) => _ed.ConvertSelected(Editor.TrackKind.TwoBorders);
         EditSelLine2Btn.Click += (_, _) => { _ed.EditOtherLine = true; _ed.StartEditLine(); _ed.EditOtherLine = false; Map.Focus(); };
         EditDraftLineBtn.Click += (_, _) => { _ed.StartEditLine(); Map.Focus(); };
         ExtendStartBtn.Click += (_, _) => { _ed.StartExtend(-1); Map.Focus(); };
         ExtendEndBtn.Click += (_, _) => { _ed.StartExtend(1); Map.Focus(); };
         FinishEditBtn.Click += (_, _) => _ed.FinishEditLine();
+        CloseEditLineBtn.Click += (_, _) => { if (_ed.Mode == Mode.EditLine) _ed.FinishEditLine(); Map.Focus(); };
+        CloseSelBtn.Click += (_, _) =>
+        {
+            if (_ed.Mode == Mode.EditLine) _ed.FinishEditLine();
+            else if (_ed.Mode != Mode.Idle) _ed.CancelDraft();
+            _ed.Select(null); Map.Focus();
+        };
         EditSnapCheck.IsCheckedChanged += (_, _) => { _ed.SnapOn = EditSnapCheck.IsChecked == true; if (!_updating) SnapCheck.IsChecked = EditSnapCheck.IsChecked; };
         EditFollowCheck.IsCheckedChanged += (_, _) => { _ed.FollowOn = EditFollowCheck.IsChecked == true; if (!_updating) FollowCheck.IsChecked = EditFollowCheck.IsChecked; };
         MapAddBtn.Click += (_, _) => OpenAddCard();
@@ -294,6 +303,7 @@ public partial class MainWindow : Window
         };
         ShowLabelsBtn.Click += (_, _) => { Map.ShowLabels = MapLabelsMenu.IsChecked = !Map.ShowLabels; UpdatePanels(); Map.Focus(); };
         ShowSectionsBtn.Click += (_, _) => { Map.ShowSections = !Map.ShowSections; UpdatePanels(); Map.Focus(); };
+        FilterTypesBtn.Click += async (_, _) => { await ShowTypeFilter(); Map.Focus(); };
         ShowPhotosBtn.Click += (_, _) => { Map.ShowPhotoIcons = PhotoIconsMenu.IsChecked = !Map.ShowPhotoIcons; UpdatePanels(); Map.Focus(); };
         CreateAreaBtn.Click += async (_, _) =>
         {
@@ -376,12 +386,14 @@ public partial class MainWindow : Window
         TreeHeightBox.ValueChanged += (_, _) => { if (!_updating && TreeHeightBox.Value is { } v) _ed.SetSelectedTree((double)v, null); };
         TreeSpacingBox.ValueChanged += (_, _) => { if (!_updating && TreeSpacingBox.Value is { } v) _ed.SetSelectedTree(null, (double)v); };
         InnerRadiusBox.ValueChanged += (_, _) => { if (!_updating && InnerRadiusBox.Value is { } v) _ed.SetSelectedInnerRadius((double)v); };
+        MinWidthBtn.Click += (_, _) => { if (_ed.Selected is { } se && Element.MinWidth(se.Type) is { } mw) { _ed.SetSelectedWidth(mw); UpdatePanels(); } };
         SelWidthBox.ValueChanged += (_, _) => { if (!_updating && SelWidthBox.Value is { } v) _ed.SetSelectedWidth((double)v); };
         WMinus50.Click += (_, _) => Nudge(-0.5);
         WMinus10.Click += (_, _) => Nudge(-0.1);
         WPlus10.Click += (_, _) => Nudge(0.1);
         WPlus50.Click += (_, _) => Nudge(0.5);
         FlipSelBtn.Click += (_, _) => _ed.FlipSelected();
+        InvertAnchorBtn.Click += (_, _) => { _ed.InvertAnchor(); Map.Focus(); };
         ReverseSelBtn.Click += (_, _) => _ed.ReverseSelected();
         OneWayCheck.IsCheckedChanged += (_, _) => { if (!_updating) _ed.SetSelectedOneWay(OneWayCheck.IsChecked == true); };
         // segnaletica orizzontale
@@ -574,10 +586,10 @@ public partial class MainWindow : Window
         void Other(Action a) { _addOpen = false; ResetTypeStep(); a(); Map.Focus(); UpdatePanels(); }
         var groups = new (string title, List<(string label, Avalonia.Media.IBrush color, Action act)> items)[]
         {
-            ("STRADALE", new[] { ElementType.Carreggiata, ElementType.Corsia, ElementType.Intersezione, ElementType.SostaBus, ElementType.Rotatoria }.Select(El).ToList()),
-            ("MOBILITÀ DEBOLE", new[] { ElementType.Ciclabile, ElementType.Ciclopedonale, ElementType.CorsiaCiclabile, ElementType.Marciapiede }.Select(El).ToList()),
-            ("SOSTA", new[] { ElementType.Parcheggio, ElementType.ParcheggioPettine, ElementType.ParcheggioLisca }.Select(El).ToList()),
-            ("VERDE", new[] { ElementType.Aiuola, ElementType.Albero, ElementType.FilareAlberi }.Select(El).ToList()),
+            ("STRADALE", new[] { ElementType.Carreggiata, ElementType.Corsia, ElementType.Intersezione, ElementType.Rotatoria }.Select(El).ToList()),
+            ("MOBILITÀ DEBOLE", new[] { ElementType.Ciclabile, ElementType.CiclabileMono, ElementType.Ciclopedonale, ElementType.CorsiaCiclabile, ElementType.Marciapiede }.Select(El).ToList()),
+            ("SOSTA", new[] { ElementType.Parcheggio, ElementType.ParcheggioPettine, ElementType.ParcheggioLisca, ElementType.SostaBus }.Select(El).ToList()),
+            ("VERDE", new[] { ElementType.Aiuola, ElementType.Albero, ElementType.FilareAlberi, ElementType.Arbusto }.Select(El).ToList()),
             ("SEGNALETICA", new List<(string, Avalonia.Media.IBrush, Action)>
             {
                 El(ElementType.Separatore),
@@ -599,10 +611,21 @@ public partial class MainWindow : Window
                 ("Sezione", Br("icon:section"), () => Other(() => _ed.StartSection())),
             }),
         };
+        // un'icona per ogni gruppo, a sinistra dei suoi pulsanti
+        var groupIcons = new Dictionary<string, string>
+        {
+            ["STRADALE"] = "M18.1,4.8C18,4.3 17.6,4 17.1,4H13L13.2,7H10.8L11,4H6.8C6.3,4 5.9,4.4 5.8,4.8L3.1,18.8C3,19.4 3.5,20 4.1,20H10L10.3,16H13.7L14,20H19.8C20.4,20 20.9,19.4 20.7,18.8L18.1,4.8M10.4,13L10.6,9H13.2L13.4,13H10.4Z",
+            ["MOBILITÀ DEBOLE"] = "M5,20.5A3.5,3.5 0 0,1 1.5,17A3.5,3.5 0 0,1 5,13.5A3.5,3.5 0 0,1 8.5,17A3.5,3.5 0 0,1 5,20.5M5,12A5,5 0 0,0 0,17A5,5 0 0,0 5,22A5,5 0 0,0 10,17A5,5 0 0,0 5,12M14.8,10H19V8.2H15.8L13.86,4.93C13.57,4.43 13,4.1 12.4,4.1C11.93,4.1 11.5,4.29 11.2,4.6L7.5,8.29C7.19,8.6 7,9 7,9.5C7,10.13 7.33,10.66 7.85,10.97L11.2,13V18H13V11.5L10.75,9.85L13.07,7.5M19,20.5A3.5,3.5 0 0,1 15.5,17A3.5,3.5 0 0,1 19,13.5A3.5,3.5 0 0,1 22.5,17A3.5,3.5 0 0,1 19,20.5M19,12A5,5 0 0,0 14,17A5,5 0 0,0 19,22A5,5 0 0,0 24,17A5,5 0 0,0 19,12M16,4.8C17,4.8 17.8,4 17.8,3C17.8,2 17,1.2 16,1.2C15,1.2 14.2,2 14.2,3C14.2,4 15,4.8 16,4.8Z",
+            ["SOSTA"] = "M13.2,11H10V7H13.2A2,2 0 0,1 15.2,9A2,2 0 0,1 13.2,11M13,3H6V21H10V15H13A6,6 0 0,0 19,9C19,5.68 16.31,3 13,3Z",
+            ["VERDE"] = "M11,21V16.74C10.53,16.91 10.03,17 9.5,17C7,17 5,15 5,12.5C5,11.23 5.5,10.09 6.36,9.27C6.13,8.73 6,8.13 6,7.5C6,5 8,3 10.5,3C12.06,3 13.44,3.8 14.25,5C14.33,5 14.41,5 14.5,5A5.5,5.5 0 0,1 20,10.5A5.5,5.5 0 0,1 14.5,16C14,16 13.5,15.93 13,15.79V21H11Z",
+            ["SEGNALETICA"] = "M11,2H13V7H18L22,11L18,15H13V22H11V15H4V7H11V2Z",
+            ["INGOMBRI"] = "M18,18.5A1.5,1.5 0 0,1 16.5,17A1.5,1.5 0 0,1 18,15.5A1.5,1.5 0 0,1 19.5,17A1.5,1.5 0 0,1 18,18.5M19.5,9.5L21.46,12H17V9.5M6,18.5A1.5,1.5 0 0,1 4.5,17A1.5,1.5 0 0,1 6,15.5A1.5,1.5 0 0,1 7.5,17A1.5,1.5 0 0,1 6,18.5M20,8H17V4H3C1.89,4 1,4.89 1,6V17H3A3,3 0 0,0 6,20A3,3 0 0,0 9,17H15A3,3 0 0,0 18,20A3,3 0 0,0 21,17H23V12L20,8Z",
+            ["ALTRO"] = "M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z",
+        };
         foreach (var (title, items0) in groups)
         {
             var items = items0.OrderBy(i => i.label, cmp).ToList();
-            TypeList.Children.Add(new TextBlock { Text = title, Classes = { "step" }, Margin = new Avalonia.Thickness(2, TypeList.Children.Count == 0 ? 0 : 8, 0, 2) });
+            TypeList.Children.Add(new TextBlock { Text = title, Classes = { "step" }, Margin = new Avalonia.Thickness(38, TypeList.Children.Count == 0 ? 0 : 8, 0, 2) });
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*"), ColumnSpacing = 6, RowSpacing = 6 };
             int rows = (items.Count + 2) / 3;   // tre colonne, in ordine alfabetico per colonna
             for (int r = 0; r < rows; r++) grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
@@ -629,7 +652,12 @@ public partial class MainWindow : Window
                 Grid.SetRow(b, i % rows); Grid.SetColumn(b, i / rows);
                 grid.Children.Add(b);
             }
-            TypeList.Children.Add(grid);
+            var wrap = new Grid { ColumnDefinitions = new ColumnDefinitions("38,*") };
+            if (groupIcons.TryGetValue(title, out var gi))
+                wrap.Children.Add(new PathIcon { Data = Avalonia.Media.Geometry.Parse(gi), Width = 22, Height = 22, Opacity = 0.75,
+                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+            Grid.SetColumn(grid, 1); wrap.Children.Add(grid);
+            TypeList.Children.Add(wrap);
         }
     }
 
@@ -638,7 +666,7 @@ public partial class MainWindow : Window
     {
         _typeChosen = true; _chosenType = t; _kind = 0; _sub = 0; _drawStarted = false;
         _updating = true; TypeCombo.SelectedIndex = (int)t; _updating = false;
-        if (t is ElementType.Albero or ElementType.Rotatoria)
+        if (t is ElementType.Albero or ElementType.Arbusto or ElementType.Rotatoria)
         {
             // albero e rotatoria: si mettono con un clic, senza scegliere la modalità
             _kind = 4; _drawStarted = true; _lastRecipe = new Recipe(t, 4, 0);
@@ -736,6 +764,7 @@ public partial class MainWindow : Window
 
     void UpdatePanels()
     {
+        UpdateFilterBtn();
         _updating = true;
         try
         {
@@ -912,6 +941,7 @@ public partial class MainWindow : Window
                 if (Count(LayerRole.Muri) > 0) parts.Add($"{Count(LayerRole.Muri)} muri");
                 if (Count(LayerRole.Marciapiedi) > 0) parts.Add($"{Count(LayerRole.Marciapiedi)} marciapiedi");
                 if (Count(LayerRole.Edifici3D) > 0) parts.Add($"{Count(LayerRole.Edifici3D)} edifici 3D");
+                if (Count(LayerRole.Recinzioni) > 0) parts.Add($"{Count(LayerRole.Recinzioni)} muretti e recinzioni");
                 if (Count(LayerRole.Sfondo) > 0) parts.Add($"{Count(LayerRole.Sfondo)} sfondo");
                 int hidden = d.Layers.Count(l => l.Role != 0 && !l.Visible);
                 LayersSummary.Text = $"{d.Layers.Count(l => l.Role != 0)} livelli in uso" + (parts.Count > 0 ? ": " + string.Join(", ", parts) : "")
@@ -1062,7 +1092,7 @@ public partial class MainWindow : Window
                 int ti = undef ? Element.Choosable.Length : Array.IndexOf(Element.Choosable, s.Type);
                 if (SelTypeCombo.SelectedIndex != ti) SelTypeCombo.SelectedIndex = ti;
                 // titolo: come è disegnato l'elemento
-                SelTitle.Text = s.IsJunction ? "Intersezione  ›  Testate" : s.IsPoint ? (s.Type == ElementType.Rotatoria ? "Rotatoria  ›  Centro e raggi" : "Albero  ›  Punto") : s.Mode switch
+                SelTitle.Text = s.IsJunction ? "Intersezione  ›  Testate" : s.IsPoint ? (s.Type == ElementType.Rotatoria ? "Rotatoria  ›  Centro e raggi" : s.Type == ElementType.Arbusto ? "Arbusto  ›  Punto" : "Albero  ›  Punto") : s.Mode switch
                 {
                     ElementMode.Polygon => "Poligono",
                     ElementMode.Fill => s.TwoLines ? "Tracciato  ›  Due bordi" : "Tracciato  ›  Riempimento",
@@ -1075,7 +1105,7 @@ public partial class MainWindow : Window
                 if (SelGroupCombo.ItemsSource is not List<string> cur || !cur.SequenceEqual(gnames)) SelGroupCombo.ItemsSource = gnames;
                 int gi = s.Group == 0 ? 0 : p.Groups.FindIndex(g => g.Id == s.Group) + 1;
                 if (SelGroupCombo.SelectedIndex != gi) SelGroupCombo.SelectedIndex = gi;
-                DividerPanel.IsVisible = s.SupportsDividers;
+                DividerPanel.IsVisible = s.SupportsDividers && s.Type != ElementType.Ciclabile;   // la pista bidirezionale ha sempre la sua mezzeria
                 StallPanel.IsVisible = s.IsParking && s.Mode == ElementMode.Offset;
                 if (StallPanel.IsVisible)
                 {
@@ -1105,7 +1135,11 @@ public partial class MainWindow : Window
                 TreePanel.IsVisible = s.IsTree;
                 if (s.IsTree)
                 {
-                    TreeHeightBox.Value = (decimal)Math.Round(s.TreeHeight, 1);
+                    bool shrub = s.Type == ElementType.Arbusto;
+                    TreeHeightLabel.Text = shrub ? "Altezza (m, al massimo 1,2)" : "Altezza degli alberi (m)";
+                    TreeHeightBox.Minimum = shrub ? 0.2m : 2; TreeHeightBox.Maximum = shrub ? (decimal)Element.ShrubMaxHeight : 40;
+                    TreeHeightBox.Increment = shrub ? 0.1m : 0.5m; TreeHeightBox.FormatString = shrub ? "0.00" : "0.0";
+                    TreeHeightBox.Value = (decimal)Math.Round(s.TreeHeight, 2);
                     TreeSpacingRow.IsVisible = s.Type == ElementType.FilareAlberi;
                     TreeSpacingBox.Value = (decimal)Math.Round(s.TreeSpacing, 1);
                     int nt = s.TreePositions().Count;
@@ -1149,7 +1183,14 @@ public partial class MainWindow : Window
                 ConvPanel.IsVisible = tk != Editor.TrackKind.None && s.Error == null;
                 ConvOneBtn.IsVisible = tk != Editor.TrackKind.OneBorder;
                 ConvTwoBtn.IsVisible = tk != Editor.TrackKind.TwoBorders;
-                PairRow(ConvRow, ConvOneBtn, ConvTwoBtn);
+                bool two = tk == Editor.TrackKind.TwoBorders;
+                ConvOneLeftBtn.IsVisible = two;
+                ConvOneText.Text = two ? "1 bordo dx" : "Un bordo";
+                ToolTip.SetTip(ConvOneBtn, two ? "Resta la linea di destra, con una larghezza (la media di adesso)" : "Una linea sola e una larghezza (la media di adesso)");
+                // con due bordi: a sinistra «1 bordo sx» (barretta a sinistra), a destra «1 bordo dx» (barretta a destra)
+                ConvOneIcon.RenderTransform = two ? Avalonia.Media.Transformation.TransformOperations.Parse("scale(-1,1)") : null;
+                if (two) { Grid.SetColumn(ConvOneLeftBtn, 0); Grid.SetColumn(ConvOneBtn, 1); Grid.SetColumnSpan(ConvOneBtn, 1); ConvRow.IsVisible = true; }
+                else PairRow(ConvRow, ConvOneBtn, ConvTwoBtn);
                 PairRow(EditLineRow, EditSelLineBtn, EditSelLine2Btn);
                 ToPolygonBtn.IsVisible = s.Mode != ElementMode.Polygon && !s.IsTree;
                 if (s.IsPoint) { EditSelLineBtn.IsVisible = false; PairRow(EditLineRow, EditSelLineBtn, EditSelLine2Btn); }
@@ -1157,12 +1198,13 @@ public partial class MainWindow : Window
                 AlongPanel.IsVisible = _ed.CanAddAlongside && !s.IsTree && !s.IsPoint;
                 SelRangeLabel.IsVisible = SelRangeGrid.IsVisible = own == null && !s.IsJunction;
                 FlipSelBtn.IsVisible = !s.Centered && s.Mode == ElementMode.Offset;
+                InvertAnchorBtn.IsVisible = _ed.CanInvertAnchor && !s.IsTree && !s.IsPoint;
                 ReverseSelBtn.IsVisible = s.Mode != ElementMode.Polygon;
                 PairRow(LineBtns, FlipSelBtn, ReverseSelBtn);
                 PairRow(EndBtns, ToPolygonBtn, DeleteBtn);
                 SelError.IsVisible = s.Error != null; SelError.Text = s.Error;
                 SelWidthPanel.IsVisible = s.Mode == ElementMode.Offset && !s.IsBounded || s.IsPoint;
-                SelWidthLabel.Text = s.IsTree ? "Diametro della chioma (m)" : s.Type == ElementType.Rotatoria ? "Raggio esterno (m)" : "Larghezza (m)";
+                SelWidthLabel.Text = s.Type == ElementType.Arbusto ? "Diametro (m)" : s.IsTree ? "Diametro della chioma (m)" : s.Type == ElementType.Rotatoria ? "Raggio esterno (m)" : "Larghezza (m)";
                 SmoothRow.IsVisible = !s.IsPoint && !s.IsTree;
                 SelBoundsNote.IsVisible = s.IsBounded;
                 if (s.IsBounded)
@@ -1170,12 +1212,16 @@ public partial class MainWindow : Window
                         + (s.RightBounds.Count == 0 ? "nessuno (metà larghezza)" : string.Join(", ", s.RightBounds.Select(p.EdgeName)))
                         + ". A sinistra: " + (s.LeftBounds.Count == 0 ? "nessuno (metà larghezza)" : string.Join(", ", s.LeftBounds.Select(p.EdgeName)))
                         + ". Se quegli elementi cambiano, il riempimento li segue; «Modifica la linea» sposta l'interasse.";
+                UpdateSwitches(s);
                 UpdateVariators(s);
-                TabVarText.Text = $"Variatori ({s.Variators.Count})";
+                TabVarText.Text = $"Variatori ({s.Variators.Count + (s.CanSwitchSide ? s.SideSwitches.Count : 0)})";
                 bool canVar = s.Mode == ElementMode.Offset && !s.IsTree;
                 VarNotAvail.IsVisible = !canVar; VarPanel.IsVisible = canVar;
-                if (_ed.Mode == Mode.PickVar && _selTab != 2) SetSelTab(2);
+                if (_ed.Mode is Mode.PickVar or Mode.PickSwitch && _selTab != 2) SetSelTab(2);
                 SelWidthBox.Value = (decimal)Math.Round(s.Width, 2);
+                var mw = s.Centered && s.Mode != ElementMode.Offset ? null : Element.MinWidth(s.Type);
+                MinWidthBtn.IsVisible = mw != null && !s.IsPoint && !s.IsTree;
+                if (mw is { } mwv) MinWidthBtn.Content = $"minima {mwv.ToString("0.00", It)} m";
                 SelSmoothBox.Value = (decimal)Math.Round(s.Smooth, 2);
                 double L = p.GetEdge(s.Base) is { } bl ? PL.Length(bl) : 0;
                 SelFrom.Maximum = SelTo.Maximum = (decimal)Math.Ceiling(L * 100) / 100;
@@ -1560,6 +1606,41 @@ public partial class MainWindow : Window
 
     string _varSig = "";
     /// <summary>Elenco dei variatori di sezione dell'elemento selezionato: tratto, larghezza prima → dopo, − / + 10 cm, elimina.</summary>
+    string _switchSig = "";
+    /// <summary>Cambi di lato dell'elemento: una riga per ognuno con «da», «a» e il cestino.</summary>
+    void UpdateSwitches(Element s)
+    {
+        SwitchPanel.IsVisible = s.Error == null && (_ed.Mode == Mode.PickSwitch || s.Mode == ElementMode.Offset && !s.Centered && !s.IsBounded && Junction.CanJoin(s) || s.HasSideSwitches);
+        bool picking = _ed.Mode == Mode.PickSwitch;
+        AddSwitchBtn.Classes.Set("primary", picking);
+        AddSwitchBtn.IsEnabled = picking || _ed.CanAddSideSwitch;
+        if (!SwitchPanel.IsVisible) { _switchSig = ""; SwitchList.Children.Clear(); return; }
+        var sig = s.Id + "|" + string.Join(";", s.SideSwitches.Select(w => $"{w.From:0.00},{w.To:0.00}"));
+        if (sig == _switchSig) return;
+        _switchSig = sig;
+        SwitchList.Children.Clear();
+        double L = s.Guide.Count >= 2 ? PL.Length(s.Guide) : 0;
+        for (int i = 0; i < s.SideSwitches.Count; i++)
+        {
+            int k = i; var w = s.SideSwitches[i];
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,*,Auto"), ColumnSpacing = 6 };
+            NumericUpDown Box(double v) => new NumericUpDown { Value = (decimal)Math.Round(v, 2), Increment = 0.5m, FormatString = "0.00", Minimum = 0,
+                Maximum = (decimal)Math.Ceiling(L * 100) / 100, FontSize = 12 };
+            var from = Box(w.From); var to = Box(w.To);
+            from.ValueChanged += (_, _) => { if (!_updating) _ed.SetSideSwitch(k, (double)(from.Value ?? 0), (double)(to.Value ?? 0)); };
+            to.ValueChanged += (_, _) => { if (!_updating) _ed.SetSideSwitch(k, (double)(from.Value ?? 0), (double)(to.Value ?? 0)); };
+            var lab = new TextBlock { Text = $"⇄{i + 1}  da", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12 };
+            var a2 = new TextBlock { Text = "a", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, FontSize = 12 };
+            var del = new Button { Classes = { "transparent" }, Padding = new Avalonia.Thickness(5, 4), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Content = new PathIcon { Data = (Avalonia.Media.Geometry)this.FindResource("IconTrash")!, Width = 13, Height = 13, Foreground = (IBrush)this.FindResource("TextSecondary")! } };
+            ToolTip.SetTip(del, "Togli il cambio di lato");
+            del.Click += (_, _) => { _ed.RemoveSideSwitch(k); Map.Focus(); };
+            Grid.SetColumn(from, 1); Grid.SetColumn(a2, 2); Grid.SetColumn(to, 3); Grid.SetColumn(del, 4);
+            row.Children.Add(lab); row.Children.Add(from); row.Children.Add(a2); row.Children.Add(to); row.Children.Add(del);
+            SwitchList.Children.Add(row);
+        }
+    }
+
     void UpdateVariators(Element s)
     {
         bool picking = _ed.Mode == Mode.PickVar;
@@ -1573,7 +1654,7 @@ public partial class MainWindow : Window
         var sig = s.Id + "|" + _ed.VarSel + "|" + string.Join(";", s.Variators.Select((v, i) =>
         {
             var (b, a) = _ed.VariatorWidths(s, i);
-            return $"{v.T1:0.00},{v.T2:0.00},{b:0.00},{a:0.00}";
+            return $"{v.T1:0.00},{v.T2:0.00},{b:0.00},{a:0.00},{_ed.DividersAfter(s, i)}";
         }));
         if (sig == _varSig) return;
         _varSig = sig;
@@ -1605,7 +1686,27 @@ public partial class MainWindow : Window
             B("+", 2, "Allarga il tratto in uscita di 10 cm", () => _ed.ChangeVariator(idx, 0.10));
             var del = B("", 3, "Elimina il variatore", () => _ed.RemoveVariator(idx));
             del.Content = new PathIcon { Data = (Avalonia.Media.Geometry)this.FindResource("IconTrash")!, Width = 13, Height = 13 };
-            row.Child = g;
+            var box = new StackPanel { Spacing = 6 };
+            box.Children.Add(g);
+            if (s.SupportsDividers)
+            {
+                // linee di mezzeria da qui in avanti
+                int nd = _ed.DividersAfter(s, i);
+                var g2 = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), ColumnSpacing = 4 };
+                g2.Children.Add(new TextBlock { Classes = { "note" }, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                    Text = $"Linee di mezzeria da qui: {nd}" + (v.DivDelta != 0 ? $" ({(v.DivDelta > 0 ? "+" : "")}{v.DivDelta})" : "") });
+                Button B2(string text, int col, string tip, int d)
+                {
+                    var b = new Button { Content = text, Padding = new Avalonia.Thickness(10, 4), FontSize = 14, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+                    ToolTip.SetTip(b, tip); Grid.SetColumn(b, col);
+                    b.Click += (_, _) => { _ed.ChangeVariatorDividers(idx, d); Map.Focus(); };
+                    g2.Children.Add(b); return b;
+                }
+                B2("−", 1, "Una linea di mezzeria in meno da qui in avanti", -1).IsEnabled = nd > 0;
+                B2("+", 2, "Una linea di mezzeria in più da qui in avanti", 1).IsEnabled = nd < 8;
+                box.Children.Add(g2);
+            }
+            row.Child = box;
             VarList.Children.Add(row);
         }
     }
@@ -1626,6 +1727,15 @@ public partial class MainWindow : Window
         if (path == null) return;
         var r = EnsurePhotoRef(path);
         await OpenPhotoRef(r);
+        await AskPhotoHeightIfNew();
+    }
+
+    /// <summary>Foto nuova: per prima cosa da che altezza è stata scattata (tre pulsanti; il clic chiude).</summary>
+    public async Task AskPhotoHeightIfNew()
+    {
+        if (_photoView is not { } pv || !pv.IsNewPhoto) return;
+        int k = await ChooseOne("Da che altezza è stata scattata la foto?", "a piedi\n1,7 m", "da Street View\n2,5 m", "da una finestra\n6 m");
+        if (k >= 0) pv.SetHeightHintIndex(k);
     }
 
     async Task<string?> PickOpenImage()
@@ -1682,6 +1792,7 @@ public partial class MainWindow : Window
         PhotoHost.Child = v;
         PhotoHost.IsVisible = true;
         LeftColumn.IsVisible = false;   // il fotoinserimento prende tutta la larghezza
+        MainStatusBar.IsVisible = false; // e non serve la riga di stato
         _photoSig = ""; UpdatePhotoList(); UpdateState();
         await v.OpenPhoto(r.Path);
         v.Focus();
@@ -1694,6 +1805,7 @@ public partial class MainWindow : Window
         var r = _photoRef;
         PhotoHost.Child = null; PhotoHost.IsVisible = false;
         LeftColumn.IsVisible = true;
+        MainStatusBar.IsVisible = true;
         _photoView = null; _photoRef = null;
         if (r != null && _ed.Data != null) ProjectFile.RefreshPhoto(r, _ed.Data.Origin);
         _photoSig = ""; UpdatePhotoList(); UpdateState();
@@ -2170,7 +2282,7 @@ public partial class MainWindow : Window
             : _ed.Mode == Mode.HideFeatures ? ("nascondi oggetti", "#FFFF6B6B")
             : _ed.Mode == Mode.Cut ? ("taglio elemento", "#FFE5484D")
             : _ed.Mode == Mode.PickSection || _ed.SelectedSection != null ? ("edit sezione", "#FFFFB547")
-            : _addOpen || placing || _ed.HasPick ? ("aggiunta elemento", "#FF2FCB79")
+            : _addOpen || placing || _ed.HasPick ? ("aggiunta elemento", "#FF00E676")
             : _ed.Mode is Mode.EditLine or Mode.PickVar || _ed.Selected != null || _ed.SelectedMarking != null || _ed.SelectedDriveway != null || _ed.SelectedManeuver != null ? ("modifica elemento", "#FF4CC2FF")
             : editGroup ? ("modifica gruppo", "#FF4CC2FF")
             : _ed.GroupSel.Count > 0 ? ("selezione multipla", "#FF4CC2FF")
@@ -2450,7 +2562,7 @@ public partial class MainWindow : Window
         {
             n++;
             legend.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            Add(new Border { Width = 24, Height = 24, CornerRadius = new Avalonia.CornerRadius(12), Background = new SolidColorBrush(Color.Parse("#FF2FCB79")),
+            Add(new Border { Width = 24, Height = 24, CornerRadius = new Avalonia.CornerRadius(12), Background = new SolidColorBrush(Color.Parse("#FF00E676")),
                 Child = new TextBlock { Text = n.ToString(), FontSize = 13, FontWeight = FontWeight.Bold, Foreground = Brushes.Black, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center } }, 0);
             Add(new Border { Width = 18, Height = 18, CornerRadius = new Avalonia.CornerRadius(3), Background = MapCanvas.Colors(x.Element!.Type, 255).fill, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }, 1);
             Add(new TextBlock { Text = x.Element.Name, FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = ink, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center }, 2);

@@ -27,7 +27,7 @@ public class SectionView : Control
     IBrush Dim => Light ? C("#FF2A2F36") : C("#FFC9D1DA");
     IBrush Muted => Light ? C("#FF6B7380") : C("#FF8C95A1");
     IBrush TextStrong => Light ? Brushes.Black : Brushes.White;
-    static readonly IBrush Badge = new SolidColorBrush(Color.Parse("#FF2FCB79"));
+    static readonly IBrush Badge = new SolidColorBrush(Color.Parse("#FF00E676"));
     IBrush Figure => Light ? C("#E0363B44") : C("#E6D7DDE4");
     IBrush FigureDark => Light ? C("#FF1E2228") : C("#FF5C6470");
 
@@ -45,7 +45,7 @@ public class SectionView : Control
     static User UserOf(ElementType t) => t switch
     {
         ElementType.Marciapiede => User.Pedestrian,
-        ElementType.Ciclabile or ElementType.CorsiaCiclabile => User.Cyclist,
+        ElementType.Ciclabile or ElementType.CiclabileMono or ElementType.CorsiaCiclabile => User.Cyclist,
         ElementType.Ciclopedonale => User.Both,
         ElementType.Aiuola => User.Green,
         ElementType.SostaBus => User.Bus,

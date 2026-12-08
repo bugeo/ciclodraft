@@ -1,4 +1,4 @@
-﻿<ResourceDictionary xmlns="https://github.com/avaloniaui"
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- Palette ripresa da SpeedVision (tema scuro, accento verde): stessi colori nelle due applicazioni -->
     <Color x:Key="LineAColor">#FF4CC2FF</Color>
@@ -23,15 +23,17 @@
     <SolidColorBrush x:Key="TextTertiary" Color="#FF7D8593" />
 
     <!-- Colore primario: verde (pulsanti principali, riquadro del passo da fare, selezioni) -->
-    <Color x:Key="AccentColor">#FF2FCB79</Color>
-    <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
-    <Color x:Key="SystemAccentColor">#FF1FA85F</Color>
-    <Color x:Key="SystemAccentColorLight1">#FF2FCB79</Color>
-    <Color x:Key="SystemAccentColorLight2">#FF4DDB8F</Color>
-    <Color x:Key="SystemAccentColorLight3">#FF7BE8AE</Color>
-    <Color x:Key="SystemAccentColorDark1">#FF188A4E</Color>
-    <Color x:Key="SystemAccentColorDark2">#FF116B3C</Color>
-    <Color x:Key="SystemAccentColorDark3">#FF0B4D2B</Color>
+    <Color x:Key="AccentColor">#FF00E676</Color>
+    <!-- schede: la scheda attiva e la riga orizzontale sotto le schede hanno sempre lo stesso colore -->
+  <SolidColorBrush x:Key="TabActiveBrush" Color="#FF4B5361" />
+  <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
+    <Color x:Key="SystemAccentColor">#FF00C864</Color>
+    <Color x:Key="SystemAccentColorLight1">#FF00E676</Color>
+    <Color x:Key="SystemAccentColorLight2">#FF3DF08E</Color>
+    <Color x:Key="SystemAccentColorLight3">#FF7AF5B0</Color>
+    <Color x:Key="SystemAccentColorDark1">#FF00A653</Color>
+    <Color x:Key="SystemAccentColorDark2">#FF00803F</Color>
+    <Color x:Key="SystemAccentColorDark3">#FF005C2D</Color>
 
     <!-- Icone (Material Design Icons, licenza Apache 2.0) -->
     <StreamGeometry x:Key="IconEraser">M16.24,3.56L21.19,8.5C21.97,9.29 21.97,10.55 21.19,11.34L12,20.53C10.44,22.09 7.91,22.09 6.34,20.53L2.81,17C2.03,16.21 2.03,14.95 2.81,14.16L13.41,3.56C14.2,2.78 15.46,2.78 16.24,3.56M4.22,15.58L7.76,19.11C8.54,19.9 9.8,19.9 10.59,19.11L14.12,15.58L9.17,10.63L4.22,15.58Z</StreamGeometry>

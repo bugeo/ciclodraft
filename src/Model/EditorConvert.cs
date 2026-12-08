@@ -36,7 +36,8 @@ public partial class Editor
         Project.Edges.Remove(ed);
     }
 
-    public void ConvertSelected(TrackKind to)
+    /// <param name="keepRight">Da due bordi a uno: true = resta la linea di destra, false = quella di sinistra (null = la linea principale).</param>
+    public void ConvertSelected(TrackKind to, bool? keepRight = null)
     {
         if (Selected is not { Error: null } e) return;
         var from = KindOf(e);
@@ -46,6 +47,13 @@ public partial class Editor
         double wMean = e.Metrics.WMean > 0.05 ? e.Metrics.WMean : e.Width;
         var baseOwn = OwnEdge(e.Base, e);
         var otherOwn = OwnEdge(e.Other, e);
+        // da due bordi a uno, tenendo la linea dell'altro lato: le due linee si scambiano i ruoli
+        if (to == TrackKind.OneBorder && from == TrackKind.TwoBorders && keepRight is { } kr && BaseIsRight(e) is { } br && kr != br && e.Other is { } oref)
+        {
+            (inner, outer) = (outer, inner);
+            (baseOwn, otherOwn) = (otherOwn, baseOwn);
+            e.Base = oref; e.Start = 0; e.End = Project.GetEdge(oref) is { } og ? PL.Length(og) : e.End; e.ToEnd = true; e.Reverse = false;
+        }
 
         // la linea del bordo interno: si tiene quella che c'è (anche se è il bordo di un altro elemento, così resta agganciata);
         // l'interasse invece sta in mezzo all'elemento, e il bordo interno diventa una linea nuova
@@ -62,7 +70,7 @@ public partial class Editor
             DropOwnLine(otherOwn, e);
             e.Other = new EdgeRef(EdgeKind.Road, no.Id);
             e.Mode = ElementMode.Fill; e.TwoLines = true; e.Centered = false;
-            e.LeftBounds = new(); e.RightBounds = new(); e.Profile = new(); e.Variators = new();
+            e.LeftBounds = new(); e.RightBounds = new(); e.Profile = new(); e.Variators = new(); e.SideSwitches = new();
             Project.Regenerate();
             NameLines(e);
             Message = $"{e.Name} ora sta tra due bordi: modifica la linea a destra o quella a sinistra.";
@@ -80,7 +88,7 @@ public partial class Editor
             e.Width = Math.Round(cnt > 0 ? sum / cnt : wMean, 2);
             DropOwnLine(otherOwn, e);
             e.Other = null; e.Mode = ElementMode.Offset; e.Centered = false; e.TwoLines = false;
-            e.LeftBounds = new(); e.RightBounds = new(); e.Profile = new(); e.Variators = new();
+            e.LeftBounds = new(); e.RightBounds = new(); e.Profile = new(); e.Variators = new(); e.SideSwitches = new();
             if (baseOwn != null) baseOwn.Name = "Linea di " + e.Name;
             Message = $"{e.Name} ora ha un bordo solo, largo {e.Width:0.00} m: cambia la larghezza se serve.";
         }

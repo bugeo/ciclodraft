@@ -30,18 +30,31 @@ public partial class Editor
         if (Mode != Mode.Cut || Selected is not { } e) return;
         if (CutStart is not { } a) { CutStart = w; Message = $"Taglia {e.Name}: clic sul secondo punto."; NotifyAll(); return; }
         if (V2.Dist(a, w) < 0.2) return;
-        string? err;
+        var other = CutElement(e, a, w, out var err, out bool converted);
+        CutStart = null;
+        if (other == null) { Message = err ?? "Taglio non riuscito."; NotifyAll(); return; }
+        Project.Regenerate();
+        Mode = Mode.Idle;
+        Selected = other;   // dopo il taglio si continua dal pezzo successivo
+        Message = $"{e.Name} tagliato in due: {e.Name} ({e.Metrics.Area:0.0} m²) e {other.Name} ({other.Metrics.Area:0.0} m²)."
+                  + (converted ? " Era un riempimento: i due pezzi sono poligoni." : "");
+        NotifyAll();
+    }
+
+    /// <summary>Taglia l'elemento con il segmento a–w: restituisce il pezzo nuovo (quello dopo il taglio), o null con il motivo.</summary>
+    Element? CutElement(Element e, V2 a, V2 w, out string? err, out bool converted)
+    {
+        err = null; converted = false;
         Element? other;
         var deps = Dependents(e);
-        bool converted = false;
         if (e.Mode == ElementMode.Offset && !e.IsBounded) other = CutTrack(e, a, w, out err);
         else
         {
             if (e.Mode != ElementMode.Polygon)
             {
                 // riempimento: prima diventa un poligono (con il contorno di adesso)
-                if (PolygonConversionBlocker() is { } why) { CutStart = null; Message = why; NotifyAll(); return; }
-                if (CutPieces(e.Polygon, a, w) == null) { CutStart = null; Message = "La linea di taglio deve attraversare l'elemento da una parte all'altra. Rifai i due punti."; NotifyAll(); return; }
+                if (PolygonConversionBlocker() is { } why) { err = why; return null; }
+                if (CutPieces(e.Polygon, a, w) == null) { err = "La linea di taglio deve attraversare l'elemento da una parte all'altra. Rifai i due punti."; return null; }
                 FreezeLinksTo(e.Id);
                 MakePolygon(e, CleanRing(e.Polygon));
                 Project.Regenerate();
@@ -49,8 +62,7 @@ public partial class Editor
             }
             other = CutPolygon(e, a, w, out err);
         }
-        CutStart = null;
-        if (other == null) { Message = err ?? "Taglio non riuscito."; NotifyAll(); return; }
+        if (other == null) return null;
         Project.Regenerate();
         if (deps.Count > 0) { FixDependents(e, other, deps, _cutGuideStation); Project.Regenerate(); }
         // intersezioni agganciate: la testata finale ora è del nuovo pezzo; per i poligoni vale il pezzo più vicino alla testata
@@ -66,12 +78,7 @@ public partial class Editor
                     if (l.End >= 0) l.End = -1;   // diventato poligono: la testata è il lato più vicino
                 }
             }
-        Project.Regenerate();
-        Mode = Mode.Idle;
-        Selected = other;   // dopo il taglio si continua dal pezzo successivo
-        Message = $"{e.Name} tagliato in due: {e.Name} ({e.Metrics.Area:0.0} m²) e {other.Name} ({other.Metrics.Area:0.0} m²)."
-                  + (converted ? " Era un riempimento: i due pezzi sono poligoni." : "");
-        NotifyAll();
+        return other;
     }
 
     /// <summary>Nuovo elemento uguale a e (stesso tipo, gruppo e opzioni), messo subito dopo di lui.</summary>
@@ -225,6 +232,7 @@ public partial class Editor
         // la copia comincia dal taglio: larghezze e variatori si spostano indietro (quelli già passati valgono per intero)
         foreach (var p in c.Profile) p.T -= sg;
         foreach (var v in c.Variators) { v.T1 -= sg; v.T2 -= sg; }
+        foreach (var sw in c.SideSwitches) { sw.From -= sg; sw.To -= sg; }
         // i punti di altre linee agganciati oltre il taglio passano alla copia
         foreach (var ed in Project.Edges)
             foreach (var k in ed.Anchors ?? new())

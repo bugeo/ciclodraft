@@ -1,4 +1,4 @@
-﻿using CicloDraft.Geometry;
+using CicloDraft.Geometry;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -319,9 +319,9 @@ public class PhotoCanvas : Control
         return best;
     }
 
-    static readonly IBrush HandleFill = new SolidColorBrush(Color.Parse("#FF2FCB79"));
+    static readonly IBrush HandleFill = new SolidColorBrush(Color.Parse("#FF00E676"));
 
-    static readonly IBrush PolyLine = new SolidColorBrush(Color.Parse("#FF2FCB79"));
+    static readonly IBrush PolyLine = new SolidColorBrush(Color.Parse("#FF00E676"));
 
     void DrawQuadHandles(DrawingContext ctx)
     {

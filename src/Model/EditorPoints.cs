@@ -21,6 +21,7 @@ public partial class Editor
         Mode = Mode.PlacePoint; PointType = t; PointCenter = null;
         Message = t == ElementType.Rotatoria
             ? "Rotatoria: clic sul centro, poi muovi il puntatore e clic per il raggio esterno. Esc annulla."
+            : t == ElementType.Arbusto ? "Arbusto: clic sulla mappa per ogni arbusto (alto al massimo 1,2 m). Esc per finire."
             : "Albero: clic sulla mappa per ogni albero. Esc per finire.";
         NotifyAll();
     }
@@ -31,11 +32,12 @@ public partial class Editor
     public void PointClick(V2 w)
     {
         if (Mode != Mode.PlacePoint || PointType == ElementType.Intersezione) return;
-        if (PointType == ElementType.Albero)
+        if (PointType is ElementType.Albero or ElementType.Arbusto)
         {
-            var e = CreatePoint(ElementType.Albero, w, Element.DefaultWidth(ElementType.Albero));
+            var e = CreatePoint(PointType, w, Element.DefaultWidth(PointType));
+            if (PointType == ElementType.Arbusto) e.TreeHeight = 1.0;
             LastCreated = e;
-            Message = $"{e.Name} messo. Clic per un altro albero, Esc per finire.";
+            Message = PointType == ElementType.Arbusto ? $"{e.Name} messo. Clic per un altro arbusto, Esc per finire." : $"{e.Name} messo. Clic per un altro albero, Esc per finire.";
             NotifyAll();
             return;
         }
@@ -103,7 +105,7 @@ public partial class Editor
     public void SetSelectedTree(double? height, double? spacing)
     {
         if (Selected is not { IsTree: true } e) return;
-        if (height is { } h) e.TreeHeight = Math.Round(Math.Clamp(h, 2, 40), 1);
+        if (height is { } h) e.TreeHeight = e.Type == ElementType.Arbusto ? Math.Round(Math.Clamp(h, 0.2, Element.ShrubMaxHeight), 2) : Math.Round(Math.Clamp(h, 2, 40), 1);
         if (spacing is { } s && e.Type == ElementType.FilareAlberi) e.TreeSpacing = Math.Round(Math.Clamp(s, 2, 50), 1);
         Project.Regenerate(); NotifyAll();
     }

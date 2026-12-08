@@ -106,6 +106,37 @@ public partial class MainWindow
         catch (Exception ex) { Fail("Conversione non riuscita: " + ex.Message + note); }
     }
 
+    /// <summary>Una domanda con le risposte come pulsanti grandi: il clic chiude. −1 se la finestra si chiude senza scegliere.</summary>
+    async Task<int> ChooseOne(string question, params string[] choices)
+    {
+        int res = -1;
+        var dlg = new Window { Title = "CicloDraft", SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
+        var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 10, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center };
+        for (int i = 0; i < choices.Length; i++)
+        {
+            int k = i;
+            var b = new Button
+            {
+                Width = 150, Height = 70, HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Content = new TextBlock { Text = choices[i], TextAlignment = TextAlignment.Center, FontSize = 14 }
+            };
+            b.Classes.Add("primary");
+            b.Click += (_, _) => { res = k; dlg.Close(); };
+            row.Children.Add(b);
+        }
+        dlg.Content = new Border
+        {
+            Padding = new Avalonia.Thickness(28, 22),
+            Child = new StackPanel
+            {
+                Spacing = 18,
+                Children = { new TextBlock { Text = question, FontSize = 16, FontWeight = FontWeight.SemiBold, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center }, row }
+            }
+        };
+        await dlg.ShowDialog(this);
+        return res;
+    }
+
     /// <summary>Avviso con il solo pulsante OK.</summary>
     async Task ShowAlert(string title, string text)
     {

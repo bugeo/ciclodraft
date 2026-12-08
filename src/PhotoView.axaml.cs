@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -34,6 +34,8 @@ public partial class PhotoView : UserControl
     bool _removing;
     PhotoCamera? _cam;       // coordinate locali
     Point? _pendingPhoto;
+    /// <summary>L'utente ha premuto «Aggiungi un punto»: si illumina la foto, poi la mappa.</summary>
+    bool _guideActive;
     ControlPair? _sel;
     CancellationTokenSource? _solveCts;
     bool _rendering, _renderAgain, _updating;
@@ -124,7 +126,7 @@ public partial class PhotoView : UserControl
 
         Photo.PhotoClicked += p =>
         {
-            _pendingPhoto = p; Photo.Pending = p; PickMap.AwaitingPick = true;
+            _pendingPhoto = p; Photo.Pending = p; PickMap.AwaitingPick = true; UpdateGuide();
             Status("Ora clicca lo stesso punto sulla mappa a destra (Maiusc+clic per una linea). Esc per annullare.");
             Photo.InvalidateVisual(); PickMap.InvalidateVisual();
         };
@@ -170,11 +172,14 @@ public partial class PhotoView : UserControl
                 if (e.Key is Key.Delete or Key.Back && Photo.MaskSel >= 0) { DeleteSelectedMask(); e.Handled = true; return; }
             }
             if (e.Key == Key.Escape && Photo.DeformMode) { SetDeform(false); return; }
-            if (e.Key == Key.Escape) { _pendingPhoto = null; Photo.Pending = null; PickMap.AwaitingPick = false; SetBrush(BrushMode.None); Photo.InvalidateVisual(); PickMap.InvalidateVisual(); }
+            if (e.Key == Key.Escape) { _guideActive = false; _pendingPhoto = null; Photo.Pending = null; PickMap.AwaitingPick = false; UpdateGuide(); SetBrush(BrushMode.None); Photo.InvalidateVisual(); PickMap.InvalidateVisual(); }
             if (e.Key == Key.Delete && _sel != null && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not NumericUpDown) { _file.Pairs.Remove(_sel); _sel = null; SaveSidecar(); Solve(); }
         };
         CloseViewBtn.Click += (_, _) => CloseRequested?.Invoke();
         ResetPointsBtn.Click += async (_, _) => await ResetPoints();
+        NextStepBtn.Click += (_, _) => { ModeVerify.IsChecked = true; SetMode(PhotoMode.Verify); };
+        VerifyDoneBtn.Click += (_, _) => { ModeInsert.IsChecked = true; SetMode(PhotoMode.Insert); };
+        AddPointBtn.Click += (_, _) => { _guideActive = true; UpdateGuide(); Photo.Focus(); };
         ResetWarpBtn.Click += (_, _) =>
         {
             Photo.ClearWarp(); StoreWarp();
@@ -209,6 +214,12 @@ public partial class PhotoView : UserControl
     }
 
     double HeightHint => HeightHintCombo.SelectedIndex switch { 1 => 2.5, 2 => 6.0, _ => 1.7 };
+
+    /// <summary>Foto appena aggiunta: niente punti e nessuna fotocamera calcolata.</summary>
+    public bool IsNewPhoto => _file.Pairs.Count == 0 && Camera == null;
+
+    /// <summary>Altezza di ripresa scelta fuori dal riquadro: 0 a piedi, 1 Street View, 2 finestra.</summary>
+    public void SetHeightHintIndex(int i) => HeightHintCombo.SelectedIndex = Math.Clamp(i, 0, 2);
     V2 Origin => _ed?.Data?.Origin ?? new V2(0, 0);
     void Status(string s) => StatusText.Text = s;
 
@@ -291,6 +302,7 @@ public partial class PhotoView : UserControl
     void AddPair(List<V2> pts, bool line)
     {
         if (_pendingPhoto is not { } p || _photo == null) return;
+        _guideActive = false;   // punto inserito: le cornici si spengono fino al prossimo «Aggiungi»
         var pair = new ControlPair
         {
             U = Math.Round(p.X, 1), V = Math.Round(p.Y, 1), Kind = line ? PairKind.Line : PairKind.Point,
@@ -299,7 +311,7 @@ public partial class PhotoView : UserControl
         };
         _file.Pairs.Add(pair);
         _sel = pair;
-        _pendingPhoto = null; Photo.Pending = null; PickMap.AwaitingPick = false;
+        _pendingPhoto = null; Photo.Pending = null; PickMap.AwaitingPick = false; UpdateGuide();
         SaveSidecar();
         Solve();
     }
@@ -322,6 +334,7 @@ public partial class PhotoView : UserControl
 
     void RefreshPairsView()
     {
+        UpdateGuide();
         _updating = true;
         try
         {
@@ -369,7 +382,7 @@ public partial class PhotoView : UserControl
         if (eq < 6)
         {
             _cam = null;
-            CameraText.Text = $"Fotocamera non ancora calcolata: servono altri punti ({pairs.Count} inseriti; minimo 4, meglio 6–8).";
+            CameraText.Text = $"Fotocamera non ancora calcolata: servono altri punti ({pairs.Count} inseriti; minimo 3, meglio 6–8).";
             RefreshPairsView();
             return;
         }
@@ -453,14 +466,16 @@ public partial class PhotoView : UserControl
         Photo.Mode = m;
         ModePoints.IsChecked = m == PhotoMode.Points; ModeVerify.IsChecked = m == PhotoMode.Verify; ModeInsert.IsChecked = m == PhotoMode.Insert;
         ResetWarpBtn.IsVisible = DeformBtn.IsVisible = MaskModeBtn.IsVisible = CleanCheck.IsVisible = ExportBtn.IsVisible = m == PhotoMode.Insert;
-        ResetPointsBtn.IsVisible = HeightHintRow.IsVisible = CtxRight.IsVisible = CtxLeft.IsVisible = CtxCenter.IsVisible = m == PhotoMode.Points;
+        HeightHintRow.IsVisible = CtxRight.IsVisible = CtxLeft.IsVisible = CtxCenter.IsVisible = m == PhotoMode.Points;
         // passo 1: foto e mappa affiancate, punti sotto; passi 2 e 3: foto grande, a destra verifica o resa e maschere
         bool pts = m == PhotoMode.Points;
         MapBox.IsVisible = PointsPanel.IsVisible = pts;
         SidePanel.IsVisible = !pts;
         VerifySection.IsVisible = m == PhotoMode.Verify;
         RenderSection.IsVisible = MasksSection.IsVisible = ToolsSection.IsVisible = m == PhotoMode.Insert;
-        Grid.SetRowSpan(PhotoBox, pts ? 1 : 2);
+        bool ver = m == PhotoMode.Verify;
+        Grid.SetRowSpan(PhotoBox, pts || ver ? 1 : 2);
+        VerifyDoneBtn.IsVisible = VerifyGuide.IsVisible = ver;
         if (!pts)
         {
             Body.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
@@ -470,6 +485,7 @@ public partial class PhotoView : UserControl
         }
         SideScroll.Offset = new Vector(0, 0);
         LayoutStep();
+        UpdateGuide();
         if (m != PhotoMode.Insert && Photo.DeformMode) SetDeform(false);
         if (m != PhotoMode.Insert && Photo.MaskMode) SetMaskMode(false);
         if (m == PhotoMode.Insert)
@@ -483,6 +499,35 @@ public partial class PhotoView : UserControl
     }
 
     /// <summary>Al passo 1 foto e mappa sono due riquadri 16:9 della stessa altezza, in alto; negli altri la foto prende tutto lo spazio.</summary>
+    /// <summary>
+    /// Guida ai punti: cornice verde e titolo sul riquadro dove cliccare adesso (prima la foto, poi la mappa) finché non ci
+    /// sono almeno 3 punti; il riquadro della mappa si illumina sempre quando aspetta il punto corrispondente.
+    /// Con 3 punti o più compare «Prosegui».
+    /// </summary>
+    void UpdateGuide()
+    {
+        bool pts = Photo.Mode == PhotoMode.Points;
+        bool waitMap = pts && _pendingPhoto != null;
+        bool waitPhoto = pts && !waitMap && _guideActive;
+        int n = _file.Pairs.Count;
+        AddPointText.Text = n == 0 ? "Per calibrare l'immagine sono necessari almeno 3 punti.\nProcedi inserendo il primo punto"
+                          : n < 3 ? $"Aggiungi\npunto ({n}/3)" : "Aggiungi\npunto";
+        AddPointBtn.Width = n == 0 ? 300 : double.NaN;
+        IBrush on = (IBrush)this.FindResource("AccentBrush")!, off = (IBrush)this.FindResource("CardBorder")!;
+        bool maskDraw = Photo.Mode == PhotoMode.Insert && Photo.MaskMode;
+        bool sideOn = Photo.Mode == PhotoMode.Insert && !Photo.MaskMode;
+        bool photoOn = waitPhoto || Photo.Mode == PhotoMode.Verify || maskDraw;
+        // passo 3: verde sulla colonna delle regolazioni; mentre si disegna una maschera il verde passa sulla foto
+        MaskGuide.IsVisible = maskDraw; SideGuide.IsVisible = sideOn;
+        SidePanel.BorderBrush = sideOn ? on : off; SidePanel.BorderThickness = new Thickness(sideOn ? 3 : 1, sideOn ? 3 : 0, sideOn ? 3 : 0, sideOn ? 3 : 0);
+        PhotoBox.BorderBrush = photoOn ? on : off; PhotoBox.BorderThickness = new Thickness(photoOn ? 3 : 1);
+        MapBox.BorderBrush = waitMap ? on : off; MapBox.BorderThickness = new Thickness(waitMap ? 3 : 1);
+        PhotoGuide.IsVisible = waitPhoto; MapGuide.IsVisible = waitMap;
+        // mentre si clicca su foto e mappa il pulsante si spegne (il verde è sul riquadro dove cliccare)
+        AddPointBtn.Classes.Set("primary", !(waitPhoto || waitMap));
+        NextStepBtn.IsVisible = pts && _file.Pairs.Count >= 3;
+    }
+
     void LayoutStep()
     {
         if (Photo.Mode == PhotoMode.Points)
@@ -497,10 +542,21 @@ public partial class PhotoView : UserControl
             Body.ColumnDefinitions[2].Width = new GridLength(1, GridUnitType.Star);
             Photo.CenterVertically = true;
             PhotoBox.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top;
+            PhotoBox.Width = double.NaN;
+        }
+        else if (Photo.Mode is PhotoMode.Verify or PhotoMode.Insert)
+        {
+            // passo 2: la cornice verde abbraccia la foto; sotto resta posto per «Punti corretti, procedi»
+            double W = Math.Max(200, Body.Bounds.Width - 380), H = Body.Bounds.Height;
+            double ar = _photo != null && _photo.W > 0 ? (double)_photo.H / _photo.W : 9.0 / 16;
+            double h = Math.Max(120, Math.Min(W * ar, H - (Photo.Mode == PhotoMode.Verify ? 100 : 0)));
+            PhotoBox.Height = h; PhotoBox.Width = Math.Min(W, h / ar);
+            PhotoBox.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top;
+            Photo.CenterVertically = true;
         }
         else
         {
-            PhotoBox.Height = double.NaN;
+            PhotoBox.Height = PhotoBox.Width = double.NaN;
             PhotoBox.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
             Photo.CenterVertically = false;
         }
@@ -530,6 +586,7 @@ public partial class PhotoView : UserControl
         if (!on) Photo.MaskDraft.Clear();
         if (on && HideMasksCheck.IsChecked == true) HideMasksCheck.IsChecked = false;
         UpdateMaskInfo();
+        UpdateGuide();
         Status(on ? "Nuova maschera: clic sui vertici attorno a ciò che deve stare davanti al progetto; doppio clic, Invio o clic sul primo vertice per chiuderla; Esc annulla."
                   : "Clic su una maschera per sceglierla; trascina i vertici o l'interno per correggerla.");
         Photo.InvalidateVisual();
@@ -737,7 +794,7 @@ public partial class PhotoView : UserControl
         _solveCts?.Cancel();
         _file.Pairs.Clear(); _sel = null; _cam = null;
         Photo.ClearWarp(); _file.Warp = _file.WarpBase = _file.WarpSrc = _file.WarpDst = null; Photo.LayerBmp = Photo.BaseBmp = Photo.FrontBmp = null;
-        _pendingPhoto = null; Photo.Pending = null; PickMap.AwaitingPick = false;
+        _guideActive = false; _pendingPhoto = null; Photo.Pending = null; PickMap.AwaitingPick = false; UpdateGuide();
         Photo.Result = null;
         SetMode(PhotoMode.Points);
         SaveSidecar();

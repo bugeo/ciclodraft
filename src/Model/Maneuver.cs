@@ -148,7 +148,7 @@ public static class ManeuverCalc
         {
             var bb = new BBox(env.MinX, env.MinY, env.MaxX, env.MaxY);
             var hits = new List<NtsGeometry>();
-            foreach (var (_, _, r) in data.RingsWithRole(LayerRole.Muri))
+            foreach (var (_, _, r) in data.RingsWithRole(LayerRole.Muri, LayerRole.Recinzioni))
             {
                 if (!r.Closed || r.Pts.Count < 3 || !r.Box.Intersects(bb)) continue;
                 try

@@ -131,6 +131,19 @@ public partial class Editor
         NotifyAll();
     }
 
+    /// <summary>Accende o spegne sulla mappa i tipi di elemento indicati («Filtra elementi»).</summary>
+    public void SetTypesVisible(IEnumerable<ElementType> types, bool visible)
+    {
+        bool ch = false;
+        foreach (var t in types) ch |= visible ? Project.HiddenTypes.Remove(t) : Project.HiddenTypes.Add(t);
+        if (!ch) return;
+        if (Selected is { } s && !Project.IsShown(s)) { Selected = null; VarSel = -1; }
+        MultiSel.RemoveAll(e => !Project.IsShown(e));
+        if (!HasPick) ClearPick(); else UpdatePick();
+        Project.Regenerate();
+        NotifyAll();
+    }
+
     public void SetGroupVisible(ElementGroup g, bool visible)
     {
         if (g.Visible == visible) return;

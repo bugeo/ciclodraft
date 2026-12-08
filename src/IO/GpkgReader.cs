@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using CicloDraft.Geometry;
 using Microsoft.Data.Sqlite;
@@ -7,7 +7,7 @@ using NetTopologySuite.IO;
 
 namespace CicloDraft.IO;
 
-public enum LayerRole { Nascosto = 0, Muri = 1, Marciapiedi = 2, Sfondo = 3, Edifici3D = 4 }
+public enum LayerRole { Nascosto = 0, Muri = 1, Marciapiedi = 2, Sfondo = 3, Edifici3D = 4, Recinzioni = 5 }
 
 /// <summary>Poligono (con eventuali buchi) in coordinate locali, con l'altezza letta dagli attributi (NaN se assente).</summary>
 public record LocalPolygon(Polygon Poly, double Height);
@@ -387,6 +387,8 @@ public static class GpkgReader
         if (n.StartsWith("edifc") && n.EndsWith("_me")) return LayerRole.Nascosto;
         // DBGT: le unità volumetriche hanno l'altezza → edifici per il 3D (per ricalcare i muri si usano gli EDIFC)
         if ((n.Contains("un_vol") || n.Contains("unita_vol") || n.Contains("uvol")) && l.HeightColumn != null) return LayerRole.Edifici3D;
+        // muretti, muri di sostegno e recinzioni (DBGT: MN_MAU, MU_SOS): nel 3D si alzano di poco, non sono edifici
+        if (new[] { "mn_mau", "mu_sos", "recinz", "muret", "sostegn", "cancell", "fence" }.Any(n.Contains)) return LayerRole.Recinzioni;
         if (IsBuildingName(l.Name)) return LayerRole.Muri;
         if (new[] { "marciap", "sidewalk", "pedon", "footway", "ac_ped" }.Any(n.Contains)) return LayerRole.Marciapiedi;
         if (n.EndsWith("_sr")) return LayerRole.Nascosto; // DBGT: copie delle superfici di riferimento

@@ -1,4 +1,4 @@
-﻿# CicloDraft
+# CicloDraft
 
 Programma desktop (Avalonia 12 / .NET 10) per disegnare marciapiedi, piste ciclabili e carreggiate
 partendo da un GeoPackage con i muri delle abitazioni, ed esportare il progetto in DXF (metri).
@@ -75,10 +75,11 @@ guida di SpeedVision). A sinistra ci sono le schede **Gruppi (n) · Foto ins. (n
 parentesi quante voci ci sono; si vede un riquadro alla volta). I riquadri per
 aggiungere o modificare un elemento compaiono a destra, sopra la mappa, solo quando servono: la mappa
 resta sempre a tutta larghezza. La scelta del tipo e della modalità di *Aggiungi elemento* si apre al centro; quando si
-comincia a disegnare il riquadro torna a destra. In fondo, al centro della barra di stato, c'è sempre lo **stato** della
+comincia a disegnare il riquadro torna a destra. In fondo alla colonna di sinistra c'è sempre lo **stato** della
 finestra (*navigazione*, *aggiunta elemento*, *modifica elemento*, *edit sezione*, *edit fotoinserimento*, *modifica livelli*…): da
-lì dipendono i pulsanti di contesto, e la finestra è in un solo stato alla volta (entrando in uno si esce dall'altro). Nell'elenco
-dei livelli i riquadri dei livelli con un ruolo attivo (muri, marciapiedi, edifici 3D) sono più chiari di quelli di sfondo. Sulla mappa: **+ Aggiungi** in alto al centro; in basso a sinistra i pulsanti per mostrare o nascondere **Gruppi**, **Etichette**, **Sezioni** e **Foto ins.** (con sopra la scala); in basso a destra **3D**, **Adatta vista**, la rotazione
+lì dipendono i pulsanti di contesto, e la finestra è in un solo stato alla volta (entrando in uno si esce dall'altro). Sotto la
+mappa, centrate, le istruzioni del comando in corso; a destra le coordinate del puntatore. Nell'elenco
+dei livelli i riquadri dei livelli con un ruolo attivo (muri, marciapiedi, edifici 3D) sono più chiari di quelli di sfondo. Sulla mappa: **+ Aggiungi** in alto al centro; in basso a sinistra i pulsanti per mostrare o nascondere **Gruppi**, **Etichette**, **Sezioni** e **Foto ins.** e **Filtra elementi** (con sopra la scala); in basso a destra **3D**, **Adatta vista**, la rotazione
 e gli strumenti penna e testo.
 
 1. **Avvio** – al centro della mappa: *Apri progetto…* (un `.ciclo`, oppure un pacchetto `.ciclozip`, che si estrae da
@@ -92,11 +93,15 @@ e gli strumenti penna e testo.
    clic su una riga per riaprirlo, clic sulla **puntina** per fissarlo in alto all'elenco (resta anche se
    ne apri altri; un secondo clic lo toglie). Un file spostato o cancellato viene tolto dall'elenco.
 2. **Livelli** – per ogni livello, sotto al nome, scegli il ruolo (*Muri abitazioni*, *Marciapiedi*,
-   *Sfondo*, *Edifici 3D* o *Nascosto*; il programma lo propone dal nome) e la casella **Visibile**
+   *Sfondo*, *Edifici 3D*, *Muretti e recinzioni* o *Nascosto*; il programma lo propone dal nome) e la casella **Visibile**
    per vederlo o no sulla mappa (un livello non visibile conserva il suo ruolo: i muri continuano a
    servire per l'aggancio). Premi **Conferma i livelli**: il riquadro si chiude in una riga di
    riepilogo (con *Modifica* per riaprirlo) e in alto sulla mappa compare **+ Aggiungi**.
    Ruoli e visibilità si salvano nel progetto.
+   *Muretti e recinzioni* (proposto per i livelli DBGT MN_MAU e MU_SOS, e per i nomi con «recinz», «muret»,
+   «sostegn»): nel 3D diventano muri alti quanto dice l'attributo dell'altezza, altrimenti 1,5 m; quelli disegnati come
+   linee diventano muri spessi 25 cm. Sulla mappa si vedono come lo sfondo; la *Manovra mezzo* li considera ostacoli.
+   Nei progetti già salvati il ruolo resta quello di prima: per averli in 3D si cambia con *Modifica*.
 
    **Nascondi oggetti** (sotto il riepilogo dei livelli): per togliere dalla scena singoli oggetti del GeoPackage, per
    esempio alcuni alberi del livello alberi o un edificio da demolire. Premuto il pulsante, il puntatore evidenzia l'oggetto
@@ -139,7 +144,7 @@ e gli strumenti penna e testo.
        l'elemento si salva. Le due linee possono avere lunghezze e versi diversi; se una è agganciata a un elemento, il
        nuovo elemento lo segue quando cambia. Le due linee si modificano **insieme**: doppio clic sull'elemento
        (o *Modifica le linee* nel suo riquadro) mostra i punti di tutte e due; si lavora sulla linea di cui tocchi un punto
-       (quella attiva è continua, l'altra tratteggiata), e *Salva* chiude la modifica di entrambe. Esc durante il disegno annulla tutte e due.
+       (quella attiva è continua, l'altra tratteggiata); un clic fuori dalle linee (o Invio, o ✕) chiude la modifica di entrambe. Esc durante il disegno annulla tutte e due.
      - **Interasse** (`▢|▢`): l'elemento sta metà per parte (es. carreggiata).
 
      **Trasforma in**: nel riquadro dell'elemento (scheda *Disegna*) un tracciato si trasforma da una modalità all'altra:
@@ -147,6 +152,8 @@ e gli strumenti penna e testo.
      due bordi il bordo esterno diventa la seconda linea, da modificare a parte; passando a un bordo la larghezza
      diventa costante (la distanza media di prima), e il lato è quello in cui stava l'elemento. Il bordo interno
      resta quello di prima, così gli elementi agganciati non si spostano. Si annulla con Ctrl+Z.
+     Da due bordi i pulsanti sono due: **1 bordo dx** tiene la linea di destra, **1 bordo sx** quella di sinistra
+     (destra e sinistra nel verso della linea); l'altra linea si toglie.
      I riempimenti fatti con le versioni precedenti si aprono e funzionano come prima, e si trasformano anche loro.
 
    Il poligono si comincia a disegnare subito; per il tracciato il disegno parte con il clic su Un bordo,
@@ -168,8 +175,16 @@ e gli strumenti penna e testo.
      allarga, si restringe o si spezza, la linea (o il lato del poligono) lo segue.
 
    Elementi disponibili (nell'elenco sono in ordine alfabetico):
-   - *Aiuola / verde*, *Carreggiata*, *Corsia*, *Marciapiede*, *Pista ciclabile* (in sede propria,
-     in resina rossa; rialzabile nel 3D);
+   - *Aiuola / verde*, *Carreggiata*, *Corsia*, *Marciapiede*;
+   - Accanto a *Larghezza* c'è la **larghezza minima suggerita** (es. «minima 2,50 m»): un clic e l'elemento prende
+     quella larghezza. Valori: pista ciclabile bidirezionale 2,50, monodirezionale 1,50, corsia ciclabile 1,50,
+     ciclopedonale 2,50, marciapiede 1,50, corsia 2,75, carreggiata 5,50, parcheggio filare 2,00, a pettine 5,00, a lisca
+     4,80, sosta bus 3,00 m;
+   - *Pista ciclabile bidirezionale* (predefinita 2,50 m, la larghezza minima per i due sensi) e *Pista ciclabile
+     monodirezionale* (predefinita 1,50 m): in sede propria, in resina rossa, rialzabili nel 3D. Sulla mappa piccole
+     frecce gialle indicano il verso di marcia: nella bidirezionale una per corsia, in versi opposti (si tiene la destra),
+     con la striscia di mezzeria sempre presente (non si toglie dalle *Opzioni*); nella monodirezionale una al centro,
+     dall'inizio alla fine della linea (per invertirla: *Inverti inizio e fine*);
    - *Corsia ciclabile* (predefinita 1,50 m): ciclabile ricavata sulla carreggiata, a quota strada,
      in rosso con striscia bianca continua verso il traffico e simboli della bici;
    - *Striscia gialla* (predefinita 0,50 m): fascia gialla di separazione, per esempio tra corsia
@@ -182,7 +197,8 @@ e gli strumenti penna e testo.
      traverso all'auto). Nel pettine e nella lisca ogni stallo ha la sua linea d'inizio e di fine e c'è la linea di fondo verso
      il marciapiede; nella lisca le linee sono inclinate nel verso della linea del parcheggio (*Inverti inizio e fine* le
      gira). Sulla mappa l'etichetta porta il numero dei posti (es. «P42»), nel 3D le auto in sosta stanno di muso verso il
-     marciapiede; nel DXF i layer `CD_PARCHEGGIO`, `CD_PARCHEGGIO_PETTINE`, `CD_PARCHEGGIO_LISCA`;
+     marciapiede; nel DXF i layer `CD_PARCHEGGIO`, `CD_PARCHEGGIO_PETTINE`, `CD_PARCHEGGIO_LISCA`. Sulla mappa sono blu solo gli **stalli interi**: lo spezzone finale, troppo corto per un posto auto,
+     resta trasparente (si vede solo il contorno);
    - *Sosta bus* (predefinita 3,00 m): fermata dell'autobus ricavata sulla carreggiata, con la segnaletica gialla: striscia
      continua verso la carreggiata e sulle due testate, **zig-zag** lungo il lato verso la carreggiata (fascia di 1 m, un dente
      ogni metro) e la scritta **BUS** a metà, letta da chi arriva dall'inizio della linea (*Inverti inizio e fine* la gira).
@@ -193,6 +209,10 @@ e gli strumenti penna e testo.
    - *Albero*: scelto il tipo, **un clic sulla mappa per ogni albero** (Esc per finire). Nel riquadro dell'albero:
      **diametro della chioma** (6 m se non lo cambi) e, in *Opzioni*, l'**altezza** (8 m). Sulla mappa la chioma è un
      cerchio verde; selezionato, si sposta trascinando il centro e si allarga trascinando il cerchio;
+   - *Arbusto* (in *Verde*): una pianta bassa, **alta al massimo 1,2 m**. Si mette come l'albero, con un clic per ogni
+     arbusto; **diametro** 1,5 m e, in *Opzioni*, l'**altezza** (1 m, da 0,2 a 1,2). Sulla mappa è un cespuglio verde chiaro
+     a lobi; in 3D una chioma bassa appoggiata a terra, senza tronco; nel DXF sta nel livello CD_ARBUSTI. A differenza
+     degli alberi, la *Manovra mezzo* lo considera un ostacolo;
    - *Filare di alberi*: scelto il tipo, si disegna subito la **linea del filare** (una serie di segmenti, come un tracciato
      all'interasse: clic per ogni punto, doppio clic o Invio per finire). Gli alberi stanno lungo la linea a distanze uguali,
      estremi compresi; in *Opzioni* la **distanza tra gli alberi** (8 m) e l'**altezza**; il diametro della chioma è la
@@ -265,12 +285,25 @@ numero) e **Info** (estensione, superficie e larghezze).
 - **Opzioni → Altezza** (marciapiede, aiuola e ciclopedonale): quota del piano sopra la strada, 0,15 m se non indicata.
   Vale nel modello 3D, nel fotoinserimento e nel disegno delle sezioni.
 - **Larghezza**: pulsanti −0,5 / −0,1 / +0,1 / +0,5, il campo numerico, oppure i tasti + e −.
+- **Inverti bordo di aggancio** (scheda *Disegna*, elementi tracciati su un bordo): l'elemento resta dov'è e la sua
+  linea passa sul lato opposto; la larghezza si misura da lì. Gli elementi e i punti agganciati ai suoi lati restano sullo
+  stesso contorno. *Trasforma in* (un bordo / due bordi) è in fondo alla scheda.
+- **Cambio del lato di aggancio** (elementi tracciati su un bordo, scheda *Variatori*): *⇄ Aggiungi cambio di lato*,
+  poi clic sulla linea dove deve avvenire (si vede il tratto di 10 m evidenziato). Il tracciato si divide in **tre**:
+  il primo pezzo resta com'è; l'ultimo resta dov'è ma la sua linea passa sull'altro lato (come *Inverti bordo di
+  aggancio*); il pezzo in mezzo diventa un'**intersezione** che unisce gli altri due. Poi con *Modifica la linea* si porta
+  la linea dell'ultimo pezzo sul bordo che deve seguire: l'intersezione lo segue. Va messo lontano dai capi
+  dell'elemento (almeno mezzo metro). I cambi di lato fatti con le versioni precedenti restano e si vedono nella
+  scheda, con *da*, *a* e il cestino.
 - **Variatori di sezione** (elementi tracciati: carreggiata, ciclabile, corsia, marciapiede…): per far
   cambiare la larghezza in un tratto. *Aggiungi variatore di sezione*, poi clic sull'elemento dove inizia
   il cambio e dove finisce: tra i due punti la larghezza varia gradualmente e oltre la fine resta quella
   nuova. Nell'elenco ogni variatore mostra la larghezza prima e dopo (es. «V1 6,00 → 7,00 m»): **+** e **−**
   allargano o restringono il tratto in uscita di 10 cm alla volta (non sotto 10 cm), il cestino lo
-  elimina. Per spostare l'inizio o la fine, trascina sulla mappa i pallini sul variatore (bianco = inizio,
+  elimina. Negli elementi con le strisce (carreggiata, corsie…) sotto c'è **Linee di mezzeria da qui** con **−** e
+  **+**: da quel variatore in avanti ci sono una linea in più o in meno. Nel tratto del variatore le linee che restano si
+  spostano per gradi; quelle in più cominciano alla fine del tratto, quelle in meno finiscono al suo inizio.
+  Per spostare l'inizio o la fine, trascina sulla mappa i pallini sul variatore (bianco = inizio,
   arancione = fine). Più variatori si sommano: per esempio un allargamento a metà via e poi un restringimento più
   avanti. Sulla mappa il tratto di passaggio è evidenziato in arancione. La fine può stare anche prima
   dell'inizio: in quel caso il cambio vale verso l'inizio della linea.
@@ -287,7 +320,8 @@ numero) e **Info** (estensione, superficie e larghezze).
   - **doppio clic** sulla linea per inserire un nuovo punto in quel tratto;
   - **Prosegui dall'inizio** / **Prosegui dalla fine**, poi clic sulla mappa per aggiungere punti da
     quel lato (le etichette «inizio» e «fine» indicano i due capi); Esc smette di aggiungere;
-  - **Salva** (o Invio) per chiudere la modifica. I punti verdi sono agganciati a un altro elemento.
+  - un **clic fuori** dalla linea e dall'elemento (senza trascinare), Invio o ✕ chiudono la modifica e si torna
+    all'elemento (non c'è più il pulsante *Salva*: le modifiche valgono subito). I punti verdi sono agganciati a un altro elemento.
   Si usa dall'elemento selezionato e anche in «Aggiungi elemento», dopo aver disegnato la linea e prima
   di premere «Prosegui».
 - **Aggiungi a sinistra / Aggiungi a destra** (in fondo al riquadro, per gli elementi tracciati):
@@ -599,7 +633,8 @@ Mantova con due marciapiedi, pista ciclabile bidirezionale, parcheggio in linea 
 Il fotoinserimento disegna il progetto in prospettiva su una foto reale della via.
 
 **Riquadro Fotoinserimenti** (a sinistra, sotto *Elementi*):
-- **+ Nuovo**: scegli la foto; il fotoinserimento si apre al posto della mappa centrale (la colonna di sinistra
+- **+ Nuovo**: scegli la foto; subito una finestra chiede da che altezza è stata scattata (*a piedi* 1,7 m, *da Street
+  View* 2,5 m, *da una finestra* 6 m: un clic e si prosegue; si cambia poi in *Foto scattata*). Il fotoinserimento si apre al posto della mappa centrale (la colonna di sinistra
   resta) e la foto entra nell'elenco del progetto. **✕ Chiudi**, in alto a sinistra accanto al nome della foto, riporta alla mappa.
 - Ogni riga mostra il nome della foto e lo stato (*da iniziare*, *N punti · fotocamera da calcolare*,
   *fotocamera calcolata*). Clic sulla riga per riaprirlo e continuare a modificarlo; il cestino lo toglie
@@ -611,19 +646,26 @@ Il fotoinserimento disegna il progetto in prospettiva su una foto reale della vi
 - L'elenco si salva nel progetto (`.ciclo`, con il percorso della foto anche relativo alla cartella del
   progetto). Punti, fotocamera, maschera e foto senza auto si salvano da soli accanto alla foto.
 
-Nel fotoinserimento (prende tutta la finestra sotto i menu: la colonna di sinistra si nasconde e torna alla chiusura) i
+Nel fotoinserimento (prende tutta la finestra sotto i menu: la colonna di sinistra e la barra di stato in basso si
+nascondono e tornano alla chiusura) i
 tre passi sono **schede** in alto: *1 · Inserimento punti*, *2 · Verifica allineamenti*, *3 · Fotoinserimento*.
 Sotto le schede c'è la fascia dei comandi del passo: a sinistra quelli della foto, a destra quelli della mappa, al
 centro quelli che valgono per tutto.
 - **Inserimento punti**: a sinistra la foto (16:9), a destra la mappa del progetto, alta come la foto e larga quanto lo
-  spazio che resta. Nella fascia: a sinistra *Foto scattata* (a piedi, da Street View, da una finestra), al centro *Reset*, a destra
-  la rotazione della mappa e la casella *Progetto*. Sotto, un riquadro per ogni punto (P1, P2…) con l'errore in pixel, la
+  spazio che resta. In basso a sinistra, dentro il riquadro della foto, *Foto scattata* (a piedi, da Street View,
+  da una finestra); in basso a destra, dentro la mappa, la rotazione e la casella *Progetto*; all'inizio i due riquadri non sono evidenziati. In basso, al centro, dopo i riquadri
+  dei punti, il pulsante verde «Per calibrare l'immagine sono necessari almeno 3 punti. Procedi inserendo il primo punto»
+  (poi, più piccolo, «Aggiungi punto (1/3)», «(2/3)»…): premuto, si illumina la foto con il titolo «Clicca su un punto della
+  foto», dopo il clic la mappa con «Clicca sul punto corrispondente nel progetto». Dal terzo punto, a destra del
+  pulsante compare **Procedi ›** (passa alla verifica). *Reset* sta all'inizio della riga dei punti. Sotto, un riquadro per ogni punto (P1, P2…) con l'errore in pixel, la
   descrizione, la **quota** (si scrive lì, o con la casetta si prende l'altezza dell'edificio più vicino) e il cestino per
   eliminarlo; clic sul riquadro per evidenziare il punto. I riquadri sono al centro; sotto, su una riga, i dati della
   fotocamera. Il riquadro della foto è 16:9 (una foto con altre proporzioni ci sta dentro, centrata).
-- **Verifica allineamenti**: la foto grande con le linee della mappa; a destra la legenda dei colori e la fotocamera.
+- **Verifica allineamenti**: la foto grande, con cornice verde e il titolo «Correggi i punti che ritieni necessari spostandoli…», con le linee della mappa; a destra la legenda dei colori e la fotocamera. Si trascinano i punti da correggere, poi sotto la foto **Punti corretti, procedi ›** porta al fotoinserimento.
 - **Fotoinserimento**: la foto grande; a destra le impostazioni (resa del progetto, maschere), senza la mappa e senza
-  l'elenco dei punti. In cima alla colonna *Deforma* e *Annulla deformazione*, sotto *Rimuovi auto*; in fondo
+  l'elenco dei punti. La colonna di destra ha la cornice verde e il titolo «Effettua le regolazioni ed esporta
+  l'immagine»; mentre si disegna una maschera il verde passa sulla foto («Disegna un poligono nei punti da nascondere»)
+  e torna sulla colonna appena la maschera è chiusa. In cima alla colonna *Deforma* e *Annulla deformazione*, sotto *Rimuovi auto*; in fondo
   *Esporta immagine…*. **Maschere di cancellazione**: sono sempre visibili sulla foto (azzurre, con il nome M1, M2…).
   *+ Aggiungi maschera cancellazione* ne disegna una nuova (clic sui vertici, doppio clic, Invio o clic sul primo vertice
   per chiuderla). Nell'elenco ogni maschera ha una riga con il cestino; un clic sulla maschera, sulla foto o nell'elenco,
@@ -785,6 +827,14 @@ altre proiezioni di Gauss descritte nel GeoPackage; per gli altri la barra in ba
 si vede; l'occhio aperto o chiuso dice se è acceso: **Gruppi** (i bordi colorati degli elementi dei gruppi; spegnendolo si annulla anche la scelta di un singolo
 gruppo), **Etichette** (i nomi degli elementi e dei fotoinserimenti), **Sezioni** (le linee delle sezioni: quella aperta
 resta visibile; spente, non si selezionano dalla mappa ma dall'elenco) e **Foto ins.** (le icone dei fotoinserimenti).
+**Sconfinamenti**: quando un elemento entra dentro un altro, sulla mappa la parte sovrapposta è rossa e l'elemento che
+sconfina (il più piccolo dei due) ha il bordo rosso. Non contano la carreggiata, la rotatoria e l'intersezione (contengono
+corsie e parcheggi) e gli alberi; i bordi che si toccano o si sovrappongono di pochi centimetri (meno di 20 cm) non sono
+segnalati. Il rosso non compare nelle stampe e nelle esportazioni.
+**Filtra elementi** (icona del filtro) apre l'elenco dei tipi di elemento usati nel progetto, tutti accesi: si spegne
+ogni tipo con il suo flag, oppure *Nascondi tutti* e poi si riaccendono solo quelli voluti (*Mostra tutti* li rimette).
+Il filtro vale finché il progetto resta aperto; con qualche tipo spento il pulsante diventa verde e dice quanti sono
+nascosti. Come per i gruppi nascosti, gli elementi filtrati non entrano nemmeno nelle esportazioni.
 Etichette e fotoinserimenti si accendono anche dal menu *Visualizza*. Quando si apre una sezione i pulsanti salgono sopra
 il suo riquadro.
 

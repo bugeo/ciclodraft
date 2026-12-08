@@ -31,7 +31,7 @@ public partial class Editor
     public (V2 pos, double angle, double lane) MarkingFrame(V2 w, MarkingKind k)
     {
         var e = Project.Shown.Where(x => x.Error == null && x.Polygon.Count >= 3 && x.Mode != ElementMode.Polygon && x.Guide.Count >= 2
-                    && x.Type is ElementType.Carreggiata or ElementType.Corsia or ElementType.CorsiaDoppia or ElementType.Ciclabile or ElementType.CorsiaCiclabile
+                    && x.Type is ElementType.Carreggiata or ElementType.Corsia or ElementType.CorsiaDoppia or ElementType.Ciclabile or ElementType.CiclabileMono or ElementType.CorsiaCiclabile
                     && PL.PointInRing(x.Polygon, w)).OrderBy(x => x.Type == ElementType.Carreggiata ? 1 : 0).ThenBy(x => x.Metrics.Area).FirstOrDefault();
         if (e == null) return (w, Math.PI / 2 - Project.ViewRotation * Math.PI / 180, 3.0);
         var pr = PL.Project(e.Guide, w);
@@ -304,7 +304,9 @@ public partial class Editor
         if (e.Mode == ElementMode.Offset)
         {
             // l'elemento resta dallo stesso lato
-            if (!e.Centered) e.Side = -e.Side;
+            // con un numero dispari di cambi di lato l'elemento alla nuova partenza sta già dall'altra parte
+            if (!e.Centered && (!e.HasSideSwitches || e.SideSwitches.Count % 2 == 0)) e.Side = -e.Side;
+            foreach (var sw in e.SideSwitches) (sw.From, sw.To) = (Lg - sw.To, Lg - sw.From);
             // larghezze lungo la linea
             foreach (var w in e.Profile) w.T = Lg - w.T;
             e.Profile.Reverse();

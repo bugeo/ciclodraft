@@ -29,6 +29,17 @@ public class MapCanvas : Control
     // Vista: centro in metri locali, scala in pixel per metro
     double _cx, _cy, _s = 2;
     Point? _panLast;
+    /// <summary>Dove è cominciato un clic fuori dalla linea in modifica (se si rilascia senza trascinare, si esce).</summary>
+    Point? _exitEditFrom;
+
+    bool OutsideEdited(Editor ed, V2 w)
+    {
+        double tol = Math.Max(Tol * 2, 12 / _s);
+        foreach (var edg in new[] { ed.EditEdge, ed.EditEdge2 })
+            if (edg is { Points.Count: >= 2 } && PL.Project(edg.Points, w).Distance < tol) return false;
+        if (ed.Selected is { Polygon.Count: >= 3 } se && PL.PointInRing(se.Polygon, w)) return false;
+        return true;
+    }
     int _dragKey = -1; bool _keyMoved;
     (int i, int sign)? _dragHandle;
     bool _dragging;
@@ -163,7 +174,8 @@ public class MapCanvas : Control
     static readonly IBrush Range = B("#FF7A00", 170);
     static readonly IBrush SelBrush = B("#1565C0");
     static readonly IBrush MultiFill = B("#1565C0", 64);
-    static readonly IBrush AreaFill = B("#2FCB79", 85);
+    static readonly IBrush OverlapFill = B("#E53935", 150), OverlapLine = B("#FF1744");
+    static readonly IBrush AreaFill = B("#00E676", 85);
     static readonly IBrush AreaStroke = B("#1E9E5A");
     static readonly IBrush SnapBrush = B("#D81B60");
     static readonly IBrush TextBrush = B("#1E2833");
@@ -174,7 +186,7 @@ public class MapCanvas : Control
     public static (IBrush fill, IBrush stroke) Colors(ElementType t, byte alpha = 215) => t switch
     {
         ElementType.Marciapiede => (B("#BBA781", alpha), B("#7D6C4C")),
-        ElementType.Ciclabile => (B("#D6603F", alpha), B("#94381F")),
+        ElementType.Ciclabile or ElementType.CiclabileMono => (B("#D6603F", alpha), B("#94381F")),
         ElementType.Carreggiata => (B("#6B7280", alpha), B("#3F4550")),
         ElementType.Corsia => (B("#93A3B8", alpha), B("#56667A")),
         ElementType.Parcheggio => (B("#6E9BC9", alpha), B("#3C6A98")),
@@ -185,6 +197,7 @@ public class MapCanvas : Control
         ElementType.Separatore => (B("#F2C318", alpha), B("#A78300")),
         ElementType.SostaBus => (B("#8C7BB8", alpha), B("#5B4A86")),
         ElementType.Albero or ElementType.FilareAlberi => (B("#4E8A3A", alpha), B("#2F5A22")),
+        ElementType.Arbusto => (B("#8DBF5A", alpha), B("#4E7A2C")),
         ElementType.Rotatoria => (B("#6B7280", alpha), B("#3F4550")),
         ElementType.Intersezione => (B("#93A3B8", alpha), B("#56667A")),   // come la corsia
         ElementType.CorsiaCiclabile => (B("#E8906F", alpha), B("#B0553A")),
@@ -195,10 +208,10 @@ public class MapCanvas : Control
 
     public static string Hex(ElementType t) => t switch
     {
-        ElementType.Marciapiede => "#BBA781", ElementType.Ciclabile => "#D6603F", ElementType.Carreggiata => "#6B7280",
+        ElementType.Marciapiede => "#BBA781", ElementType.Ciclabile or ElementType.CiclabileMono => "#D6603F", ElementType.Carreggiata => "#6B7280",
         ElementType.Corsia => "#93A3B8", ElementType.Parcheggio => "#6E9BC9", ElementType.ParcheggioPettine => "#5A86BF", ElementType.ParcheggioLisca => "#86AED8", ElementType.Aiuola => "#86B068",
         ElementType.Separatore => "#F2C318", ElementType.CorsiaCiclabile => "#E8906F", ElementType.CorsiaDoppia => "#7D8696", ElementType.Indefinito => "#C9C2D6", ElementType.Ciclopedonale => "#C99A7C", ElementType.SostaBus => "#8C7BB8",
-        ElementType.Albero or ElementType.FilareAlberi => "#4E8A3A", ElementType.Rotatoria => "#6B7280", ElementType.Intersezione => "#93A3B8", _ => "#999999"
+        ElementType.Albero or ElementType.FilareAlberi => "#4E8A3A", ElementType.Arbusto => "#8DBF5A", ElementType.Rotatoria => "#6B7280", ElementType.Intersezione => "#93A3B8", _ => "#999999"
     };
 
     StreamGeometry? _gBuild, _gSide, _gOther;
@@ -353,7 +366,7 @@ public class MapCanvas : Control
         if (d == null) return;
         _gBuild = Geo(d.RingsWithRole(LayerRole.Muri).Where(x => x.layer.Visible).Select(x => x.ring), true);
         _gSide = Geo(d.RingsWithRole(LayerRole.Marciapiedi).Where(x => x.layer.Visible).Select(x => x.ring), true);
-        _gOther = Geo(d.RingsWithRole(LayerRole.Sfondo, LayerRole.Edifici3D).Where(x => x.layer.Visible).Select(x => x.ring), false);
+        _gOther = Geo(d.RingsWithRole(LayerRole.Sfondo, LayerRole.Edifici3D, LayerRole.Recinzioni).Where(x => x.layer.Visible).Select(x => x.ring), false);
     }
 
     static StreamGeometry Geo(IEnumerable<Ring> rings, bool fill)
@@ -455,8 +468,8 @@ public class MapCanvas : Control
         }
         if (!Print && ed.Mode == Mode.PlacePoint && !ed.PickingJunction && (ed.Snap?.P ?? ed.Mouse) is { } pm)
         {
-            if (ed.PointType == ElementType.Albero)
-                ctx.DrawGeometry(B("#4E8A3A", 90), P(B("#2F5A22"), 1, new DashStyle(new double[] { 3, 3 }, 0)), Line(Circle(pm, Element.DefaultWidth(ElementType.Albero) / 2, 28), true, true));
+            if (ed.PointType is ElementType.Albero or ElementType.Arbusto)
+                ctx.DrawGeometry(B(Hex(ed.PointType), 90), P(B("#2F5A22"), 1, new DashStyle(new double[] { 3, 3 }, 0)), Line(Circle(pm, Element.DefaultWidth(ed.PointType) / 2, 28), true, true));
             else
             {
                 var c = ed.PointCenter ?? pm;
@@ -489,11 +502,11 @@ public class MapCanvas : Control
             }
             if (_hoverFeature is { } hf)
             {
-                var hl = P(hf.Hidden ? B("#2FCB79") : B("#FFB547"), 2.4);
+                var hl = P(hf.Hidden ? B("#00E676") : B("#FFB547"), 2.4);
                 if (hf.Point is { } hp) ctx.DrawEllipse(null, hl, new Point(hp.X, hp.Y), 1.6, 1.6);
                 else if (hf.Poly is { } hpo) ctx.DrawGeometry(null, hl, Line(hpo.ExteriorRing.Coordinates.Select(c => new V2(c.X, c.Y)).ToList(), true, true));
                 else if (hf.Ring is { } hr) ctx.DrawGeometry(null, hl, Line(hr.Pts, hr.Closed));
-                DrawLabel(ctx, hf.Point ?? (hf.Poly is { } cp ? new V2(cp.Centroid.X, cp.Centroid.Y) : hf.Ring!.Pts[0]), (hf.Hidden ? "Rimetti " : "Nascondi ") + hf.Label, hf.Hidden ? B("#2FCB79") : B("#C77A1A"));
+                DrawLabel(ctx, hf.Point ?? (hf.Poly is { } cp ? new V2(cp.Centroid.X, cp.Centroid.Y) : hf.Ring!.Pts[0]), (hf.Hidden ? "Rimetti " : "Nascondi ") + hf.Label, hf.Hidden ? B("#00E676") : B("#C77A1A"));
             }
         }
         else _hoverFeature = null;
@@ -617,6 +630,17 @@ public class MapCanvas : Control
     {
         double r = Math.Max(0.3, e.Radius);
         if (e.Type == ElementType.FilareAlberi && e.Guide.Count >= 2) ctx.DrawGeometry(null, P(B("#2F5A22", 120), 0.8, new DashStyle(new double[] { 4, 4 }, 0)), Line(e.Guide));
+        if (e.Type == ElementType.Arbusto)
+        {
+            // arbusto: cespuglio a lobi, verde chiaro, senza tronco
+            foreach (var c in e.TreePositions())
+            {
+                var blob = Enumerable.Range(0, 42).Select(i => { double t = i / 42.0 * Math.PI * 2; double rr = r * (0.9 + 0.1 * Math.Cos(7 * t)); return c + new V2(Math.Cos(t) * rr, Math.Sin(t) * rr); }).ToList();
+                ctx.DrawGeometry(B("#8DBF5A"), P(B("#4E7A2C"), 1), Line(blob, true, true));
+                ctx.DrawGeometry(B("#B5D98A", 170), null, Line(Circle(c + new V2(-r * 0.25, r * 0.25), r * 0.4, 16), true, true));
+            }
+            return;
+        }
         foreach (var c in e.TreePositions())
         {
             ctx.DrawGeometry(Crown, P(B("#2F5A22"), 1), Line(Circle(c, r, 28), true, true));
@@ -652,7 +676,7 @@ public class MapCanvas : Control
         double L = PL.Length(line);
         if (L < 3) return;
         double w = Math.Max(0.8, e.Metrics.WMean > 0 ? e.Metrics.WMean : e.Width);
-        double len = Math.Clamp(w * 1.1, 1.4, 4.5), head = len * 0.42, hw = Math.Clamp(w * 0.32, 0.35, 1.3), sw = hw * 0.32;
+        double len = Math.Clamp(w * 0.8, 1.1, 3.4), head = len * 0.42, hw = Math.Clamp(w * 0.24, 0.27, 0.95), sw = hw * 0.32;
         len = Math.Min(len, L * 0.8);
         int n = Math.Max(1, (int)Math.Round(L / 15));
         var pen = P(OneWayEdge, 1);
@@ -663,6 +687,38 @@ public class MapCanvas : Control
             var tail = c - t * (len / 2); var tip = c + t * (len / 2); var neck = tip - t * head;
             var shape = new List<V2> { tail + nn * sw, neck + nn * sw, neck + nn * hw, tip, neck - nn * hw, neck - nn * sw, tail - nn * sw };
             ctx.DrawGeometry(OneWayFill, pen, Line(shape, true, true));
+        }
+    }
+
+    static readonly IBrush BikeArrow = B("#FFD21F");
+    /// <summary>
+    /// Pista ciclabile: piccole frecce gialle per il verso di marcia, ogni 15 m. Bidirezionale: una per corsia, in versi
+    /// opposti (si tiene la destra); monodirezionale: una al centro, dall'inizio alla fine della linea.
+    /// </summary>
+    void DrawBikeArrows(DrawingContext ctx, Element e)
+    {
+        if (e.Inner.Count < 2 || e.Outer.Count < 2) return;
+        double L = PL.Length(e.Inner);
+        if (L < 3) return;
+        int n = Math.Max(1, (int)Math.Round(L / 15));
+        double len = 1.1, head = 0.45, hw = 0.32, sw = 0.1;
+        var pen = P(B("#8A6A00"), 0.8);
+        void Arrow(V2 c, V2 t)
+        {
+            var nn = t.LeftNormal;
+            var tail = c - t * (len / 2); var tip = c + t * (len / 2); var neck = tip - t * head;
+            ctx.DrawGeometry(BikeArrow, pen, Line(new List<V2> { tail + nn * sw, neck + nn * sw, neck + nn * hw, tip, neck - nn * hw, neck - nn * sw, tail - nn * sw }, true, true));
+        }
+        for (int k = 0; k < n; k++)
+        {
+            double sm = L * (k + 0.5) / n;
+            var a = PL.PointAt(e.Inner, sm); var b = PL.Project(e.Outer, a).Point;
+            var t = PL.TangentAt(e.Inner, sm);
+            if (e.Type == ElementType.CiclabileMono) { Arrow((a + b) * 0.5, t); continue; }
+            // la corsia a destra del verso t va in quel verso, l'altra al contrario
+            bool outerLeft = V2.Dot(b - a, t.LeftNormal) > 0;
+            var right = a + (b - a) * (outerLeft ? 0.25 : 0.75); var left = a + (b - a) * (outerLeft ? 0.75 : 0.25);
+            Arrow(right - t * 1.5, t); Arrow(left + t * 1.5, t * -1);
         }
     }
 
@@ -712,7 +768,14 @@ public class MapCanvas : Control
                 if (e.Polygon.Count < 3) continue;
                 if (e.IsTree) { DrawTrees(ctx, e); continue; }
                 var (f, s) = Colors(e.Type);
-                ctx.DrawGeometry(f, P(s, 1), Line(e.Polygon, true, true));
+                // parcheggi: blu solo sugli stalli interi; lo spezzone che non è un posto auto resta trasparente
+                if (e.HasStalls && e.FullStallsArea() is { Count: >= 3 } sa)
+                {
+                    ctx.DrawGeometry(f, null, Line(sa, true, true));
+                    ctx.DrawGeometry(null, P(s, 1), Line(e.Polygon, true, true));
+                }
+                else if (e.HasStalls) ctx.DrawGeometry(null, P(s, 1), Line(e.Polygon, true, true));
+                else ctx.DrawGeometry(f, P(s, 1), Line(e.Polygon, true, true));
                 // aiuola: gli alberi dei livelli di base che ci stanno dentro restano visibili
                 if (e.Type == ElementType.Aiuola && e.KeepTrees && ed.Data is { } tdd)
                 {
@@ -733,7 +796,7 @@ public class MapCanvas : Control
                 foreach (var dl in e.DividerLines())
                 {
                     if (dl.Count < 2) continue;
-                    bool bk = e.Type is ElementType.Ciclabile or ElementType.CorsiaCiclabile;
+                    bool bk = e.Type is ElementType.Ciclabile or ElementType.CiclabileMono or ElementType.CorsiaCiclabile;
                     // trattini in metri veri (i trattini di Avalonia sono multipli dello spessore della penna), almeno 3 px
                     double th = 0.9 / _s, dmin = 3 / 0.9;
                     var dash = e.DividerStyle == DividerStyle.Tratteggiata
@@ -749,7 +812,10 @@ public class MapCanvas : Control
 
             // senso unico: frecce lungo la carreggiata
             foreach (var e in ed.Project.Shown)
+            {
                 if (e.IsOneWay && e.Error == null) DrawOneWay(ctx, e);
+                if (e.IsBikeLane && e.Error == null && e.Mode != ElementMode.Polygon) DrawBikeArrows(ctx, e);
+            }
             // segnaletica orizzontale
             foreach (var m in ed.Project.Markings)
             {
@@ -800,6 +866,17 @@ public class MapCanvas : Control
             foreach (var e in ed.Project.Shown)
                 if (e.Group != 0 && e.Polygon.Count >= 3 && (only == 0 || e.Group == only) && ed.FindGroup(e.Group) is { } grp)
                     ctx.DrawGeometry(null, P(GroupBrush(grp.Color), only != 0 ? 4 : 2.6), Line(e.Polygon, true));
+
+            // sconfinamenti: dove un elemento entra dentro un altro, in rosso (non nelle stampe)
+            // l'elemento che sconfina (il più piccolo della coppia) ha il bordo rosso
+            if (!Print)
+            {
+                foreach (var el in ed.Project.OverlapPairs.Select(q => q.A.Metrics.Area <= q.B.Metrics.Area ? q.A : q.B).Distinct())
+                    ctx.DrawGeometry(null, P(OverlapLine, 2.6), Line(el.Polygon, true));
+                foreach (var ov in ed.Project.Overlaps)
+                    ctx.DrawGeometry(OverlapFill, P(OverlapLine, 1.6), Line(ov, true, true));
+            }
+
 
             if (!Print && ed.Preview is { Error: null, Polygon.Count: >= 3 } pv)
             {
@@ -1045,8 +1122,8 @@ public class MapCanvas : Control
         new(s, Ci, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, FontStyle.Normal, bold ? FontWeight.SemiBold : FontWeight.Normal), size, brush);
 
     static readonly IBrush CamFill = new SolidColorBrush(Color.Parse("#FF262B33"));
-    static readonly IBrush CamAccent = new SolidColorBrush(Color.Parse("#FF2FCB79"));
-    static readonly IBrush CamCone = new SolidColorBrush(Color.Parse("#402FCB79"));
+    static readonly IBrush CamAccent = new SolidColorBrush(Color.Parse("#FF00E676"));
+    static readonly IBrush CamCone = new SolidColorBrush(Color.Parse("#4000E676"));
     const double CamR = 12;
 
     /// <summary>Fotoinserimenti: un occhio nel punto di ripresa e il cono di vista nella direzione della fotocamera.</summary>
@@ -1161,6 +1238,7 @@ public class MapCanvas : Control
     static readonly IBrush VarFill = new SolidColorBrush(Color.Parse("#40FF8A00"));
 
     /// <summary>Variatori di sezione dell'elemento selezionato (tratto evidenziato, linee di inizio e fine) e scelta di uno nuovo.</summary>
+    static readonly IBrush SwitchBrush = B("#FF8F00");
     void DrawVariators(DrawingContext ctx, Editor ed, Element e)
     {
         var pen = new Pen(VarBrush, 2.4);
@@ -1195,6 +1273,21 @@ public class MapCanvas : Control
                     ctx.DrawEllipse(end ? VarBrush : Brushes.White, new Pen(VarBrush, 2), hp, on ? 6.5 : 5.5, on ? 6.5 : 5.5);
                 }
         }
+        // cambi di lato: il raccordo tra i due trattini, con «⇄» e le progressive
+        var swPen = new Pen(SwitchBrush, 1.8, new DashStyle(new double[] { 3, 2 }, 0));
+        for (int i = 0; i < e.SideSwitches.Count && e.HasSideSwitches; i++)
+        {
+            var sw = e.SideSwitches[i];
+            Cross(sw.From, swPen); Cross(sw.To, swPen);
+            var (_, fb) = ed.CrossLine(e, (sw.From + sw.To) / 2);
+            Label(ctx, ToScreen(fb) + new Vector(8, -8), $"⇄ cambio lato {i + 1}", SwitchBrush);
+        }
+        if (ed.Mode == Mode.PickSwitch && ed.Mouse is { } ms && ed.StationOnSelected(ms) is { } tms)
+        {
+            var (sa, sb) = ed.SwitchSpan(e, tms);
+            Cross(sa, swPen); Cross(sb, swPen);
+            Label(ctx, ToScreen(ed.CrossLine(e, tms).b) + new Vector(8, -8), $"⇄ raccordo {sa:0.00}–{sb:0.00} m", SwitchBrush);
+        }
         if (ed.Mode == Mode.PickVar && ed.Mouse is { } m && ed.StationOnSelected(m) is { } tm)
         {
             if (ed.VarStart is { } t1)
@@ -1227,8 +1320,8 @@ public class MapCanvas : Control
         // «sinistra» e «destra» a metà, appena fuori dall'elemento
         var tm = PL.TangentAt(g, L / 2); var pm = PL.PointAt(g, L / 2);
         var nl = tm.LeftNormal;
-        double wl = e.Centered ? e.WidthAt(L / 2) / 2 : (e.Side > 0 ? e.WidthAt(L / 2) : 0);
-        double wr = e.Centered ? e.WidthAt(L / 2) / 2 : (e.Side < 0 ? e.WidthAt(L / 2) : 0);
+        double wl = e.Centered ? e.WidthAt(L / 2) / 2 : Math.Max(0, e.HiAt(L / 2));
+        double wr = e.Centered ? e.WidthAt(L / 2) / 2 : Math.Max(0, -e.LoAt(L / 2));
         foreach (var (txt, side, w) in new[] { ("sinistra", 1.0, wl), ("destra", -1.0, wr) })
         {
             var sp = ToScreen(pm + nl * (side * w));
@@ -1316,6 +1409,9 @@ public class MapCanvas : Control
             case Mode.PickVar:
                 ed.ClickVar(w);
                 break;
+            case Mode.PickSwitch:
+                ed.ClickSideSwitch(w);
+                break;
             case Mode.PickSection:
                 ed.ClickSection(w, Tol);
                 break;
@@ -1355,6 +1451,8 @@ public class MapCanvas : Control
                 if (ed.EditExtend != 0) { ed.ExtendClick(w, Tol); return; }
                 if (e.ClickCount >= 2 && ed.InsertKeyPoint(w, Tol)) { _dragKey = ed.EditSel; e.Pointer.Capture(this); return; }
                 ed.SelectKeyPoint(-1);
+                // clic fuori dalla linea e dall'elemento (senza trascinare): si torna alla modifica dell'elemento
+                _exitEditFrom = OutsideEdited(ed, w) ? sp : null;
                 _panLast = sp; e.Pointer.Capture(this);
                 break;
             }
@@ -1502,6 +1600,12 @@ public class MapCanvas : Control
     {
         base.OnPointerReleased(e);
         _panLast = null;
+        if (_exitEditFrom is { } xf && _ed is { Mode: Mode.EditLine } ex)
+        {
+            var d = e.GetPosition(this) - xf;
+            if (Math.Abs(d.X) + Math.Abs(d.Y) < 5) ex.FinishEditLine();
+        }
+        _exitEditFrom = null;
         if (_stroke != null && _ed != null)
         {
             var st = _stroke; _stroke = null;
