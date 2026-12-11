@@ -59,6 +59,17 @@ public class EdgeAnchor
     /// <summary>Maniglia della curva: verso il punto successivo è P + H, verso il precedente P − H (metri).</summary>
     public double Hx { get; set; }
     public double Hy { get; set; }
+    /// <summary>
+    /// Interasse: quale nodo della «vertebra» del punto è agganciato all'elemento El (0 = il punto dell'interasse,
+    /// 1 = il nodo sul bordo sinistro, −1 = quello sul bordo destro). Con un nodo di bordo agganciato il punto dell'interasse
+    /// sta a metà larghezza da lui.
+    /// </summary>
+    public int Vs { get; set; }
+    /// <summary>Nodo di bordo agganciato a un punto fisso della mappa (Vs ≠ 0 e nessun elemento): dove sta (metri).</summary>
+    public double Fx { get; set; }
+    public double Fy { get; set; }
+    /// <summary>Il tratto da questo punto al successivo è una curva dolce (a S) tangente al tratto prima e a quello dopo.</summary>
+    public bool SmoothNext { get; set; }
 }
 
 /// <summary>
@@ -156,6 +167,25 @@ public class Element
     public int Side { get; set; } = 1;
     /// <summary>La linea disegnata è l'interasse: l'elemento si estende per metà larghezza da ciascun lato.</summary>
     public bool Centered { get; set; }
+    /// <summary>
+    /// Interasse disegnato da un bordo: da che parte sta il bordo di riferimento (1 sinistro, −1 destro, 0 nessuno).
+    /// Fa da «marciapiede» per gli stalli, la sosta bus e la segnaletica che hanno un lato verso la strada.
+    /// </summary>
+    public int RefSide { get; set; }
+    bool AxisRef => Centered && RefSide != 0 && Inner.Count >= 2 && Outer.Count >= 2;
+    /// <summary>Linea di riferimento per stalli e segnaletica: la guida, o con l'interasse disegnato da un bordo quel bordo.</summary>
+    public List<V2> RefLine => AxisRef ? (RefSide > 0 ? Inner : Outer) : Guide;
+    /// <summary>Lato dell'elemento rispetto alla linea di riferimento (come «Side» per un bordo).</summary>
+    public int RefSign => AxisRef ? -RefSide : Side;
+    /// <summary>Interasse senza bordo di riferimento (metà per parte).</summary>
+    public bool CenteredPlain => Centered && !AxisRef;
+    /// <summary>Larghezza alla progressiva s della linea di riferimento.</summary>
+    public double RefWidthAt(double s)
+    {
+        if (!AxisRef) return WidthAt(s);
+        double lr = PL.Length(RefLine), lg = PL.Length(Guide);
+        return WidthAt(lr > 1e-6 ? Math.Clamp(s * lg / lr, 0, lg) : s);
+    }
     /// <summary>Numero di strisce di mezzeria (dividono l'elemento in parti uguali); -1 = automatico secondo tipo e larghezza.</summary>
     public int Dividers { get; set; } = -1;
     /// <summary>Parcheggio: linee bianche degli stalli di sosta.</summary>
@@ -193,13 +223,13 @@ public class Element
         _ => Math.Max(0.5, StallLength)
     };
     /// <summary>Lisca: di quanto la linea dello stallo avanza dal bordo verso la strada al bordo verso il marciapiede.</summary>
-    double StallSkew(double s) => Type == ElementType.ParcheggioLisca ? WidthAt(s) / Math.Tan(Math.Clamp(StallAngle, 20, 90) * Math.PI / 180) : 0;
+    double StallSkew(double s) => Type == ElementType.ParcheggioLisca ? RefWidthAt(s) / Math.Tan(Math.Clamp(StallAngle, 20, 90) * Math.PI / 180) : 0;
     /// <summary>Pettine e lisca: progressive delle linee trasversali (stalli interi tra una linea e la successiva).</summary>
     List<double> StallLineStations()
     {
         var res = new List<double>();
-        if (Guide.Count < 2) return res;
-        double L = PL.Length(Guide), step = StallStep;
+        if (RefLine.Count < 2) return res;
+        double L = PL.Length(RefLine), step = StallStep;
         for (double s = 0; s + StallSkew(s) <= L + 1e-6; s += step) res.Add(s);
         return res;
     }
@@ -210,8 +240,8 @@ public class Element
     {
         get
         {
-            if (Guide.Count < 2) return 0;
-            double L = PL.Length(Guide), step = StallStep;
+            if (RefLine.Count < 2) return 0;
+            double L = PL.Length(RefLine), step = StallStep;
             if (Type != ElementType.Parcheggio)
             {
                 var st = StallLineStations();
@@ -228,18 +258,18 @@ public class Element
     {
         if (!HasStalls) return null;
         if (_stallArea != null && ReferenceEquals(_stallAreaKey, Polygon)) return _stallArea;
-        double L = PL.Length(Guide);
+        double L = PL.Length(RefLine);
         double a = 0, b;
         if (Type == ElementType.Parcheggio) b = FullStallsLength;
         else { var st = StallLineStations(); if (st.Count < 2) return null; a = st[0]; b = st[^1]; }
         if (b - a < 0.3) return null;
-        V2 Edge(double s, double d) { s = Math.Clamp(s, 0, L); var P = PL.PointAt(Guide, s); var n = PL.TangentAt(Guide, Math.Min(s, L - 0.01)).LeftNormal; return Centered ? P + n * (WidthAt(s) / 2 - d) : P + n * (Side * d); }
+        V2 Edge(double s, double d) { s = Math.Clamp(s, 0, L); var P = PL.PointAt(RefLine, s); var n = PL.TangentAt(RefLine, Math.Min(s, L - 0.01)).LeftNormal; return CenteredPlain ? P + n * (RefWidthAt(s) / 2 - d) : P + n * (RefSign * d); }
         var far = new List<V2>(); var near = new List<V2>();
         int k = Math.Max(2, (int)Math.Ceiling((b - a) / 0.5));
         for (int i = 0; i <= k; i++)
         {
             double s = a + (b - a) * i / k;
-            far.Add(Edge(s, WidthAt(s)));
+            far.Add(Edge(s, RefWidthAt(s)));
             near.Add(Edge(s + StallSkew(s), 0));
         }
         near.Reverse();
@@ -252,21 +282,21 @@ public class Element
     {
         var res = new List<List<V2>>();
         if (!HasStalls) return res;
-        double L = PL.Length(Guide), step = StallStep;
-        var guide = Guide;
+        double L = PL.Length(RefLine), step = StallStep;
+        var guide = RefLine;
         if (Type != ElementType.Parcheggio)
         {
             // pettine e lisca: una linea all'inizio e una alla fine di ogni stallo; con la lisca la linea è inclinata
             // (dal bordo verso la strada avanza verso il marciapiede nel verso della linea)
-            V2 Edge(double s, double d) { s = Math.Clamp(s, 0, L); var P = PL.PointAt(Guide, s); var n = PL.TangentAt(Guide, Math.Min(s, L - 0.01)).LeftNormal; return Centered ? P + n * (WidthAt(s) / 2 - d) : P + n * (Side * d); }
+            V2 Edge(double s, double d) { s = Math.Clamp(s, 0, L); var P = PL.PointAt(RefLine, s); var n = PL.TangentAt(RefLine, Math.Min(s, L - 0.01)).LeftNormal; return CenteredPlain ? P + n * (RefWidthAt(s) / 2 - d) : P + n * (RefSign * d); }
             foreach (var s in StallLineStations())
             {
-                double sk = StallSkew(s), w = WidthAt(s);
-                res.Add(Centered ? new List<V2> { Edge(s, w), Edge(s + sk, 0) } : new List<V2> { Edge(s, w), Edge(s + sk, 0.05) });
+                double sk = StallSkew(s), w = RefWidthAt(s);
+                res.Add(CenteredPlain ? new List<V2> { Edge(s, w), Edge(s + sk, 0) } : new List<V2> { Edge(s, w), Edge(s + sk, 0.05) });
             }
             double Lf = FullStallsLength;
-            var g2 = fullOnly && Lf > 0.5 && Lf < L - 1e-6 ? PL.Sub(Guide, 0, Lf) : Guide;
-            if (!Centered) res.Add(PL.OffsetProfile(g2, _ => 0.06, Side, WidthBreaks, 5));   // fondo degli stalli, verso il marciapiede
+            var g2 = fullOnly && Lf > 0.5 && Lf < L - 1e-6 ? PL.Sub(RefLine, 0, Lf) : RefLine;
+            if (!CenteredPlain) res.Add(PL.OffsetProfile(g2, _ => 0.06, RefSign, WidthBreaks, 5));   // fondo degli stalli, verso il marciapiede
             else res.Add(PL.OffsetProfile(g2, _ => 0.06, 0, WidthBreaks, 5));
             return res;
         }
@@ -274,25 +304,25 @@ public class Element
         {
             double Lf = FullStallsLength;
             if (Lf < step - 1e-6) return res;
-            if (Lf < L - 1e-6) guide = PL.Sub(Guide, 0, Lf);
+            if (Lf < L - 1e-6) guide = PL.Sub(RefLine, 0, Lf);
             L = Lf;
         }
         for (double s = step; fullOnly ? s <= L + 1e-6 : s < L - 0.5; s += step)
         {
             double sc = Math.Min(s, L);
-            var P = PL.PointAt(Guide, sc); var n = PL.TangentAt(Guide, Math.Min(sc, L - 0.01)).LeftNormal; double w = WidthAt(sc);
-            res.Add(Centered ? new List<V2> { P + n * (w / 2), P - n * (w / 2) } : new List<V2> { P + n * (Side * 0.05), P + n * (Side * w) });
+            var P = PL.PointAt(RefLine, sc); var n = PL.TangentAt(RefLine, Math.Min(sc, L - 0.01)).LeftNormal; double w = RefWidthAt(sc);
+            res.Add(CenteredPlain ? new List<V2> { P + n * (w / 2), P - n * (w / 2) } : new List<V2> { P + n * (RefSign * 0.05), P + n * (RefSign * w) });
         }
         // linee continue lungo i due lati lunghi, appena dentro ai bordi
-        if (!Centered)
+        if (!CenteredPlain)
         {
-            res.Add(PL.OffsetProfile(guide, t => Math.Max(0.1, WidthAt(t) - 0.06), Side, WidthBreaks, 5));   // verso la carreggiata
-            res.Add(PL.OffsetProfile(guide, _ => 0.06, Side, WidthBreaks, 5));                               // verso il marciapiede
+            res.Add(PL.OffsetProfile(guide, t => Math.Max(0.1, RefWidthAt(t) - 0.06), RefSign, WidthBreaks, 5));   // verso la carreggiata
+            res.Add(PL.OffsetProfile(guide, _ => 0.06, RefSign, WidthBreaks, 5));                               // verso il marciapiede
         }
         else
         {
-            res.Add(PL.OffsetProfile(guide, t => Math.Max(0.05, WidthAt(t) / 2 - 0.06), 1, WidthBreaks, 5));
-            res.Add(PL.OffsetProfile(guide, t => Math.Max(0.05, WidthAt(t) / 2 - 0.06), -1, WidthBreaks, 5));
+            res.Add(PL.OffsetProfile(guide, t => Math.Max(0.05, RefWidthAt(t) / 2 - 0.06), 1, WidthBreaks, 5));
+            res.Add(PL.OffsetProfile(guide, t => Math.Max(0.05, RefWidthAt(t) / 2 - 0.06), -1, WidthBreaks, 5));
         }
         return res;
     }
@@ -347,7 +377,7 @@ public class Element
         return res;
     }
 
-    public bool HasBusMarkings => Type == ElementType.SostaBus && Mode == ElementMode.Offset && Error == null && Guide.Count >= 2 && PL.Length(Guide) >= 2;
+    public bool HasBusMarkings => Type == ElementType.SostaBus && Mode == ElementMode.Offset && Error == null && RefLine.Count >= 2 && PL.Length(RefLine) >= 2;
 
     /// <summary>
     /// Sosta bus: segnaletica gialla (poligoni da dipingere): striscia continua verso la carreggiata e sulle due testate,
@@ -359,12 +389,12 @@ public class Element
         if (!HasBusMarkings) return res;
         var gf = new NetTopologySuite.Geometries.GeometryFactory();
         const double W = 0.12;
-        double L = PL.Length(Guide);
+        double L = PL.Length(RefLine);
         // posizione trasversale: distanza d dalla linea verso l'elemento (0 = linea, w = bordo esterno)
         V2 At(double s, double d)
         {
-            var P = PL.PointAt(Guide, s); var n = PL.TangentAt(Guide, s).LeftNormal; double w = WidthAt(s);
-            return Centered ? P + n * (w / 2 - d) : P + n * (Side * d);
+            var P = PL.PointAt(RefLine, s); var n = PL.TangentAt(RefLine, s).LeftNormal; double w = RefWidthAt(s);
+            return CenteredPlain ? P + n * (w / 2 - d) : P + n * (RefSign * d);
         }
         void Band(IReadOnlyList<V2> line)
         {
@@ -373,7 +403,7 @@ public class Element
                       .Buffer(W / 2, new NetTopologySuite.Operation.Buffer.BufferParameters { EndCapStyle = NetTopologySuite.Operation.Buffer.EndCapStyle.Flat, JoinStyle = NetTopologySuite.Operation.Buffer.JoinStyle.Mitre });
             for (int i = 0; i < g.NumGeometries; i++) if (g.GetGeometryN(i) is NetTopologySuite.Geometries.Polygon p && p.Area > 1e-4) res.Add(p);
         }
-        double Wd(double s) => Centered ? WidthAt(s) : WidthAt(s);
+        double Wd(double s) => CenteredPlain ? RefWidthAt(s) : RefWidthAt(s);
         // striscia continua verso la carreggiata (bordo esterno; con l'interasse il lato destro)
         var edge = new List<V2>();
         for (double s = 0; ; s = Math.Min(L, s + 0.5)) { edge.Add(At(s, Wd(s) - W / 2)); if (s >= L) break; }
@@ -399,7 +429,7 @@ public class Element
         {
             double k = Math.Min(1, free / total); LW *= k; Gap *= k; total *= k;
             double dc = 0.15 + free / 2;                       // centro della scritta, distanza dalla linea
-            var C = At(L / 2, dc); var t = PL.TangentAt(Guide, L / 2); var nl = t.LeftNormal;
+            var C = At(L / 2, dc); var t = PL.TangentAt(RefLine, L / 2); var nl = t.LeftNormal;
             double x0 = -H / 2;
             NetTopologySuite.Geometries.Geometry? g = null;
             const string word = "BUS";
@@ -582,6 +612,17 @@ public class Element
         return v >= 0 ? (lo, hi) : (hi, lo);
     }
 
+    /// <summary>Interasse: progressiva sulla guida del punto p, direzione della vertebra (bisettrice delle normali) e allungamento sullo spigolo.</summary>
+    public (double t, V2 m, double k) Miter(V2 p)
+    {
+        double L = PL.Length(Guide), t = PL.Project(Guide, p).Station;
+        var n1 = PL.TangentAt(Guide, Math.Max(0, t - 0.02)).LeftNormal;
+        var n2 = PL.TangentAt(Guide, Math.Min(L, t + 0.02)).LeftNormal;
+        var m = n1 + n2; m = m.Len < 1e-6 ? n1 : m * (1 / m.Len);
+        double c = V2.Dot(m, n1);
+        return (t, m, c < 0.34 ? 3 : 1 / c);
+    }
+
     public double WidthAt(double t)
     {
         double w = BaseWidthAt(t);
@@ -589,7 +630,7 @@ public class Element
         return Math.Max(0.05, w);
     }
 
-    double BaseWidthAt(double t)
+    public double BaseWidthAt(double t)
     {
         if (Profile.Count == 0) return Width;
         if (t <= Profile[0].T) return Profile[0].W;
@@ -839,7 +880,9 @@ public class Project
         // i bordi agganciati agli elementi seguono le loro modifiche, e gli elementi agganciati a quei bordi si ricalcolano
         for (int pass = 0; pass < 4; pass++)
         {
-            foreach (var e in Elements) Build(e);
+            // le intersezioni dopo gli altri: leggono le testate delle corsie già ricalcolate
+            foreach (var e in Elements) if (!e.IsJunction) Build(e);
+            foreach (var e in Elements) if (e.IsJunction) Build(e);
             if (!UpdateLinkedEdges()) break;
         }
         // filare: la superficie è quella delle chiome
@@ -1006,6 +1049,29 @@ public class Project
         return res;
     }
 
+    /// <summary>
+    /// Tratto curvo dolce dal punto i−1 al punto i: parte nella direzione del tratto precedente e arriva in quella del
+    /// tratto successivo (così la giunzione delle due vertebre non ha spigoli); i tratti prima e dopo restano come sono.
+    /// Senza punti punti prima o dopo, da quella parte la direzione è quella della corda.
+    /// </summary>
+    static IEnumerable<V2> SmoothSeg(List<EdgeAnchor> an, int i, V2 p0, V2 p3)
+    {
+        var chord = p3 - p0; double d = chord.Len;
+        if (d < 1e-6) yield break;
+        var c = chord * (1 / d);
+        V2 t0 = c, t1 = c;
+        if (i >= 2) { var v = p0 - new V2(an[i - 2].X, an[i - 2].Y); if (v.Len > 1e-6) t0 = v * (1 / v.Len); }
+        if (i + 1 < an.Count) { var v = new V2(an[i + 1].X, an[i + 1].Y) - p3; if (v.Len > 1e-6) t1 = v * (1 / v.Len); }
+        double h = d * 0.38;
+        var p1 = p0 + t0 * h; var p2 = p3 - t1 * h;
+        const int K = 24;
+        for (int k = 1; k < K; k++)
+        {
+            double t = k / (double)K, u = 1 - t;
+            yield return p0 * (u * u * u) + p1 * (3 * u * u * t) + p2 * (3 * u * t * t) + p3 * (t * t * t);
+        }
+    }
+
     /// <summary>Tratto di Bézier cubica da a a b (senza il punto di partenza; con quello d'arrivo se addEnd).</summary>
     static IEnumerable<V2> BezierSeg(EdgeAnchor a, EdgeAnchor b, bool addEnd)
     {
@@ -1028,32 +1094,60 @@ public class Project
         {
             if (edge.Anchors is not { Count: >= 2 } an) continue;
             var pts = new List<V2>();
-            V2? prev = null;
+            V2? prev = null; V2? prevSide = null;
+            var ownC = edge.Owner >= 0 && Find(edge.Owner) is { Mode: ElementMode.Offset, Centered: true } oc && oc.Guide.Count >= 2 ? oc : null;
             for (int i = 0; i < an.Count; i++)
             {
                 var a = an[i];
                 var el = a.El >= 0 ? Find(a.El) : null;
                 var p = el != null && AnchorPoint(el, a.S, a.Sd) is { } q ? q : new V2(a.X, a.Y);
+                V2? side = a.Vs != 0 ? (el == null ? new V2(a.Fx, a.Fy) : p) : null;
+                // vertebra agganciata con un nodo di bordo: il punto dell'interasse sta a metà larghezza dal nodo
+                if (a.Vs != 0 && edge.Owner >= 0 && Find(edge.Owner) is { Mode: ElementMode.Offset, Centered: true } own && own.Guide.Count >= 2)
+                {
+                    if (el == null) p = new V2(a.Fx, a.Fy);   // agganciato alla mappa: il nodo resta lì
+                    var (vt, vm, vk) = own.Miter(new V2(a.X, a.Y));
+                    p -= vm * (a.Vs * own.WidthAt(vt) / 2 * vk);
+                }
                 a.X = p.X; a.Y = p.Y;
                 if (i > 0 && (an[i - 1].Curve || a.Curve) && !an[i - 1].Follow)
                 {
                     // tratto curvo (Bézier) verso un punto in curva o da un punto in curva
                     pts.AddRange(BezierSeg(an[i - 1], a, false));
                 }
-                else if (i > 0 && an[i - 1] is { Follow: true } pa && pa.El == a.El && el is { Error: null } && prev is { } pp)
+                else if (i > 0 && an[i - 1].SmoothNext && prev is { } sp0)
+                    pts.AddRange(SmoothSeg(an, i, sp0, p));
+                else if (i > 0 && ownC != null && an[i - 1] is { Follow: true } fa && fa.Vs != 0 && fa.Vs == a.Vs && fa.El == a.El && fa.Sd == a.Sd
+                         && el is { Error: null } && prevSide is { } q0 && side is { } q1)
+                {
+                    // «segui»: tra due nodi di bordo agganciati allo stesso bordo, il bordo dell'elemento segue quello dell'altro
+                    // (spigoli e curve compresi); l'interasse sta a metà larghezza, verso l'interno
+                    var path = new List<V2> { q0 }; path.AddRange(OuterPath(el, q0, q1, a.Sd)); path.Add(q1);
+                    path = PL.Dedup(path);
+                    if (path.Count > 2)
+                    {
+                        double w0 = ownC.WidthAt(ownC.Miter(new V2(an[i - 1].X, an[i - 1].Y)).t) / 2, w1 = ownC.WidthAt(ownC.Miter(new V2(a.X, a.Y)).t) / 2;
+                        double Lp = PL.Length(path);
+                        var ax = PL.OffsetProfile(path, s => w0 + (w1 - w0) * (Lp > 1e-9 ? s / Lp : 0), -a.Vs, Array.Empty<double>(), Math.Max(5, 4 * Math.Max(w0, w1)));
+                        if (ax.Count > 2) pts.AddRange(ax.Skip(1).Take(ax.Count - 2));
+                    }
+                }
+                else if (i > 0 && an[i - 1] is { Follow: true, Vs: 0 } pa && pa.El == a.El && a.Vs == 0 && el is { Error: null } && prev is { } pp)
                     pts.AddRange(OuterPath(el, pp, p, a.Sd));
                 else if (i > 0 && prev is { } pp2)
                 {
                     // tratto dritto verso il punto successivo: se allargando l'elemento lo spigolo è cresciuto e il
                     // tratto lo taglierebbe, il bordo gira attorno allo spigolo seguendo il contorno
-                    var from = an[i - 1].El >= 0 ? Find(an[i - 1].El) : null;
+                    // (le vertebre agganciate con un nodo di bordo vanno dritte: il giro attorno vale per i punti dell'interasse)
+                    bool vert = an[i - 1].Vs != 0 || a.Vs != 0;
+                    var from = an[i - 1].El >= 0 && !vert ? Find(an[i - 1].El) : null;
                     var wrapA = WrapAround(from, pp2, p, an[i - 1].Sd);
                     var startB = wrapA.Count > 0 ? wrapA[^1] : pp2;
-                    var wrapB = WrapAround(el, p, startB, a.Sd);
+                    var wrapB = WrapAround(vert ? null : el, p, startB, a.Sd);
                     wrapB.Reverse();
                     pts.AddRange(wrapA); pts.AddRange(wrapB);
                 }
-                pts.Add(p); prev = p;
+                pts.Add(p); prev = p; prevSide = side;
             }
             // poligono: tratto di chiusura curvo
             if (an.Count >= 3 && (an[^1].Curve || an[0].Curve) && !an[^1].Follow && edge.Owner >= 0 && Find(edge.Owner) is { Mode: ElementMode.Polygon })
@@ -1065,6 +1159,37 @@ public class Project
             }
         }
         return changed;
+    }
+
+    /// <summary>
+    /// Interasse con le larghezze sulle vertebre: per ogni vertice della linea il nodo sinistro e quello destro sulla
+    /// bisettrice (a metà larghezza, allungata sullo spigolo); tra un vertice e l'altro i bordi sono dritti. Nei punti del
+    /// profilo e dei variatori che cadono dentro un tratto si aggiunge un vertice dei bordi (lì cambia la pendenza).
+    /// </summary>
+    static (List<V2> left, List<V2> right) VertebraSides(Element e, List<V2> guide)
+    {
+        double L = PL.Length(guide);
+        var vs = new List<double>(); double acc = 0; vs.Add(0);
+        for (int i = 1; i < guide.Count; i++) { acc += V2.Dist(guide[i - 1], guide[i]); vs.Add(acc); }
+        var extra = e.Profile.Select(p => p.T).Concat(e.WidthBreaks).Where(t => t > 0.01 && t < L - 0.01 && vs.All(v => Math.Abs(v - t) > 0.01));
+        var st = vs.Select(v => (t: v, vertex: true)).Concat(extra.Distinct().Select(t => (t, vertex: false))).OrderBy(x => x.t).ToList();
+        var left = new List<V2>(); var right = new List<V2>();
+        foreach (var (t, vertex) in st)
+        {
+            var g = PL.PointAt(guide, t);
+            V2 m; double k = 1;
+            if (vertex)
+            {
+                var n1 = PL.TangentAt(guide, Math.Max(0, t - 0.02)).LeftNormal;
+                var n2 = PL.TangentAt(guide, Math.Min(L, t + 0.02)).LeftNormal;
+                m = n1 + n2; m = m.Len < 1e-6 ? n1 : m * (1 / m.Len);
+                double c = V2.Dot(m, n1); k = c < 0.34 ? 3 : 1 / c;
+            }
+            else m = PL.TangentAt(guide, t).LeftNormal;
+            double hw = e.WidthAt(t) / 2 * k;
+            left.Add(g + m * hw); right.Add(g - m * hw);
+        }
+        return (PL.Dedup(left), PL.Dedup(right));
     }
 
     public void Build(Element e)
@@ -1141,9 +1266,18 @@ public class Project
             else
             {
             double maxLoop = Math.Max(5, 2 * e.MaxProfileWidth);
+            if (e.Profile.Count > 0)
+            {
+                // larghezze sulle vertebre: i bordi passano esattamente per i nodi delle vertebre, con tratti dritti tra l'una e l'altra
+                var (left, right) = VertebraSides(e, guide);
+                e.Inner = left; e.Guide = guide; e.Outer = right;
+            }
+            else
+            {
             var left = PL.OffsetProfile(guide, t => e.WidthAt(t) / 2, 1, e.WidthBreaks, maxLoop);
             var right = PL.OffsetProfile(guide, t => e.WidthAt(t) / 2, -1, e.WidthBreaks, maxLoop);
             e.Inner = left; e.Guide = guide; e.Outer = right;
+            }
             }
         }
         else if (e.Mode == ElementMode.Offset && e.HasSideSwitches)

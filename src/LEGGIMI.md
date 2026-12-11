@@ -133,11 +133,24 @@ e gli strumenti penna e testo.
      bene (per esempio le parti racchiudono un vuoto) il pulsante resta verde e al clic un avviso spiega il motivo. Esc o ✕ annullano.
    - **Disegna tracciato**: l'elemento si sviluppa lungo una linea. Compaiono tre pulsanti; un clic su uno di loro
      vale subito e il disegno parte:
-     - **Un bordo** (`| ▢`): l'elemento sta da un lato della linea (es. un marciapiede lungo i muri, una ciclabile lungo
-       un marciapiede). L'elemento va **a destra** della linea (nel verso in cui l'hai disegnata); se a destra
-       c'è già qualcosa (edifici o altri elementi; la carreggiata non conta) e a sinistra no, va a sinistra. Lungo il
-       bordo di una carreggiata decide il tipo: parcheggi, corsie, corsie ciclabili e strisce gialle vanno dentro la
-       carreggiata; marciapiedi, piste ciclabili, aiuole e ciclopedonali fuori. *Inverti lato* se serve.
+     - **Disegno continuo**: con qualsiasi tracciato (bordo sinistro, bordo destro o interasse), appena metti il **secondo
+       punto** l'elemento è già disegnato per intero, con l'interasse e le vertebre, e si prosegue dall'ultima vertebra. I suoi
+       tre nodi (interasse, bordo sinistro, bordo destro) restano sempre attivi, cerchiati in arancione: quello da cui stai
+       proseguendo è pieno. Ogni clic sulla mappa aggiunge un punto di quella linea; un clic su un altro dei tre nodi cambia
+       la linea da cui prosegui (per esempio parti dal bordo destro e continui dal sinistro). Doppio clic (anche sul punto
+       centrale dell'ultima vertebra), Invio, Esc o il pulsante verde **Fine tracciato** per finire. Lo stato della finestra
+       è *disegno tracciato* (senza pulsanti di contesto in alto); in *Modifica la linea* è *modifica linea*.
+     - **Bordo sinistro** / **Bordo destro**: disegni uno dei due bordi dell'elemento (es. un marciapiede lungo i muri,
+       una ciclabile lungo un marciapiede). Sinistro e destro sono nel verso in cui disegni: col bordo sinistro l'elemento
+       sta alla destra della linea, col bordo destro alla sinistra. **Finito il disegno l'elemento diventa sempre un
+       tracciato su interasse**: la linea passa a metà dell'elemento e il bordo disegnato resta il **bordo di
+       riferimento**. Ogni vertebra è agganciata col nodo che sta sul bordo disegnato (rosso): se quel punto è sul
+       contorno di un altro elemento lo segue, altrimenti resta fermo dov'è. Così cambiando la larghezza il bordo
+       disegnato non si sposta. Il bordo di riferimento fa anche da «lato marciapiede» per gli stalli dei parcheggi, la
+       sosta bus, la striscia delle corsie ciclabili e il cordolo. Anche *Aggiungi a sinistra / a destra* crea un tracciato su interasse, agganciato al
+       contorno dell'elemento di partenza. Aprendo un progetto fatto prima, i suoi tracciati a un
+       bordo diventano da soli tracciati su interasse (possono spostarsi di qualche centimetro; i vecchi cambi di lato
+       si perdono).
      - **Due bordi** (`| ▢ |`): l'elemento sta tra due linee che disegni tu: prima la **linea di demarcazione a destra**, poi
        quella **a sinistra** (ciascuna con clic per ogni punto, doppio clic o Invio per finire; possono agganciarsi agli
        elementi già disegnati, con *Aggancia* e *Segui il contorno*, oppure essere libere). Finita la seconda linea
@@ -146,14 +159,42 @@ e gli strumenti penna e testo.
        (o *Modifica le linee* nel suo riquadro) mostra i punti di tutte e due; si lavora sulla linea di cui tocchi un punto
        (quella attiva è continua, l'altra tratteggiata); un clic fuori dalle linee (o Invio, o ✕) chiude la modifica di entrambe. Esc durante il disegno annulla tutte e due.
      - **Interasse** (`▢|▢`): l'elemento sta metà per parte (es. carreggiata).
+       In *Modifica la linea* ogni punto dell'interasse ha una **vertebra**: il punto stesso e **due nodi sui bordi**
+       (rombi), uno per lato, collegati da un tratteggio. Si modella il tracciato trascinando i tre nodi:
+       - il punto dell'interasse o un nodo di bordo, col tasto sinistro: la vertebra si sposta tutta e la sua **larghezza
+         resta fissa**;
+       - un nodo di bordo con **Ctrl** premuto (⌘ sul Mac): cambia la larghezza in quel punto; quel bordo si sposta, l'altro
+         resta fermo e l'interasse va a metà (tra un punto e l'altro la larghezza varia gradualmente).
+       Ogni vertebra ha **un solo nodo di aggancio**: all'inizio è il punto dell'interasse. Se un nodo di bordo, trascinato,
+       si aggancia al contorno di un elemento o a una linea della mappa (muro, marciapiede esistente…), diventa lui il nodo di aggancio (il nodo agganciato è rosso dentro, gli altri
+       bianchi): quando quell'elemento cambia, il
+       bordo lo segue e la vertebra si sposta con la sua larghezza; se è agganciato alla mappa resta lì anche cambiando la
+       larghezza. Le larghezze restano attaccate ai loro punti;
+       *Larghezza* nella scheda *Disegna* allarga o restringe tutti i punti insieme. Il tasto destro sposta la mappa.
+       Tra una vertebra e l'altra i bordi sono dritti e passano esattamente per i nodi.
+       **Segui il bordo (calamita)**: quando due vertebre consecutive hanno i nodi dello stesso lato agganciati allo
+       stesso bordo di un altro elemento, tra loro il bordo **segue quello dell'altro elemento** (spigoli e curve compresi)
+       e lo segue anche se l'altro cambia forma o larghezza. A metà di quel tratto c'è l'icona della **calamita barrata**:
+       un clic e il tratto si sgancia (diventa dritto tra le due vertebre, che restano agganciate); sul tratto sganciato
+       compare la **calamita**, che lo fa seguire di nuovo. Le icone si vedono in *Modifica linea* e in *Disegno
+       tracciato*. *Aggiungi a sinistra / a destra* crea un elemento con due sole vertebre, ai capi, che segue tutto il
+       bordo dell'elemento di partenza.
+       **Doppio clic**: sull'interasse aggiunge lì un punto, cioè una nuova vertebra. Dentro l'elemento, tra due vertebre
+       ma non sulla linea né sui nodi, rende quel tratto una **curva dolce** che parte nella direzione del tratto prima e
+       arriva in quella del tratto dopo: la giunzione non ha più spigoli, i tratti prima e dopo restano dritti. Un altro
+       doppio clic dentro lo stesso tratto lo rifà dritto.
 
      **Trasforma in**: nel riquadro dell'elemento (scheda *Disegna*) un tracciato si trasforma da una modalità all'altra:
-     da un bordo a due bordi e viceversa, da interasse a un bordo o a due bordi. L'elemento resta dov'è: passando a
+     da un bordo a due bordi e viceversa, da interasse a un bordo o a due bordi, e da un bordo o da due bordi a
+     **Interasse** (la nuova linea passa a metà dell'elemento, che resta dov'è; se la larghezza non è costante ogni punto
+     della linea, cioè ogni vertebra, prende la larghezza che l'elemento aveva lì; gli elementi agganciati ai lati restano
+     agganciati). Con quattro pulsanti la riga va su due righe. L'elemento resta dov'è: passando a
      due bordi il bordo esterno diventa la seconda linea, da modificare a parte; passando a un bordo la larghezza
      diventa costante (la distanza media di prima), e il lato è quello in cui stava l'elemento. Il bordo interno
      resta quello di prima, così gli elementi agganciati non si spostano. Si annulla con Ctrl+Z.
      Da due bordi i pulsanti sono due: **1 bordo dx** tiene la linea di destra, **1 bordo sx** quella di sinistra
      (destra e sinistra nel verso della linea); l'altra linea si toglie.
+     Nella stessa riga c'è **Poligono** (vedi più avanti). Le scritte dei pulsanti vanno a capo quando non ci stanno.
      I riempimenti fatti con le versioni precedenti si aprono e funzionano come prima, e si trasformano anche loro.
 
    Il poligono si comincia a disegnare subito; per il tracciato il disegno parte con il clic su Un bordo,
@@ -285,16 +326,6 @@ numero) e **Info** (estensione, superficie e larghezze).
 - **Opzioni → Altezza** (marciapiede, aiuola e ciclopedonale): quota del piano sopra la strada, 0,15 m se non indicata.
   Vale nel modello 3D, nel fotoinserimento e nel disegno delle sezioni.
 - **Larghezza**: pulsanti −0,5 / −0,1 / +0,1 / +0,5, il campo numerico, oppure i tasti + e −.
-- **Inverti bordo di aggancio** (scheda *Disegna*, elementi tracciati su un bordo): l'elemento resta dov'è e la sua
-  linea passa sul lato opposto; la larghezza si misura da lì. Gli elementi e i punti agganciati ai suoi lati restano sullo
-  stesso contorno. *Trasforma in* (un bordo / due bordi) è in fondo alla scheda.
-- **Cambio del lato di aggancio** (elementi tracciati su un bordo, scheda *Variatori*): *⇄ Aggiungi cambio di lato*,
-  poi clic sulla linea dove deve avvenire (si vede il tratto di 10 m evidenziato). Il tracciato si divide in **tre**:
-  il primo pezzo resta com'è; l'ultimo resta dov'è ma la sua linea passa sull'altro lato (come *Inverti bordo di
-  aggancio*); il pezzo in mezzo diventa un'**intersezione** che unisce gli altri due. Poi con *Modifica la linea* si porta
-  la linea dell'ultimo pezzo sul bordo che deve seguire: l'intersezione lo segue. Va messo lontano dai capi
-  dell'elemento (almeno mezzo metro). I cambi di lato fatti con le versioni precedenti restano e si vedono nella
-  scheda, con *da*, *a* e il cestino.
 - **Variatori di sezione** (elementi tracciati: carreggiata, ciclabile, corsia, marciapiede…): per far
   cambiare la larghezza in un tratto. *Aggiungi variatore di sezione*, poi clic sull'elemento dove inizia
   il cambio e dove finisce: tra i due punti la larghezza varia gradualmente e oltre la fine resta quella
@@ -318,8 +349,18 @@ numero) e **Info** (estensione, superficie e larghezze).
   - **trascina** un punto per spostarlo (si aggancia a muri ed elementi);
   - **clic** su un punto e **Canc** per toglierlo;
   - **doppio clic** sulla linea per inserire un nuovo punto in quel tratto;
-  - **Prosegui dall'inizio** / **Prosegui dalla fine**, poi clic sulla mappa per aggiungere punti da
-    quel lato (le etichette «inizio» e «fine» indicano i due capi); Esc smette di aggiungere;
+  - **Frecce ai capi**: in *Modifica linea* ai due capi della linea c'è una freccia bianca in un pallino verde
+    («Clicca per proseguire» passandoci sopra; al posto delle etichette «inizio» e «fine», che qui non ci sono). Un clic
+    sulla freccia nasconde tutti gli altri nodi e lascia solo i tre della vertebra di quel capo (interasse, bordo
+    sinistro, bordo destro), cerchiati in arancione, con la scritta «Clicca uno di questi 3 nodi per proseguire.» e il
+    puntatore a mano: un clic su uno di loro e si prosegue da lì; un clic altrove torna alla modifica della linea. Per
+    una linea non a interasse si prosegue subito da quel capo.
+  - **Prosegui tracciato** (verde; mentre prosegui diventa **Fine tracciato**, che lo chiude), poi clic sul punto da cui proseguire, evidenziato in arancione: sulla prima o sull'ultima
+    vertebra, il punto dell'interasse oppure il nodo del bordo sinistro o destro. Poi ogni clic sulla mappa aggiunge un
+    punto: partendo dall'interasse si disegna l'interasse; partendo da un nodo di bordo si disegna quel bordo (l'interasse
+    si mette a metà larghezza e ogni nuova vertebra è agganciata col nodo di quel bordo, all'elemento sotto o fermo sulla
+    mappa). Per una linea non a interasse si sceglie il primo o l'ultimo punto. Doppio clic (sull'ultimo punto), Esc o
+    di nuovo il pulsante smettono di aggiungere;
   - un **clic fuori** dalla linea e dall'elemento (senza trascinare), Invio o ✕ chiudono la modifica e si torna
     all'elemento (non c'è più il pulsante *Salva*: le modifiche valgono subito). I punti verdi sono agganciati a un altro elemento.
   Si usa dall'elemento selezionato e anche in «Aggiungi elemento», dopo aver disegnato la linea e prima
@@ -339,7 +380,7 @@ numero) e **Info** (estensione, superficie e larghezze).
   *Aggiungi a sinistra / a destra*) e quello del senso unico. Larghezze, variatori di sezione ed elementi agganciati
   seguono. Se la linea è stata disegnata per l'elemento si inverte la linea stessa; se è condivisa con altri elementi
   (o l'elemento è riempito tra due bordi), l'elemento la percorre al contrario.
-- **Converti in poligono** (elementi tracciati): l'elemento diventa un poligono con il contorno che ha in
+- **Poligono** (in *Trasforma in*, in fondo alla scheda *Disegna*; elementi tracciati): l'elemento diventa un poligono con il contorno che ha in
   quel momento. Prima di convertire compare un avviso: **non si può tornare indietro**. Larghezza,
   variatori di sezione, strisce di mezzeria e lato non saranno più modificabili; restano tipo, nome e
   superficie, e con *Modifica la linea* si spostano i vertici del contorno. Gli elementi agganciati al suo
@@ -813,8 +854,8 @@ I disegni servono anche a parlare con un assistente AI: vedi *Server MCP* (strum
 
 ## Comandi vista
 
-Rotella = zoom · trascina con tasto destro o centrale = sposta · in assenza di selezione anche il
-trascinamento col tasto sinistro sposta la vista · Esc = annulla · *Adatta vista* = tutta la piantina (livelli visibili, elementi visibili e sezioni) al massimo
+Rotella = zoom · trascina con tasto destro o centrale = sposta · anche il trascinamento col tasto
+sinistro sposta la vista (pure con un elemento selezionato: un clic senza trascinare sceglie ciò che c'è sotto) · Esc = annulla · *Adatta vista* = tutta la piantina (livelli visibili, elementi visibili e sezioni) al massimo
 ingrandimento possibile, anche con il disegno ruotato, senza finire sotto i pulsanti e i riquadri aperti sopra la mappa.
 
 **Street View**: **doppio clic con il tasto destro** su un punto della mappa apre Google Street View nel browser, in quel

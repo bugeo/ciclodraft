@@ -289,7 +289,8 @@ public partial class Editor
                     {
                         X = a.X, Y = a.Y, El = a.El, S = a.S, Sd = a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = -a.Hx, Hy = -a.Hy,
                         // «segue il contorno fino al punto successivo» passa al punto che ora viene prima
-                        Follow = k < n - 1 && an[n - 2 - k].Follow
+                        Follow = k < n - 1 && an[n - 2 - k].Follow,
+                        SmoothNext = k < n - 1 && an[n - 2 - k].SmoothNext, Vs = -a.Vs, Fx = a.Fx, Fy = a.Fy
                     });
                 }
                 own.Anchors = rev;
@@ -306,6 +307,7 @@ public partial class Editor
             // l'elemento resta dallo stesso lato
             // con un numero dispari di cambi di lato l'elemento alla nuova partenza sta già dall'altra parte
             if (!e.Centered && (!e.HasSideSwitches || e.SideSwitches.Count % 2 == 0)) e.Side = -e.Side;
+            if (e.Centered) e.RefSide = -e.RefSide;   // il bordo di riferimento resta lo stesso, ma ora sta dall'altra parte della linea
             foreach (var sw in e.SideSwitches) (sw.From, sw.To) = (Lg - sw.To, Lg - sw.From);
             // larghezze lungo la linea
             foreach (var w in e.Profile) w.T = Lg - w.T;

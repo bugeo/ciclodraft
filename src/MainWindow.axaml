@@ -218,7 +218,7 @@
             </StackPanel>
               <DockPanel x:Name="LayersBody" Margin="0,8,0,0">
                 <TextBlock DockPanel.Dock="Top" Classes="note" Margin="0,0,0,8" Text="Per ogni livello scegli il ruolo e se vederlo sulla mappa. Il programma propone i ruoli dai nomi: controllali e conferma." />
-                <Button x:Name="ConfirmLayersBtn" DockPanel.Dock="Bottom" Classes="wide primary" Content="Conferma i livelli" Margin="0,8,0,0" />
+                <Button VerticalAlignment="Stretch" x:Name="ConfirmLayersBtn" DockPanel.Dock="Bottom" Classes="wide primary" Content="Conferma i livelli" Margin="0,8,0,0" />
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <ItemsControl x:Name="LayersList">
                   <ItemsControl.ItemTemplate>
@@ -251,7 +251,7 @@
           </Border>
       </Panel>
       <!-- stato della finestra in fondo alla colonna -->
-      <Border Grid.Row="2" Classes="statusbar" Padding="16,0" BorderThickness="0,1,0,0" Height="36">
+      <Border Grid.Row="2" Classes="statusbar" Background="#FF2D3137" Padding="16,0" BorderThickness="0,1,0,0" Height="36">
           <!-- stato della finestra principale: da qui dipendono i pulsanti di contesto (uno solo alla volta) -->
           <Border x:Name="StatePill" Classes="statepill" HorizontalAlignment="Center" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="7">
@@ -484,29 +484,24 @@
                 <TextBlock x:Name="EditLineInfo" Classes="note" />
                 <TextBlock x:Name="EditLineHelp" Classes="note" Text="Trascina un punto per spostarlo · clic su un punto e Canc per toglierlo · doppio clic sulla linea per inserirne uno nuovo. I punti verdi sono agganciati a un altro elemento e lo seguono." />
                 <TextBlock x:Name="ExtendLabel" Classes="k" Text="Aggiungi punti" />
-                <Grid x:Name="ExtendRow" ColumnDefinitions="*,*" ColumnSpacing="8">
-                  <Button x:Name="ExtendStartBtn" Classes="wide">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <PathIcon Data="{StaticResource IconArrowLeft}" Width="13" Height="13" />
-                      <TextBlock Text="Prosegui dall'inizio" VerticalAlignment="Center" />
-                    </StackPanel>
-                  </Button>
-                  <Button x:Name="ExtendEndBtn" Grid.Column="1" Classes="wide">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <TextBlock Text="Prosegui dalla fine" VerticalAlignment="Center" />
-                      <PathIcon Data="{StaticResource IconArrowRight}" Width="13" Height="13" />
-                    </StackPanel>
+                <Grid x:Name="ExtendRow">
+                  <Button VerticalAlignment="Stretch" x:Name="ExtendBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                          ToolTip.Tip="Poi clic sul punto da cui proseguire: sulla prima o sull'ultima vertebra, l'interasse o il nodo del bordo sinistro o destro">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                      <PathIcon Data="{StaticResource IconTrack}" Width="13" Height="13" />
+                      <TextBlock x:Name="ExtendBtnText" Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Prosegui tracciato" VerticalAlignment="Center" />
+                    </Grid>
                   </Button>
                 </Grid>
                 <CheckBox x:Name="EditSnapCheck" IsChecked="True" FontSize="12" Content="Aggancia a vertici, muri ed elementi" />
                 <CheckBox x:Name="EditFollowCheck" IsChecked="True" FontSize="12">
                   <TextBlock TextWrapping="Wrap" FontSize="12" Text="Segui il contorno tra due punti dello stesso edificio o elemento" />
                 </CheckBox>
-                <Button x:Name="FinishEditBtn" Classes="wide accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button VerticalAlignment="Stretch" x:Name="FinishEditBtn" Classes="wide accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="False">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                     <PathIcon Data="{StaticResource IconFloppy}" Width="13" Height="13" />
-                    <TextBlock Text="Salva" VerticalAlignment="Center" />
-                  </StackPanel>
+                    <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Salva" VerticalAlignment="Center" />
+                  </Grid>
                 </Button>
               </StackPanel>
             </Border>
@@ -553,7 +548,7 @@
                   </StackPanel>
                   <!-- tracciato: la sotto-modalità si sceglie con un clic e il disegno parte subito -->
                   <!-- in cima: ripete l'ultimo elemento (stesso tipo, stessa modalità e sotto-modalità) -->
-                  <Button x:Name="RepeatBtn" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9" IsVisible="False">
+                  <Button VerticalAlignment="Stretch" x:Name="RepeatBtn" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9" IsVisible="False">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                       <PathIcon Data="{StaticResource IconRepeat}" Width="18" Height="18" VerticalAlignment="Center" />
                       <TextBlock Text="Aggiungi di nuovo:" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -570,33 +565,40 @@
                   <StackPanel x:Name="JunctionOptions" Spacing="8" IsVisible="False">
                     <TextBlock Classes="note" TextWrapping="Wrap" Text="Clic sulla testata di ogni corsia da unire (vicino al bordo dove finisce); un altro clic la toglie. Le testate si collegano con raccordi curvi, girando attorno all'incrocio. Invio o doppio clic per finire." />
                     <TextBlock x:Name="JunctionInfo" Classes="k" TextWrapping="Wrap" />
-                    <Button x:Name="JunctionCreateBtn" Classes="wide accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,8">
+                    <Button VerticalAlignment="Stretch" x:Name="JunctionCreateBtn" Classes="wide accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,8">
                       <TextBlock x:Name="JunctionCreateText" Text="Crea intersezione" Foreground="White" FontWeight="SemiBold" />
                     </Button>
                   </StackPanel>
                   <StackPanel x:Name="TrackOptions" Spacing="6" IsVisible="False">
-                    <Button x:Name="SubBorderBtn" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9">
+                    <Button VerticalAlignment="Stretch" x:Name="SubBorderLeftBtn" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9">
                       <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10">
                         <PathIcon Foreground="White" Data="{StaticResource IconModeBorder}" Width="18" Height="18" VerticalAlignment="Center" />
-                        <TextBlock Foreground="White" Grid.Column="1" Text="Un bordo" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <TextBlock Foreground="White" Grid.Row="1" Grid.Column="1" Text="Disegni una linea: l'elemento sta da un lato, es. marciapiede lungo i muri" FontSize="11.5" Opacity="0.78" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        <TextBlock Foreground="White" Grid.Column="1" Text="Bordo sinistro" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Foreground="White" Grid.Row="1" Grid.Column="1" Text="Disegni il bordo sinistro (nel verso in cui disegni): l'elemento sta alla sua destra" FontSize="11.5" Opacity="0.78" TextWrapping="Wrap" Margin="0,2,0,0" />
                       </Grid>
                     </Button>
-                    <Button x:Name="SubTwoBtn" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9">
+                    <Button VerticalAlignment="Stretch" x:Name="SubBorderBtn" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9">
+                      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10">
+                        <PathIcon Foreground="White" Data="{StaticResource IconModeBorder}" Width="18" Height="18" VerticalAlignment="Center" RenderTransform="scale(-1,1)" />
+                        <TextBlock Foreground="White" Grid.Column="1" Text="Bordo destro" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Foreground="White" Grid.Row="1" Grid.Column="1" Text="Disegni il bordo destro: l'elemento sta alla sua sinistra" FontSize="11.5" Opacity="0.78" TextWrapping="Wrap" Margin="0,2,0,0" />
+                      </Grid>
+                    </Button>
+                    <Button VerticalAlignment="Stretch" x:Name="SubTwoBtn" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9">
                       <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10">
                         <PathIcon Foreground="White" Data="{StaticResource IconModeTwo}" Width="18" Height="18" VerticalAlignment="Center" />
                         <TextBlock Foreground="White" Grid.Column="1" Text="Due bordi" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <TextBlock Foreground="White" Grid.Row="1" Grid.Column="1" Text="Disegni la linea a destra, poi quella a sinistra: l'elemento sta in mezzo" FontSize="11.5" Opacity="0.78" TextWrapping="Wrap" Margin="0,2,0,0" />
                       </Grid>
                     </Button>
-                    <Button x:Name="SubAxisBtn" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9">
+                    <Button VerticalAlignment="Stretch" x:Name="SubAxisBtn" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9">
                       <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10">
                         <PathIcon Foreground="White" Data="{StaticResource IconModeAxis}" Width="18" Height="18" VerticalAlignment="Center" />
                         <TextBlock Foreground="White" Grid.Column="1" Text="Interasse" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <TextBlock Foreground="White" Grid.Row="1" Grid.Column="1" Text="Disegni la linea di mezzo: metà per parte, es. carreggiata" FontSize="11.5" Opacity="0.78" TextWrapping="Wrap" Margin="0,2,0,0" />
                       </Grid>
                     </Button>
-                    <Button x:Name="SubFillBtn" IsVisible="False" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9">
+                    <Button VerticalAlignment="Stretch" x:Name="SubFillBtn" IsVisible="False" Classes="wide accent choice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="12,9">
                       <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10">
                         <PathIcon Foreground="White" Data="{StaticResource IconModeFill}" Width="18" Height="18" VerticalAlignment="Center" />
                         <TextBlock Foreground="White" Grid.Column="1" Text="Riempimento" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -611,7 +613,7 @@
                     <CheckBox x:Name="FollowCheck" IsChecked="True" FontSize="12">
                       <TextBlock TextWrapping="Wrap" FontSize="12" Text="Segui il contorno tra due punti dello stesso edificio o elemento" />
                     </CheckBox>
-                    <Button x:Name="MatchHostBtn" Classes="wide accent" IsVisible="False" />
+                    <Button VerticalAlignment="Stretch" x:Name="MatchHostBtn" Classes="wide accent" IsVisible="False" />
                     <StackPanel x:Name="TracePanel" Orientation="Horizontal" Spacing="6">
                       <Button x:Name="TraceUndoBtn">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -667,33 +669,33 @@
                     <TextBlock x:Name="BoundsStep" Classes="sectionTitle" />
                     <TextBlock x:Name="BoundsInfo" Classes="note" TextWrapping="Wrap" />
                     <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
-                      <Button x:Name="BoundsBackBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="‹ Indietro" />
-                      <Button x:Name="BoundsCancelBtn" Grid.Column="1" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="✕ Annulla" />
-                      <Button x:Name="BoundsNextBtn" Grid.Column="2" Classes="wide accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Avanti ›" />
+                      <Button VerticalAlignment="Stretch" x:Name="BoundsBackBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="‹ Indietro" />
+                      <Button VerticalAlignment="Stretch" x:Name="BoundsCancelBtn" Grid.Column="1" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="✕ Annulla" />
+                      <Button VerticalAlignment="Stretch" x:Name="BoundsNextBtn" Grid.Column="2" Classes="wide accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Avanti ›" />
                     </Grid>
                   </StackPanel>
 
                   <StackPanel x:Name="CommitPanel" Spacing="8" IsVisible="False">
                     <Grid x:Name="DraftBtnRow" ColumnDefinitions="*,*,*" ColumnSpacing="6">
-                      <Button x:Name="FlipDraftBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Button VerticalAlignment="Stretch" x:Name="FlipDraftBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                           <PathIcon Data="{StaticResource IconSwap}" Width="14" Height="14" />
-                          <TextBlock Text="Inverti lato" VerticalAlignment="Center" />
-                        </StackPanel>
+                          <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Inverti lato" VerticalAlignment="Center" />
+                        </Grid>
                       </Button>
-                      <Button x:Name="EditDraftLineBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Button VerticalAlignment="Stretch" x:Name="EditDraftLineBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                           <PathIcon Data="{StaticResource IconPencil}" Width="13" Height="13" />
-                          <TextBlock Text="Modifica" VerticalAlignment="Center" />
-                        </StackPanel>
+                          <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Modifica" VerticalAlignment="Center" />
+                        </Grid>
                       </Button>
-                      <Button x:Name="CancelDraftBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="✕ Annulla" />
+                      <Button VerticalAlignment="Stretch" x:Name="CancelDraftBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="✕ Annulla" />
                     </Grid>
-                    <Button x:Name="CommitBtn" Classes="wide accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button VerticalAlignment="Stretch" x:Name="CommitBtn" Classes="wide accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                         <PathIcon Data="{StaticResource IconFloppy}" Width="13" Height="13" />
-                        <TextBlock Text="Salva" VerticalAlignment="Center" />
-                      </StackPanel>
+                        <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Salva" VerticalAlignment="Center" />
+                      </Grid>
                     </Button>
                   </StackPanel>
                 </StackPanel>
@@ -705,7 +707,13 @@
               <StackPanel Spacing="8">
                 <DockPanel>
                   <Button x:Name="CloseSelBtn" DockPanel.Dock="Right" Classes="transparent" Content="✕" Padding="8,2" VerticalAlignment="Center" ToolTip.Tip="Chiudi" />
-                  <TextBlock x:Name="SelTitle" Classes="sectionTitle" Text="Tracciato" VerticalAlignment="Center" />
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <PathIcon x:Name="SelTitleIcon" Width="15" Height="15" VerticalAlignment="Center" Foreground="{StaticResource TextPrimary}" />
+                    <TextBlock x:Name="SelTitle" Classes="sectionTitle" Text="Tracciato" VerticalAlignment="Center" />
+                    <TextBlock x:Name="SelTitleSep" Classes="sectionTitle" Text="›" Margin="2,0" VerticalAlignment="Center" />
+                    <PathIcon x:Name="SelTitleIcon2" Width="15" Height="15" VerticalAlignment="Center" Foreground="{StaticResource TextPrimary}" />
+                    <TextBlock x:Name="SelTitle2" Classes="sectionTitle" VerticalAlignment="Center" />
+                  </StackPanel>
                 </DockPanel>
                 <TextBox x:Name="NameBox" FontSize="13" FontWeight="SemiBold" />
                 <Grid x:Name="SelTypeRow">
@@ -747,39 +755,48 @@
                       </StackPanel>
 
                       <Grid x:Name="EditLineRow" ColumnDefinitions="*,*" ColumnSpacing="6">
-                        <Button x:Name="EditSelLineBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button VerticalAlignment="Stretch" x:Name="EditSelLineBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                             <PathIcon Data="{StaticResource IconPencil}" Width="13" Height="13" />
-                            <TextBlock x:Name="EditSelLineText" Text="Modifica la linea" VerticalAlignment="Center" />
-                          </StackPanel>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" x:Name="EditSelLineText" Text="Modifica la linea" VerticalAlignment="Center" />
+                          </Grid>
                         </Button>
-                        <Button x:Name="EditSelLine2Btn" Grid.Column="1" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button VerticalAlignment="Stretch" x:Name="EditSelLine2Btn" Grid.Column="1" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                             <PathIcon Data="{StaticResource IconPencil}" Width="13" Height="13" />
-                            <TextBlock x:Name="EditSelLine2Text" Text="Linea sinistra" VerticalAlignment="Center" />
-                          </StackPanel>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" x:Name="EditSelLine2Text" Text="Linea sinistra" VerticalAlignment="Center" />
+                          </Grid>
                         </Button>
                       </Grid>
                       <Grid x:Name="LineBtns" ColumnDefinitions="*,*" ColumnSpacing="6">
-                        <Button x:Name="FlipSelBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button VerticalAlignment="Stretch" x:Name="FlipSelBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                             <PathIcon Data="{StaticResource IconSwap}" Width="14" Height="14" />
-                            <TextBlock Text="Inverti lato" VerticalAlignment="Center" />
-                          </StackPanel>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Inverti lato" VerticalAlignment="Center" />
+                          </Grid>
                         </Button>
-                        <Button x:Name="ReverseSelBtn" Grid.Column="1" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Scambia l'inizio e la fine della linea: l'elemento resta dov'è, cambia il verso (e quello del senso unico)">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button VerticalAlignment="Stretch" x:Name="ReverseSelBtn" Grid.Column="1" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" ToolTip.Tip="Scambia l'inizio e la fine della linea: l'elemento resta dov'è, cambia il verso (e quello del senso unico)">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                             <TextBlock Text="⇄" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Inverti inizio e fine" VerticalAlignment="Center" />
-                          </StackPanel>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Inverti inizio e fine" VerticalAlignment="Center" />
+                          </Grid>
                         </Button>
                       </Grid>
-                      <Button x:Name="InvertAnchorBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <TextBlock Text="⇅" FontSize="14" VerticalAlignment="Center" />
-                          <TextBlock Text="Inverti bordo di aggancio" VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
+                      <Grid x:Name="AnchorRow" ColumnDefinitions="*,*" ColumnSpacing="6">
+                        <Button x:Name="InvertAnchorBtn" Classes="wide" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                            <TextBlock Text="⇅" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="Inverti bordo di aggancio" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" />
+                          </Grid>
+                        </Button>
+                        <Button x:Name="AddSwitchBtn" Grid.Column="1" Classes="wide" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                ToolTip.Tip="Clic sulla linea dove cambiare: il tracciato si divide in tre. Il primo pezzo resta com'è, l'ultimo resta dov'è ma si aggancia all'altro lato, quello in mezzo diventa un'intersezione che li unisce.">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                            <TextBlock Text="⇄" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="Taglia e inverti bordo di aggancio" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" />
+                          </Grid>
+                        </Button>
+                      </Grid>
                       <TextBlock x:Name="SelRangeLabel" Classes="k" Text="Tratto sulla linea di aggancio (m)" />
                       <Grid x:Name="SelRangeGrid" ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6">
                         <TextBlock Classes="k" Text="Da" VerticalAlignment="Center" />
@@ -788,22 +805,16 @@
                         <NumericUpDown x:Name="SelTo" Grid.Column="3" Increment="1" FormatString="0.00" Minimum="0" FontSize="12" />
                       </Grid>
                       <Grid x:Name="AlongPanel" ColumnDefinitions="*,*" ColumnSpacing="6" ToolTip.Tip="Nuovo elemento affiancato, lungo come questo (destra e sinistra guardando la linea dall'inizio verso la fine)">
-                        <Button x:Name="AddLeftBtn" Classes="wide" Content="◀ Aggiungi a sinistra" />
-                        <Button x:Name="AddRightBtn" Grid.Column="1" Classes="wide" Content="Aggiungi a destra ▶" />
+                        <Button VerticalAlignment="Stretch" x:Name="AddLeftBtn" Classes="wide" Content="◀ Aggiungi a sinistra" />
+                        <Button VerticalAlignment="Stretch" x:Name="AddRightBtn" Grid.Column="1" Classes="wide" Content="Aggiungi a destra ▶" />
                       </Grid>
                       <!-- converti ed elimina sulla stessa riga, a tutta larghezza -->
                       <Grid x:Name="EndBtns" ColumnDefinitions="*,*" ColumnSpacing="6">
-                        <Button x:Name="ToPolygonBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Trasforma l'elemento in un poligono con il contorno attuale (non si può tornare indietro)">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <PathIcon Data="{StaticResource IconPolygon}" Width="13" Height="13" />
-                            <TextBlock Text="Converti in poligono" VerticalAlignment="Center" />
-                          </StackPanel>
-                        </Button>
-                        <Button x:Name="DeleteBtn" Grid.Column="1" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button VerticalAlignment="Stretch" x:Name="DeleteBtn" Grid.ColumnSpan="2" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                             <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" />
-                            <TextBlock Text="Elimina elemento" VerticalAlignment="Center" />
-                          </StackPanel>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Elimina elemento" VerticalAlignment="Center" />
+                          </Grid>
                         </Button>
                       </Grid>
                       <Grid x:Name="SelGroupRow" ColumnDefinitions="Auto,*" ColumnSpacing="10">
@@ -814,23 +825,35 @@
                       <StackPanel x:Name="ConvPanel" Spacing="4">
                         <TextBlock Classes="k" Text="Trasforma in" />
                         <Grid x:Name="ConvRow" ColumnDefinitions="*,*" ColumnSpacing="6">
-                          <Button x:Name="ConvOneBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Una linea sola e una larghezza (la media di adesso)">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Button VerticalAlignment="Stretch" x:Name="ConvOneBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" ToolTip.Tip="Una linea sola e una larghezza (la media di adesso)">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                               <PathIcon x:Name="ConvOneIcon" Data="{StaticResource IconModeBorder}" Width="14" Height="14" />
-                              <TextBlock x:Name="ConvOneText" Text="Un bordo" VerticalAlignment="Center" />
-                            </StackPanel>
+                              <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" x:Name="ConvOneText" Text="Un bordo" VerticalAlignment="Center" />
+                            </Grid>
                           </Button>
-                          <Button x:Name="ConvOneLeftBtn" Grid.Column="1" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" ToolTip.Tip="Resta la linea di sinistra, con una larghezza (la media di adesso)">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Button VerticalAlignment="Stretch" x:Name="ConvOneLeftBtn" Grid.Column="1" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="False" ToolTip.Tip="Resta la linea di sinistra, con una larghezza (la media di adesso)">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                               <PathIcon Data="{StaticResource IconModeBorder}" Width="14" Height="14" />
-                              <TextBlock Text="1 bordo sx" VerticalAlignment="Center" />
-                            </StackPanel>
+                              <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="1 bordo sx" VerticalAlignment="Center" />
+                            </Grid>
                           </Button>
-                          <Button x:Name="ConvTwoBtn" Grid.Column="1" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Due linee, a destra e a sinistra, da modificare ciascuna">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Button VerticalAlignment="Stretch" x:Name="ConvTwoBtn" Grid.Column="1" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" ToolTip.Tip="Due linee, a destra e a sinistra, da modificare ciascuna">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                               <PathIcon Data="{StaticResource IconModeTwo}" Width="14" Height="14" />
-                              <TextBlock Text="Due bordi" VerticalAlignment="Center" />
-                            </StackPanel>
+                              <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Due bordi" VerticalAlignment="Center" />
+                            </Grid>
+                          </Button>
+                          <Button x:Name="ConvAxisBtn" Grid.Column="2" Classes="wide" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" ToolTip.Tip="La linea passa a metà dell'elemento, che resta dov'è">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                              <PathIcon Data="{StaticResource IconModeAxis}" Width="14" Height="14" />
+                              <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Interasse" VerticalAlignment="Center" />
+                            </Grid>
+                          </Button>
+                          <Button VerticalAlignment="Stretch" x:Name="ToPolygonBtn" Grid.Column="2" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" ToolTip.Tip="Trasforma l'elemento in un poligono con il contorno attuale (non si può tornare indietro)">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                              <PathIcon Data="{StaticResource IconPolygon}" Width="13" Height="13" />
+                              <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Poligono" VerticalAlignment="Center" />
+                            </Grid>
                           </Button>
                         </Grid>
                       </StackPanel>
@@ -919,11 +942,11 @@
                       <StackPanel x:Name="VarPanel" Spacing="6">
                         <TextBlock Classes="note" Text="Tra l'inizio e la fine del variatore la larghezza cambia gradualmente; oltre la fine resta quella nuova. Sulla mappa trascina i pallini per spostare l'inizio (bianco) e la fine (arancione)." />
                         <StackPanel x:Name="VarList" Spacing="4" />
-                        <Button x:Name="AddVarBtn" Classes="wide">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button VerticalAlignment="Stretch" x:Name="AddVarBtn" Classes="wide" HorizontalContentAlignment="Stretch">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                             <PathIcon Data="{StaticResource IconVariator}" Width="14" Height="14" />
-                            <TextBlock Text="Aggiungi variatore di sezione" VerticalAlignment="Center" />
-                          </StackPanel>
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Aggiungi variatore di sezione" VerticalAlignment="Center" />
+                          </Grid>
                         </Button>
                         <Border x:Name="VarPickPanel" Classes="inset" IsVisible="False">
                           <StackPanel Spacing="6">
@@ -935,14 +958,7 @@
                       <!-- cambio di lato: la corsia passa dall'altra parte della sua linea (da un bordo della strada all'altro) -->
                       <StackPanel x:Name="SwitchPanel" Spacing="5" IsVisible="False">
                         <TextBlock Classes="k" Text="Cambio del lato di aggancio" Margin="0,8,0,0" />
-                        <TextBlock Classes="note" Text="Clic sulla linea dove cambiare: il tracciato si divide in tre. Il primo pezzo resta com'è, l'ultimo resta dov'è ma si aggancia all'altro lato, quello in mezzo diventa un'intersezione che li unisce." />
                         <StackPanel x:Name="SwitchList" Spacing="4" />
-                        <Button x:Name="AddSwitchBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <TextBlock Text="⇄" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Aggiungi cambio di lato" VerticalAlignment="Center" />
-                          </StackPanel>
-                        </Button>
                       </StackPanel>
                     </StackPanel>
                   </ContentPage>
@@ -981,15 +997,15 @@
                     <ComboBoxItem>Furgone (5,50 m)</ComboBoxItem>
                   </ComboBox>
                 </Grid>
-                <Button x:Name="ManReverseBtn" Classes="wide" Content="⇄ Inverti il verso del percorso" ToolTip.Tip="Il mezzo percorre il tracciato dall'altra parte" />
+                <Button VerticalAlignment="Stretch" x:Name="ManReverseBtn" Classes="wide" Content="⇄ Inverti il verso del percorso" ToolTip.Tip="Il mezzo percorre il tracciato dall'altra parte" />
                 <TextBlock x:Name="ManInfo" Classes="note" TextWrapping="Wrap" />
                 <TextBlock x:Name="ManConflicts" TextWrapping="Wrap" FontSize="12.5" />
                 <TextBlock Classes="note" TextWrapping="Wrap" Text="La linea è il percorso del centro dell'asse anteriore: negli angoli tra i punti cliccati diventa una curva con il raggio di sterzata del mezzo; le ruote posteriori tagliano le curve all'interno. Trascina i punti per modificarla, doppio clic sulla linea aggiunge un punto, Ctrl+clic su un punto lo toglie; trascina la linea per spostarla. I cerchi rossi segnano gli angoli dove i tratti sono troppo corti per la curva. Canc la elimina." />
-                <Button x:Name="ManDeleteBtn" Classes="wide">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button VerticalAlignment="Stretch" x:Name="ManDeleteBtn" Classes="wide" HorizontalContentAlignment="Stretch">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                     <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" />
-                    <TextBlock Text="Elimina manovra" VerticalAlignment="Center" />
-                  </StackPanel>
+                    <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Elimina manovra" VerticalAlignment="Center" />
+                  </Grid>
                 </Button>
               </StackPanel>
             </Border>
@@ -1015,15 +1031,15 @@
                   <RadioButton x:Name="DriveOneWayRadio" GroupName="drivesenso" Content="Senso unico" />
                   <RadioButton x:Name="DriveTwoWayRadio" GroupName="drivesenso" Content="Doppio senso" />
                 </StackPanel>
-                <Button x:Name="DriveReverseBtn" Classes="wide" Content="⇄ Inverti il senso di marcia" ToolTip.Tip="Gira le frecce delle corsie" />
+                <Button VerticalAlignment="Stretch" x:Name="DriveReverseBtn" Classes="wide" Content="⇄ Inverti il senso di marcia" ToolTip.Tip="Gira le frecce delle corsie" />
                 <TextBlock x:Name="DriveInfo" Classes="note" TextWrapping="Wrap" />
                 <TextBlock x:Name="DriveConflicts" TextWrapping="Wrap" FontSize="12.5" />
                 <TextBlock Classes="note" TextWrapping="Wrap" Text="Trascina i pallini: il cancello, l'incrocio con ogni corsia (sposta la corsia) e la coda della freccia; trascina la punta della freccia per girare la corsia o allungarla. Il veicolo arriva dalla coda ed esce verso la punta. Trascina una linea per spostare tutto. In rosso le parti di sosta che il veicolo deve attraversare. Canc lo elimina." />
-                <Button x:Name="DriveDeleteBtn" Classes="wide">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button VerticalAlignment="Stretch" x:Name="DriveDeleteBtn" Classes="wide" HorizontalContentAlignment="Stretch">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                     <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" />
-                    <TextBlock Text="Elimina passo carraio" VerticalAlignment="Center" />
-                  </StackPanel>
+                    <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Elimina passo carraio" VerticalAlignment="Center" />
+                  </Grid>
                 </Button>
               </StackPanel>
             </Border>
@@ -1050,18 +1066,18 @@
                   <NumericUpDown x:Name="MarkDepthBox" Grid.Column="1" Width="120" Minimum="1" Maximum="10" Increment="0.5" FormatString="0.00" FontSize="12" />
                 </Grid>
                 <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
-                  <Button x:Name="MarkRotLeftBtn" Classes="wide" Content="⟲ 15°" ToolTip.Tip="Ruota di 15° in senso antiorario" />
-                  <Button x:Name="MarkFlipBtn" Grid.Column="1" Classes="wide" Content="⇅ 180°" ToolTip.Tip="Gira il segnale nell'altro verso di marcia" />
-                  <Button x:Name="MarkRotRightBtn" Grid.Column="2" Classes="wide" Content="⟳ 15°" ToolTip.Tip="Ruota di 15° in senso orario" />
+                  <Button VerticalAlignment="Stretch" x:Name="MarkRotLeftBtn" Classes="wide" Content="⟲ 15°" ToolTip.Tip="Ruota di 15° in senso antiorario" />
+                  <Button VerticalAlignment="Stretch" x:Name="MarkFlipBtn" Grid.Column="1" Classes="wide" Content="⇅ 180°" ToolTip.Tip="Gira il segnale nell'altro verso di marcia" />
+                  <Button VerticalAlignment="Stretch" x:Name="MarkRotRightBtn" Grid.Column="2" Classes="wide" Content="⟳ 15°" ToolTip.Tip="Ruota di 15° in senso orario" />
                 </Grid>
-                <Button x:Name="MarkAlignBtn" Classes="wide" Content="Allinea alla corsia" ToolTip.Tip="Rimette il segnale al centro della corsia sotto di lui, nel verso di marcia" />
+                <Button VerticalAlignment="Stretch" x:Name="MarkAlignBtn" Classes="wide" Content="Allinea alla corsia" ToolTip.Tip="Rimette il segnale al centro della corsia sotto di lui, nel verso di marcia" />
                 <TextBlock Classes="note" Text="Trascinalo sulla mappa per spostarlo. Canc lo elimina." />
                 <TextBlock x:Name="MarkPathNote" Classes="note" TextWrapping="Wrap" Text="Tracciato: trascina i pallini per spostare i punti; doppio clic sulla linea aggiunge un punto, Ctrl+clic su un punto lo toglie." />
-                <Button x:Name="MarkDeleteBtn" Classes="wide">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button VerticalAlignment="Stretch" x:Name="MarkDeleteBtn" Classes="wide" HorizontalContentAlignment="Stretch">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                     <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" />
-                    <TextBlock Text="Elimina segnale" VerticalAlignment="Center" />
-                  </StackPanel>
+                    <TextBlock Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Elimina segnale" VerticalAlignment="Center" />
+                  </Grid>
                 </Button>
               </StackPanel>
             </Border>

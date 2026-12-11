@@ -141,6 +141,7 @@ public static class ProjectFile
         public bool? TwoLines { get; set; }
         public List<string>? RightBounds { get; set; }
         public bool Centered { get; set; }
+        public int RefSide { get; set; }
         public int Dividers { get; set; } = -1;
         public DividerStyle DividerStyle { get; set; }
         public bool? StallLines { get; set; }
@@ -215,7 +216,7 @@ public static class ProjectFile
             {
                 Id = e.Id, Name = e.Name,
                 Points = e.Points.Select(v => new[] { v.X + o.X, v.Y + o.Y }).ToList(),
-                Anchors = e.Anchors?.Select(a => new EdgeAnchor { X = a.X + o.X, Y = a.Y + o.Y, El = a.El, S = a.S, Follow = a.Follow, Sd = a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = a.Hx, Hy = a.Hy, Sw = a.Sw }).ToList(),
+                Anchors = e.Anchors?.Select(a => new EdgeAnchor { X = a.X + o.X, Y = a.Y + o.Y, El = a.El, S = a.S, Follow = a.Follow, Sd = a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = a.Hx, Hy = a.Hy, Sw = a.Sw, Vs = a.Vs, Fx = a.Vs != 0 && a.El < 0 ? a.Fx + o.X : 0, Fy = a.Vs != 0 && a.El < 0 ? a.Fy + o.Y : 0, SmoothNext = a.SmoothNext }).ToList(),
                 Owner = e.Owner
             }).ToList(),
             Elements = p.Elements.Select(e => new ElementDto
@@ -227,7 +228,7 @@ public static class ProjectFile
                 Profile = e.Profile.Select(w => new[] { w.T, w.W }).ToList(),
                 Variators = e.Variators.Count == 0 ? null : e.Variators.Select(v => v.DivDelta != 0 ? new[] { v.T1, v.T2, v.Delta, v.DivDelta } : new[] { v.T1, v.T2, v.Delta }).ToList(),
                 SideSwitches = e.SideSwitches.Count == 0 ? null : e.SideSwitches.Select(w => new[] { w.From, w.To, w.Id }).ToList(),
-                OtherKind = e.Other?.Kind, OtherId = e.Other?.Id, Centered = e.Centered,
+                OtherKind = e.Other?.Kind, OtherId = e.Other?.Id, Centered = e.Centered, RefSide = e.RefSide,
                 TwoLines = e.TwoLines ? true : null,
                 LeftBounds = e.LeftBounds.Count == 0 ? null : e.LeftBounds.Select(b => $"{b.Kind}:{b.Id}").ToList(),
                 RightBounds = e.RightBounds.Count == 0 ? null : e.RightBounds.Select(b => $"{b.Kind}:{b.Id}").ToList(),
@@ -329,7 +330,7 @@ public static class ProjectFile
             if (target == null) { target = new RoadEdge { Id = e.Id }; p.Edges.Add(target); }
             target.Name = e.Name;
             target.Points = e.Points.Select(a => new V2(a[0] - origin.X, a[1] - origin.Y)).ToList();
-            target.Anchors = e.Anchors?.Select(a => new EdgeAnchor { X = a.X - origin.X, Y = a.Y - origin.Y, El = a.El, S = a.S, Follow = a.Follow, Sd = a.Sd == 0 ? 1 : a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = a.Hx, Hy = a.Hy, Sw = a.Sw }).ToList();
+            target.Anchors = e.Anchors?.Select(a => new EdgeAnchor { X = a.X - origin.X, Y = a.Y - origin.Y, El = a.El, S = a.S, Follow = a.Follow, Sd = a.Sd == 0 ? 1 : a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = a.Hx, Hy = a.Hy, Sw = a.Sw, Vs = a.Vs, Fx = a.Vs != 0 && a.El < 0 ? a.Fx - origin.X : 0, Fy = a.Vs != 0 && a.El < 0 ? a.Fy - origin.Y : 0, SmoothNext = a.SmoothNext }).ToList();
             target.Owner = e.Owner;
         }
         foreach (var d in dto.Elements)
@@ -344,7 +345,7 @@ public static class ProjectFile
                 SideSwitches = d.SideSwitches?.Where(a => a.Length >= 2).Select(a => new SideSwitch { From = a[0], To = a[1], Id = a.Length >= 3 ? (int)a[2] : 0 }).ToList() ?? new(),
                 Other = d.OtherKind is { } k && d.OtherId is { } id ? new EdgeRef(k, id) : null,
                 LeftBounds = ParseRefs(d.LeftBounds), RightBounds = ParseRefs(d.RightBounds), TwoLines = d.TwoLines == true,
-                Centered = d.Centered, Dividers = d.Dividers, DividerStyle = d.DividerStyle,
+                Centered = d.Centered, RefSide = d.RefSide, Dividers = d.Dividers, DividerStyle = d.DividerStyle,
                 StallLines = d.StallLines ?? true, StallLength = d.StallLength is > 0 ? d.StallLength.Value : 5.0, StallColor = d.StallColor ?? StallColor.Blu, StallWidth = d.StallWidth ?? 2.5, StallAngle = d.StallAngle ?? 45, TreeHeight = d.TreeHeight ?? 8, KeepTrees = d.KeepTrees ?? true, TreeSpacing = d.TreeSpacing ?? 8, InnerRadius = d.InnerRadius ?? 7,
                 Height = d.Height is >= 0 ? d.Height.Value : 0.15,
                 Separated = d.Separated ?? false,

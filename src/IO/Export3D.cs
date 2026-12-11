@@ -886,8 +886,11 @@ public static class Export3D
         // cordolo in testa sul bordo esterno
         if (raised && e.Mode == ElementMode.Offset && e.Outer.Count >= 2)
         {
-            var inner = PL.OffsetProfile(e.Outer, _ => o.CurbWidth, -e.Side, Array.Empty<double>(), 2);
-            var ring = new List<V2>(e.Outer); for (int i = inner.Count - 1; i >= 0; i--) ring.Add(inner[i]);
+            // interasse disegnato da un bordo: il cordolo sta sul lato opposto al bordo di riferimento
+            var far = e.Centered && e.RefSide != 0 ? (e.RefSide > 0 ? e.Outer : e.Inner) : e.Outer;
+            int inward = e.Centered && e.RefSide != 0 ? e.RefSide : -e.Side;
+            var inner = PL.OffsetProfile(far, _ => o.CurbWidth, inward, Array.Empty<double>(), 2);
+            var ring = new List<V2>(far); for (int i = inner.Count - 1; i >= 0; i--) ring.Add(inner[i]);
             if (ToPoly(PL.Dedup(ring)) is { } k)
                 foreach (var p in Polys(Valid(k))) Top(n.Part(Cordolo), p, h + 0.01, Planar.For(Cordolo, ang));
         }
@@ -898,15 +901,15 @@ public static class Export3D
             var mk = n.Part(Segnaletica);
             switch (e.Type)
             {
-                case ElementType.Ciclabile or ElementType.CiclabileMono when e.Mode == ElementMode.Offset && !e.Centered:
+                case ElementType.Ciclabile or ElementType.CiclabileMono when e.Mode == ElementMode.Offset && !e.CenteredPlain:
                 {
-                    var edge = PL.OffsetProfile(e.Guide, t => Math.Max(0.1, e.WidthAt(t) - W / 2 - 0.05), e.Side, e.WidthBreaks, 5);
+                    var edge = PL.OffsetProfile(e.RefLine, t => Math.Max(0.1, e.RefWidthAt(t) - W / 2 - 0.05), e.RefSign, e.WidthBreaks, 5);
                     Stripe(mk, edge, W, hm);
                     break;
                 }
-                case ElementType.CorsiaCiclabile when e.Mode == ElementMode.Offset && !e.Centered:
+                case ElementType.CorsiaCiclabile when e.Mode == ElementMode.Offset && !e.CenteredPlain:
                     // striscia bianca continua verso la carreggiata (in Fill su entrambi i lati non serve: la delimitano gli altri elementi)
-                    Stripe(mk, PL.OffsetProfile(e.Guide, t => Math.Max(0.1, e.WidthAt(t) - W / 2), e.Side, e.WidthBreaks, 5), W, hm);
+                    Stripe(mk, PL.OffsetProfile(e.RefLine, t => Math.Max(0.1, e.RefWidthAt(t) - W / 2), e.RefSign, e.WidthBreaks, 5), W, hm);
                     break;
                 // corsie: nessuna striscia sul bordo; le strisce si scelgono nella scheda Opzioni (come sulla mappa 2D)
                 case ElementType.Parcheggio or ElementType.ParcheggioPettine or ElementType.ParcheggioLisca when e.HasStalls:
@@ -951,13 +954,13 @@ public static class Export3D
         if (o.BikeSymbols && e.Type is ElementType.Ciclabile or ElementType.CiclabileMono or ElementType.CorsiaCiclabile && e.Mode == ElementMode.Offset)
         {
             var sym = n.Part(SimboloBici);
-            double L = PL.Length(e.Guide);
+            double L = PL.Length(e.RefLine);
             bool bidir = e.Type == ElementType.Ciclabile;
             for (double s = Math.Min(6, L / 2); s < L - 1; s += 25)
             {
-                var t = PL.TangentAt(e.Guide, s); var nn = t.LeftNormal * e.Side;
-                double w = e.WidthAt(s);
-                var g = PL.PointAt(e.Guide, s);
+                var t = PL.TangentAt(e.RefLine, s); var nn = t.LeftNormal * e.RefSign;
+                double w = e.RefWidthAt(s);
+                var g = PL.PointAt(e.RefLine, s);
                 if (bidir)
                 {
                     double size = Math.Min(1.2, w / 2 - 0.25);
@@ -999,10 +1002,10 @@ public static class Export3D
             V2 start; V2 t; string name;
             if (bike != null)
             {
-                double Lb = PL.Length(bike.Guide);
+                double Lb = PL.Length(bike.RefLine);
                 double s0 = Math.Min(3, Lb * 0.05);
-                start = PL.PointAt(bike.Guide, s0) + PL.TangentAt(bike.Guide, s0).LeftNormal * (bike.Side * bike.WidthAt(s0) * 0.3);
-                t = PL.TangentAt(bike.Guide, Math.Min(15, Lb / 2));
+                start = PL.PointAt(bike.RefLine, s0) + PL.TangentAt(bike.RefLine, s0).LeftNormal * (bike.RefSign * bike.RefWidthAt(s0) * 0.3);
+                t = PL.TangentAt(bike.RefLine, Math.Min(15, Lb / 2));
                 name = "Vista ciclista";
             }
             else

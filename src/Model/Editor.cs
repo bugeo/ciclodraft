@@ -43,6 +43,8 @@ public partial class Editor
     /// <summary>Si sta disegnando sulla mappa la linea (bordo o interasse) di un nuovo elemento.</summary>
     public bool DrawingElement;
     public bool DraftCentered;
+    /// <summary>Tracciato da un bordo: lato scelto da chi disegna (1 = la linea è il bordo destro, l'elemento le sta a sinistra; −1 = bordo sinistro; 0 = lo propone il programma).</summary>
+    public int DraftForcedSide;
     /// <summary>Il nuovo elemento è un poligono chiuso (non un tracciato).</summary>
     public bool DraftPolygon;
 
@@ -122,6 +124,9 @@ public partial class Editor
             }
         }
         TracePts.Add(p); TraceSnaps.Add(s); TraceAuto.Add(false);
+        // nuovo tracciato: al secondo punto l'elemento c'è già (interasse e vertebre) e si prosegue dall'ultima vertebra
+        if (DrawingElement && AutoCommit && !DraftPolygon && !DraftTwoLines && !DraftBounded && DraftType != ElementType.FilareAlberi
+            && TraceAuto.Count(a => !a) == 2) { ContinueAsElement(); return; }
         NotifyAll();
     }
 
@@ -251,7 +256,7 @@ public partial class Editor
         // linea senza punti chiave memorizzati: i suoi vertici diventano i punti chiave
         edge.Anchors ??= edge.Points.Select(p => new EdgeAnchor { X = p.X, Y = p.Y }).ToList();
         _editReturn = Mode;
-        EditEdgeId = edge.Id; EditSel = -1; EditExtend = 0; EditEdgeId2 = -1;
+        EditEdgeId = edge.Id; EditSel = -1; EditExtend = 0; EditEdgeId2 = -1; ExtendPicking = false; ExtendSide = 0;
         // elemento a due bordi: si modificano tutte e due le linee insieme
         if (!EditOtherLine && Mode == Mode.Idle && Selected is { TwoLines: true, Other: { Kind: EdgeKind.Road } o2 } s2
             && Project.FindEdge(o2.Id) is { } e2 && e2.Owner == s2.Id && e2.Id != edge.Id)
@@ -263,13 +268,14 @@ public partial class Editor
         Message = EditIsPolygon
             ? "Modifica il poligono: trascina un punto per spostarlo, Canc per eliminarlo, doppio clic sul contorno per inserirne uno, doppio clic su un punto per farlo curvo."
             : "Modifica la linea: trascina un punto per spostarlo, Canc per eliminarlo, doppio clic sulla linea per inserirne uno, doppio clic su un punto per farlo curvo, «Prosegui» per aggiungerne all'inizio o alla fine.";
+        if (AxisEditElement != null) Message += " Sui bordi, i rombi: trascinane uno per spostare tutta la vertebra; con Ctrl cambi la larghezza in quel punto.";
         NotifyAll();
     }
 
     public void FinishEditLine()
     {
         if (Mode != Mode.EditLine) return;
-        EditExtend = 0; EditSel = -1;
+        EditExtend = 0; EditSel = -1; ExtendPicking = false; ExtendSide = 0;
         Mode = _editReturn;
         var edge = EditEdge; EditEdgeId = -1; EditEdgeId2 = -1;
         if (Mode == Mode.SetWidth) BuildPreview();
@@ -296,7 +302,7 @@ public partial class Editor
             if (an[i].Follow && !(i + 1 < an.Count && an[i].El >= 0 && an[i + 1].El == an[i].El && an[i + 1].Sd == an[i].Sd)) an[i].Follow = false;
         var pts = new List<V2>();
         Project.UpdateLinkedEdges();
-        if (an.All(a => a.El < 0) && !an.Any(a => a.Curve)) edge.Points = PL.Dedup(an.Select(a => new V2(a.X, a.Y)).ToList());
+        if (an.All(a => a.El < 0) && !an.Any(a => a.Curve || a.SmoothNext)) edge.Points = PL.Dedup(an.Select(a => new V2(a.X, a.Y)).ToList());
         if (edge.Owner >= 0 && Project.Find(edge.Owner) is { } own)
         {
             own.Start = 0; own.End = PL.Length(edge.Points); own.ToEnd = true;
@@ -441,12 +447,16 @@ public partial class Editor
     {
         var edge = EditEdge; var an = edge?.Anchors; if (an == null || i < 0 || i >= an.Count) return;
         var p = FindSnap(w, tol)?.P ?? w;
+        // interasse con le larghezze sui punti: restano attaccate ai loro punti
+        var axisEl = AxisEditElement is { Profile.Count: > 0 } ae ? ae : null;
+        var before = axisEl != null ? KeyStations(axisEl) : null;
         var na = final ? MakeAnchor(p, edge!.Id) : new EdgeAnchor { X = p.X, Y = p.Y };
         na.Follow = an[i].Follow && na.El >= 0;
-        na.Curve = an[i].Curve; na.Hx = an[i].Hx; na.Hy = an[i].Hy; na.Sw = an[i].Sw;
+        na.Curve = an[i].Curve; na.Hx = an[i].Hx; na.Hy = an[i].Hy; na.Sw = an[i].Sw; na.SmoothNext = an[i].SmoothNext;
         an[i] = na;
         EditSel = Refollow(an, i, final && FollowOn);
         ApplyLineEdit();
+        if (axisEl != null && before != null) { RemapProfile(axisEl, before, KeyStations(axisEl)); Project.Regenerate(); }
         if (final) NotifyAll(); else NotifyRedraw();
     }
 
@@ -467,6 +477,33 @@ public partial class Editor
     }
 
     /// <summary>Doppio clic sulla linea: nuovo punto chiave in quel punto, tra i due vicini.</summary>
+    /// <summary>
+    /// Interasse: doppio clic su un tratto tra due vertebre. Il tratto diventa una curva dolce che raccorda la direzione del
+    /// tratto prima con quella del tratto dopo (che restano dritti); un altro doppio clic lo rifà dritto.
+    /// </summary>
+    public bool ToggleSmoothSegment(V2 w, double tol)
+    {
+        var edge = EditEdge; var an = edge?.Anchors; if (an == null || edge!.Points.Count < 2 || an.Count < 2) return false;
+        var pr = PL.Project(edge.Points, w);
+        if (pr.Distance > tol) return false;
+        int at = an.Count - 1;
+        for (int i = 0; i < an.Count; i++)
+            if (PL.Project(edge.Points, new V2(an[i].X, an[i].Y)).Station > pr.Station) { at = i; break; }
+        if (at == 0) at = 1;
+        // da un punto chiave al successivo (i vertici automatici del tratto si tolgono: la curva li sostituisce)
+        int a0 = at - 1; while (a0 > 0 && an[a0].Auto) a0--;
+        int a1 = at; while (a1 < an.Count - 1 && an[a1].Auto) a1++;
+        if (a1 - a0 > 1) an.RemoveRange(a0 + 1, a1 - a0 - 1);
+        var a = an[a0];
+        a.SmoothNext = !a.SmoothNext;
+        if (a.SmoothNext) { a.Follow = false; }
+        ApplyLineEdit();
+        Project.Regenerate();
+        Message = a.SmoothNext ? "Tratto in curva: raccorda dolcemente le due vertebre; doppio clic per rifarlo dritto." : "Tratto di nuovo dritto.";
+        NotifyAll();
+        return true;
+    }
+
     public bool InsertKeyPoint(V2 w, double tol)
     {
         // sulla linea più vicina al punto
@@ -486,6 +523,7 @@ public partial class Editor
         if (at == 0) at = 1;
         var na = MakeAnchor(pr.Point, edge.Id);
         if (an[at - 1].Follow && an[at - 1].El == na.El) na.Follow = at < an.Count && an[at].El == na.El;
+        na.SmoothNext = an[at - 1].SmoothNext;
         an.Insert(at, na);
         EditSel = at;
         if (na.El < 0) EditSel = Refollow(an, at, FollowOn);
@@ -498,7 +536,9 @@ public partial class Editor
     public void StartExtend(int end)
     {
         if (Mode != Mode.EditLine) return;
-        EditExtend = end; EditSel = -1;
+        if (end == 0 && DrawSession) { FinishExtend(); return; }
+        EditExtend = end; EditSel = -1; ExtendPicking = false;
+        if (end == 0) ExtendSide = 0;
         Message = end > 0 ? "Clic sulla mappa per aggiungere punti alla fine della linea; Esc per smettere."
                           : "Clic sulla mappa per aggiungere punti all'inizio della linea; Esc per smettere.";
         NotifyAll();
@@ -508,6 +548,9 @@ public partial class Editor
     public void ExtendClick(V2 w, double tol)
     {
         var edge = EditEdge; var an = edge?.Anchors; if (an == null || EditExtend == 0) return;
+        if (ExtendSide != 0 && AxisEditElement is { } ae) { ExtendFromSide(ae, w, tol); return; }
+        var axisEl = AxisEditElement is { Profile.Count: > 0 } pe ? pe : null;
+        var keysBefore = axisEl != null ? KeyStations(axisEl) : null;
         var s = FindSnap(w, tol);
         var p = s?.P ?? w;
         var na = MakeAnchor(p, edge!.Id);
@@ -523,6 +566,7 @@ public partial class Editor
         if (EditExtend > 0) { an.AddRange(extra); an.Add(na); EditSel = an.Count - 1; }
         else { an.InsertRange(0, extra); an.Insert(0, na); EditSel = 0; }
         ApplyLineEdit();
+        if (axisEl != null && keysBefore != null) KeepProfileAfterExtend(axisEl, keysBefore);
         NotifyAll();
     }
 
@@ -586,7 +630,7 @@ public partial class Editor
         // si segue la linea esatta: lo smussamento dei gradini si attiva a mano («Ignora irregolarità»)
         DraftSmooth = 0;
         Mode = Mode.SetWidth;
-        DraftSide = DraftCentered ? 1 : SuggestSide();
+        DraftSide = DraftCentered ? 1 : DraftForcedSide != 0 ? DraftForcedSide : SuggestSide();
         if (DraftBounded && DraftCentered && !DraftPolygon)
         {
             Mode = Mode.PickBounds; BoundSide = -1; DraftLeft.Clear(); DraftRight.Clear();
@@ -679,6 +723,7 @@ public partial class Editor
         Project.Elements.Add(ne);
         Project.Regenerate();
         Selected = ne;
+        if (ne.Error == null) ConvertToAxis(ne);   // anche l'elemento affiancato diventa un tracciato su interasse
         // avviso se dal lato scelto c'era già un altro elemento
         var over = new List<string>();
         if (ne.Error == null && Project.ToNts(ne.Polygon) is { IsValid: true } pn)
@@ -927,8 +972,9 @@ public partial class Editor
         BoundSide = -1; Message = BoundsMessage(); NotifyAll();
     }
 
-    public void StartDrawElement(ElementType t, bool centered, bool polygon = false)
+    public void StartDrawElement(ElementType t, bool centered, bool polygon = false, int side = 0)
     {
+        DraftForcedSide = centered || polygon ? 0 : side;
         if (Mode == Mode.Trace) TraceCancel();
         CancelDraft(false);
         DraftBounded = false; DraftTwoLines = false; DropTwoFirst();
@@ -941,7 +987,7 @@ public partial class Editor
         StartTrace(edge.Id);
         DrawingElement = true;
         Message = (polygon ? $"Disegna il poligono di «{Element.TypeLabel(t)}»: clic su ogni vertice (si aggancia a muri ed elementi), doppio clic o Invio per chiuderlo."
-                  : (centered ? $"Disegna l'interasse di «{Element.TypeLabel(t)}»" : $"Disegna il bordo di «{Element.TypeLabel(t)}»")
+                  : (centered ? $"Disegna l'interasse di «{Element.TypeLabel(t)}»" : side < 0 ? $"Disegna il bordo sinistro di «{Element.TypeLabel(t)}»" : side > 0 ? $"Disegna il bordo destro di «{Element.TypeLabel(t)}»" : $"Disegna il bordo di «{Element.TypeLabel(t)}»")
                   + ": clic per ogni punto (si aggancia a muri ed elementi), doppio clic o Invio per finire.");
         NotifyAll();
     }
@@ -1115,6 +1161,8 @@ public partial class Editor
         Project.Regenerate();
         Selected = e; Preview = null; DraftBase = null; DraftOther = null; DraftBounded = false; DraftTwoLines = false;
         Mode = Mode.Idle;
+        // un tracciato disegnato da un bordo diventa sempre un tracciato su interasse (il bordo disegnato resta il riferimento)
+        if (KindOf(e) == TrackKind.OneBorder && e.Error == null && !e.IsTree && !e.IsPoint) ConvertToAxis(e);
         Message = $"{e.Name} disegnato: {e.Metrics.Area:0.00} m². Puoi modificarne la larghezza o aggiungere un nuovo elemento.";
         NotifyAll();
     }
@@ -1258,7 +1306,7 @@ public partial class Editor
 
     public int HitCp(V2 w, double tol)
     {
-        if (Selected is not { Mode: ElementMode.Offset } e) return -1;
+        if (Selected is not { Mode: ElementMode.Offset, Centered: false } e) return -1;
         for (int i = 0; i < e.Profile.Count; i++)
             if (V2.Dist(CpWorld(e, e.Profile[i]), w) < tol) return i;
         return -1;
@@ -1267,7 +1315,7 @@ public partial class Editor
     /// <summary>Doppio clic sul bordo esterno: spezza la linea inserendo un punto di larghezza.</summary>
     public bool TryAddCp(V2 w, double tol)
     {
-        if (Selected is not { Mode: ElementMode.Offset, Error: null } e) return false;
+        if (Selected is not { Mode: ElementMode.Offset, Error: null, Centered: false } e) return false;
         var po = PL.Project(e.Outer, w);
         if (po.Distance > tol) return false;
         double L = PL.Length(e.Guide);
@@ -1392,7 +1440,7 @@ public partial class Editor
         Project.Regenerate(); NotifyAll();
     }
 
-    public bool CanInvertAnchor => Selected is { Mode: ElementMode.Offset, Centered: false, Error: null } e && e.Guide.Count >= 2 && e.Outer.Count >= 2;
+    public bool CanInvertAnchor => Selected is { Mode: ElementMode.Offset, Error: null } e && (!e.Centered || e.RefSide != 0) && !e.IsTree && e.Guide.Count >= 2 && e.Outer.Count >= 2;
 
     /// <summary>
     /// Inverti bordo di aggancio: l'elemento resta dov'è, la sua linea passa sul lato opposto (il bordo che prima seguiva la
@@ -1402,6 +1450,7 @@ public partial class Editor
     public void InvertAnchor()
     {
         if (!CanInvertAnchor || Selected is not { } e) return;
+        if (e.Centered) { InvertAxisRef(e); return; }
         // la linea passa sull'altro lato dell'elemento ovunque (nei raccordi con tratti dritti): stessi cambi, lato opposto
         var same = e.SideSwitches.Select(x => new SideSwitch { Id = x.Id, From = x.From, To = x.To }).ToList();
         if (!MoveLineAcross(e, same, -e.Side)) return;
@@ -1441,7 +1490,7 @@ public partial class Editor
     public int VarSel = -1;
 
     // ── cambio di lato: la corsia passa dall'altra parte della sua linea (la linea che seguiva un bordo passa all'altro) ──
-    public bool CanAddSideSwitch => Mode == Mode.Idle && Selected is { Error: null, Mode: ElementMode.Offset, Centered: false, IsBounded: false } s
+    public bool CanAddSideSwitch => Mode == Mode.Idle && Selected is { Error: null, Mode: ElementMode.Offset, IsBounded: false } s && (!s.Centered || s.RefSide != 0)
         && Junction.CanJoin(s) && s.Guide.Count >= 2 && PL.Length(s.Guide) > 12;
 
     public void StartSideSwitch()

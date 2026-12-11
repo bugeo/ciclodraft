@@ -266,12 +266,12 @@ public partial class MainWindow : Window
         };
         JunctionCreateBtn.Click += (_, _) => { _ed.FinishJunction(); Map.Focus(); UpdatePanels(); };
         ConvOneBtn.Click += (_, _) => _ed.ConvertSelected(Editor.TrackKind.OneBorder, _ed.Selected is { } cs && Editor.KindOf(cs) == Editor.TrackKind.TwoBorders ? true : null);
+        ConvAxisBtn.Click += (_, _) => { _ed.ConvertSelected(Editor.TrackKind.Axis); Map.Focus(); };
         ConvOneLeftBtn.Click += (_, _) => _ed.ConvertSelected(Editor.TrackKind.OneBorder, false);
         ConvTwoBtn.Click += (_, _) => _ed.ConvertSelected(Editor.TrackKind.TwoBorders);
         EditSelLine2Btn.Click += (_, _) => { _ed.EditOtherLine = true; _ed.StartEditLine(); _ed.EditOtherLine = false; Map.Focus(); };
         EditDraftLineBtn.Click += (_, _) => { _ed.StartEditLine(); Map.Focus(); };
-        ExtendStartBtn.Click += (_, _) => { _ed.StartExtend(-1); Map.Focus(); };
-        ExtendEndBtn.Click += (_, _) => { _ed.StartExtend(1); Map.Focus(); };
+        ExtendBtn.Click += (_, _) => { if (_ed.DrawSession) _ed.FinishExtend(); else if (_ed.EditExtend != 0 || _ed.ExtendPicking) _ed.StartExtend(0); else _ed.StartExtendPick(); Map.Focus(); };
         FinishEditBtn.Click += (_, _) => _ed.FinishEditLine();
         CloseEditLineBtn.Click += (_, _) => { if (_ed.Mode == Mode.EditLine) _ed.FinishEditLine(); Map.Focus(); };
         CloseSelBtn.Click += (_, _) =>
@@ -346,6 +346,7 @@ public partial class MainWindow : Window
         BoundsBackBtn.Click += (_, _) => { _ed.BoundsBack(); Map.Focus(); };
         BoundsCancelBtn.Click += (_, _) => _ed.CancelDraft();
         SubBorderBtn.Click += (_, _) => ChooseSub(1);
+        SubBorderLeftBtn.Click += (_, _) => ChooseSub(5);
         SubAxisBtn.Click += (_, _) => ChooseSub(2);
         SubFillBtn.Click += (_, _) => ChooseSub(3);
         SubTwoBtn.Click += (_, _) => ChooseSub(4);
@@ -507,7 +508,7 @@ public partial class MainWindow : Window
                 if (_ed.SelectedMarking != null && _ed.Mode == Mode.Idle) { _ed.SelectMarking(null); e.Handled = true; break; }
                 if (_ed.AssignGroup != 0 && _ed.FindGroup(_ed.AssignGroup) is { } ag) { _ed.ToggleAssign(ag); e.Handled = true; break; }
                 if (Map.Tool != MapCanvas.NoteTool.None && _ed.Mode == Mode.Idle) { SetNoteTool(MapCanvas.NoteTool.None); e.Handled = true; break; }
-                if (_ed.Mode == Mode.EditLine) { if (_ed.EditExtend != 0) _ed.StartExtend(0); else _ed.FinishEditLine(); }
+                if (_ed.Mode == Mode.EditLine) { if (_ed.EditExtend != 0 || _ed.ExtendPicking) _ed.StartExtend(0); else _ed.FinishEditLine(); }
                 else if (_ed.Mode == Mode.Trace) _ed.TraceCancel();
                 else if (_ed.Mode != Mode.Idle) _ed.CancelDraft();
                 else if (_ed.SelectedSection != null) _ed.SelectSection(null);
@@ -612,16 +613,7 @@ public partial class MainWindow : Window
             }),
         };
         // un'icona per ogni gruppo, a sinistra dei suoi pulsanti
-        var groupIcons = new Dictionary<string, string>
-        {
-            ["STRADALE"] = "M18.1,4.8C18,4.3 17.6,4 17.1,4H13L13.2,7H10.8L11,4H6.8C6.3,4 5.9,4.4 5.8,4.8L3.1,18.8C3,19.4 3.5,20 4.1,20H10L10.3,16H13.7L14,20H19.8C20.4,20 20.9,19.4 20.7,18.8L18.1,4.8M10.4,13L10.6,9H13.2L13.4,13H10.4Z",
-            ["MOBILITÀ DEBOLE"] = "M5,20.5A3.5,3.5 0 0,1 1.5,17A3.5,3.5 0 0,1 5,13.5A3.5,3.5 0 0,1 8.5,17A3.5,3.5 0 0,1 5,20.5M5,12A5,5 0 0,0 0,17A5,5 0 0,0 5,22A5,5 0 0,0 10,17A5,5 0 0,0 5,12M14.8,10H19V8.2H15.8L13.86,4.93C13.57,4.43 13,4.1 12.4,4.1C11.93,4.1 11.5,4.29 11.2,4.6L7.5,8.29C7.19,8.6 7,9 7,9.5C7,10.13 7.33,10.66 7.85,10.97L11.2,13V18H13V11.5L10.75,9.85L13.07,7.5M19,20.5A3.5,3.5 0 0,1 15.5,17A3.5,3.5 0 0,1 19,13.5A3.5,3.5 0 0,1 22.5,17A3.5,3.5 0 0,1 19,20.5M19,12A5,5 0 0,0 14,17A5,5 0 0,0 19,22A5,5 0 0,0 24,17A5,5 0 0,0 19,12M16,4.8C17,4.8 17.8,4 17.8,3C17.8,2 17,1.2 16,1.2C15,1.2 14.2,2 14.2,3C14.2,4 15,4.8 16,4.8Z",
-            ["SOSTA"] = "M13.2,11H10V7H13.2A2,2 0 0,1 15.2,9A2,2 0 0,1 13.2,11M13,3H6V21H10V15H13A6,6 0 0,0 19,9C19,5.68 16.31,3 13,3Z",
-            ["VERDE"] = "M11,21V16.74C10.53,16.91 10.03,17 9.5,17C7,17 5,15 5,12.5C5,11.23 5.5,10.09 6.36,9.27C6.13,8.73 6,8.13 6,7.5C6,5 8,3 10.5,3C12.06,3 13.44,3.8 14.25,5C14.33,5 14.41,5 14.5,5A5.5,5.5 0 0,1 20,10.5A5.5,5.5 0 0,1 14.5,16C14,16 13.5,15.93 13,15.79V21H11Z",
-            ["SEGNALETICA"] = "M11,2H13V7H18L22,11L18,15H13V22H11V15H4V7H11V2Z",
-            ["INGOMBRI"] = "M18,18.5A1.5,1.5 0 0,1 16.5,17A1.5,1.5 0 0,1 18,15.5A1.5,1.5 0 0,1 19.5,17A1.5,1.5 0 0,1 18,18.5M19.5,9.5L21.46,12H17V9.5M6,18.5A1.5,1.5 0 0,1 4.5,17A1.5,1.5 0 0,1 6,15.5A1.5,1.5 0 0,1 7.5,17A1.5,1.5 0 0,1 6,18.5M20,8H17V4H3C1.89,4 1,4.89 1,6V17H3A3,3 0 0,0 6,20A3,3 0 0,0 9,17H15A3,3 0 0,0 18,20A3,3 0 0,0 21,17H23V12L20,8Z",
-            ["ALTRO"] = "M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z",
-        };
+        var groupIcons = GroupIcons;
         foreach (var (title, items0) in groups)
         {
             var items = items0.OrderBy(i => i.label, cmp).ToList();
@@ -692,7 +684,7 @@ public partial class MainWindow : Window
         2 => "Poligono",
         3 => "Poligoni esistenti",
         4 => "Clic sulla mappa",
-        _ => "Tracciato › " + (r.Sub == 4 ? "Due bordi" : r.Sub == 3 ? "Riempimento" : r.Sub == 2 ? "Interasse" : "Un bordo")
+        _ => "Tracciato › " + (r.Sub == 5 ? "Bordo sinistro" : r.Sub == 4 ? "Due bordi" : r.Sub == 3 ? "Riempimento" : r.Sub == 2 ? "Interasse" : "Bordo destro")
     };
 
     /// <summary>Ripete l'ultimo elemento: tipo, modalità e sotto-modalità già scelti, il disegno parte subito.</summary>
@@ -722,7 +714,7 @@ public partial class MainWindow : Window
         if (_kind == 2) _ed.StartDrawElement(t, false, polygon: true);
         else if (_sub == 3) _ed.StartBoundedFill(t);
         else if (_sub == 4) _ed.StartTwoLines(t);
-        else _ed.StartDrawElement(t, _sub == 2);
+        else _ed.StartDrawElement(t, _sub == 2, side: _sub == 5 ? -1 : _sub == 1 ? 1 : 0);
         Map.Focus();
         UpdatePanels();
     }
@@ -761,6 +753,18 @@ public partial class MainWindow : Window
     static void SetActive(Border b, bool on) => b.Classes.Set("active", on);
 
     static string M(double v, string unit = "m") => v.ToString("0.00", It) + " " + unit;
+
+    // un'icona per ogni gruppo di «Aggiungi» (anche nel titolo del riquadro dell'elemento)
+    static readonly Dictionary<string, string> GroupIcons = new()
+        {
+            ["STRADALE"] = "M18.1,4.8C18,4.3 17.6,4 17.1,4H13L13.2,7H10.8L11,4H6.8C6.3,4 5.9,4.4 5.8,4.8L3.1,18.8C3,19.4 3.5,20 4.1,20H10L10.3,16H13.7L14,20H19.8C20.4,20 20.9,19.4 20.7,18.8L18.1,4.8M10.4,13L10.6,9H13.2L13.4,13H10.4Z",
+            ["MOBILITÀ DEBOLE"] = "M5,20.5A3.5,3.5 0 0,1 1.5,17A3.5,3.5 0 0,1 5,13.5A3.5,3.5 0 0,1 8.5,17A3.5,3.5 0 0,1 5,20.5M5,12A5,5 0 0,0 0,17A5,5 0 0,0 5,22A5,5 0 0,0 10,17A5,5 0 0,0 5,12M14.8,10H19V8.2H15.8L13.86,4.93C13.57,4.43 13,4.1 12.4,4.1C11.93,4.1 11.5,4.29 11.2,4.6L7.5,8.29C7.19,8.6 7,9 7,9.5C7,10.13 7.33,10.66 7.85,10.97L11.2,13V18H13V11.5L10.75,9.85L13.07,7.5M19,20.5A3.5,3.5 0 0,1 15.5,17A3.5,3.5 0 0,1 19,13.5A3.5,3.5 0 0,1 22.5,17A3.5,3.5 0 0,1 19,20.5M19,12A5,5 0 0,0 14,17A5,5 0 0,0 19,22A5,5 0 0,0 24,17A5,5 0 0,0 19,12M16,4.8C17,4.8 17.8,4 17.8,3C17.8,2 17,1.2 16,1.2C15,1.2 14.2,2 14.2,3C14.2,4 15,4.8 16,4.8Z",
+            ["SOSTA"] = "M13.2,11H10V7H13.2A2,2 0 0,1 15.2,9A2,2 0 0,1 13.2,11M13,3H6V21H10V15H13A6,6 0 0,0 19,9C19,5.68 16.31,3 13,3Z",
+            ["VERDE"] = "M11,21V16.74C10.53,16.91 10.03,17 9.5,17C7,17 5,15 5,12.5C5,11.23 5.5,10.09 6.36,9.27C6.13,8.73 6,8.13 6,7.5C6,5 8,3 10.5,3C12.06,3 13.44,3.8 14.25,5C14.33,5 14.41,5 14.5,5A5.5,5.5 0 0,1 20,10.5A5.5,5.5 0 0,1 14.5,16C14,16 13.5,15.93 13,15.79V21H11Z",
+            ["SEGNALETICA"] = "M11,2H13V7H18L22,11L18,15H13V22H11V15H4V7H11V2Z",
+            ["INGOMBRI"] = "M18,18.5A1.5,1.5 0 0,1 16.5,17A1.5,1.5 0 0,1 18,15.5A1.5,1.5 0 0,1 19.5,17A1.5,1.5 0 0,1 18,18.5M19.5,9.5L21.46,12H17V9.5M6,18.5A1.5,1.5 0 0,1 4.5,17A1.5,1.5 0 0,1 6,15.5A1.5,1.5 0 0,1 7.5,17A1.5,1.5 0 0,1 6,18.5M20,8H17V4H3C1.89,4 1,4.89 1,6V17H3A3,3 0 0,0 6,20A3,3 0 0,0 9,17H15A3,3 0 0,0 18,20A3,3 0 0,0 21,17H23V12L20,8Z",
+            ["ALTRO"] = "M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z",
+        };
 
     void UpdatePanels()
     {
@@ -843,12 +847,16 @@ public partial class MainWindow : Window
                 EditLineInfo.Text = $"{ean.Count(a => !a.Auto)} punti chiave · {M(PL.Length(eedge.Points))}"
                     + (_ed.EditExtend > 0 ? " · aggiungi punti alla fine" : _ed.EditExtend < 0 ? " · aggiungi punti all'inizio" : "");
                 ExtendRow.IsVisible = ExtendLabel.IsVisible = !_ed.EditIsPolygon;
-                EditLineTitle.Text = _ed.EditIsPolygon ? "Modifica poligono" : _ed.EditEdge2 != null ? "Modifica le due linee" : "Modifica linea";
-                EditLineHelp.Text = _ed.EditIsPolygon
+                EditLineTitle.Text = _ed.DrawSession ? "Disegno tracciato" : _ed.EditIsPolygon ? "Modifica poligono" : _ed.EditEdge2 != null ? "Modifica le due linee" : "Modifica linea";
+                EditLineHelp.Text = _ed.AxisEditElement != null
+                    ? "Trascina un punto o un nodo di bordo per spostare la vertebra (Ctrl: cambia la larghezza) · clic su un punto e Canc per toglierlo · doppio clic sull'interasse: nuova vertebra · doppio clic dentro l'elemento, tra due vertebre: tratto in curva dolce (di nuovo: dritto) · doppio clic su un punto: curva con maniglie. I nodi rossi sono agganciati."
+                    : _ed.EditIsPolygon
                     ? "Trascina un punto per spostarlo · Canc per toglierlo · doppio clic sul contorno per inserirne uno · doppio clic su un punto per renderlo curvo (trascina le maniglie) o tornare spigolo."
                     : "Trascina un punto per spostarlo · clic su un punto e Canc per toglierlo · doppio clic sulla linea per inserirne uno nuovo · doppio clic su un punto per renderlo curvo (trascina le maniglie) o tornare spigolo. I punti verdi sono agganciati a un altro elemento e lo seguono.";
-                ExtendStartBtn.Classes.Set("accent", _ed.EditExtend < 0);
-                ExtendEndBtn.Classes.Set("accent", _ed.EditExtend > 0);
+                // nello stato «disegno tracciato» il pulsante chiude il disegno: «Fine tracciato», verde
+                // sempre verde: «Prosegui tracciato»; mentre si prosegue (o si sceglie da dove) diventa «Fine tracciato»
+                ExtendBtn.Classes.Set("accent", true);
+                ExtendBtnText.Text = _ed.DrawSession || _ed.EditExtend != 0 || _ed.ExtendPicking ? "Fine tracciato" : "Prosegui tracciato";
                 EditSnapCheck.IsChecked = _ed.SnapOn; EditFollowCheck.IsChecked = _ed.FollowOn;
             }
             EditDraftLineBtn.IsVisible = _ed.Mode == Mode.SetWidth && _ed.EditableLine() != null;
@@ -863,7 +871,8 @@ public partial class MainWindow : Window
             NewGroupFromSelBtn.IsVisible = AddToGroupBtn.IsVisible = groupSel;
             AddToGroupBtn.IsEnabled = p.Groups.Count > 0;
             // cutter: in «modifica elemento» (elemento selezionato, anche mentre se ne modifica la linea o i variatori)
-            CutBtn.IsVisible = hasData && _layersConfirmed && !_addOpen && (_ed.Mode == Mode.Cut || _ed.Mode is Mode.Idle or Mode.EditLine or Mode.PickVar && Editor.CanCut(_ed.Selected) && _ed.MultiSel.Count == 0);
+            // nello stato «disegno tracciato» nessun pulsante di contesto in alto
+            CutBtn.IsVisible = hasData && _layersConfirmed && !_addOpen && !_ed.DrawSession && (_ed.Mode == Mode.Cut || _ed.Mode is Mode.Idle or Mode.EditLine or Mode.PickVar && Editor.CanCut(_ed.Selected) && _ed.MultiSel.Count == 0);
             CutBtn.IsChecked = _ed.Mode == Mode.Cut;
             MapAddBtn.IsVisible = hasData && _layersConfirmed && !_addOpen && _ed.Mode == Mode.Idle && !groupSel && !editGroup && _ed.SelectedMarking == null && _ed.SelectedDriveway == null && _ed.SelectedManeuver == null && !_ed.HasPick;
             MapDriveBtn.IsVisible = false;   // segnaletica e ingombri stanno nel riquadro «Aggiungi»
@@ -928,7 +937,7 @@ public partial class MainWindow : Window
             AddSep1.IsVisible = AddCrumbKindBtn.IsVisible = _kind != 0;
             AddCrumbKindBtn.Content = _kind == 4 && _chosenType == ElementType.Intersezione ? "Testate" : _kind == 4 ? "Clic sulla mappa" : _kind == 3 ? "Poligoni esistenti" : _kind == 2 ? "Poligono" : "Tracciato";
             AddSep2.IsVisible = AddCrumbSubBtn.IsVisible = _kind == 1 && _sub > 0;
-            AddCrumbSubBtn.Content = _sub == 4 ? "Due bordi" : _sub == 3 ? "Riempimento" : _sub == 2 ? "Interasse" : "Un bordo";
+            AddCrumbSubBtn.Content = _sub == 5 ? "Bordo sinistro" : _sub == 4 ? "Due bordi" : _sub == 3 ? "Riempimento" : _sub == 2 ? "Interasse" : "Bordo destro";
 
             // Livelli
             if (_ed.Data is { } d)
@@ -961,7 +970,7 @@ public partial class MainWindow : Window
             // Nuovo elemento
             bool drafting = _ed.Mode is Mode.PickBase or Mode.PickRange or Mode.SetWidth or Mode.PickOther;   // non PickBounds: ha il suo riquadro
             TypeCombo.IsEnabled = true;   // l'elemento si può cambiare in ogni momento
-            SubBorderBtn.IsEnabled = SubAxisBtn.IsEnabled = SubFillBtn.IsEnabled = SubTwoBtn.IsEnabled = hasData;
+            SubBorderBtn.IsEnabled = SubBorderLeftBtn.IsEnabled = SubAxisBtn.IsEnabled = SubFillBtn.IsEnabled = SubTwoBtn.IsEnabled = hasData;
             // il tratto si sceglie solo riempiendo tra due elementi; una linea disegnata si usa per intero
             RangePanel.IsVisible = _ed.DraftMode == ElementMode.Fill && _ed.Mode is Mode.PickRange or Mode.PickOther;
             if (RangePanel.IsVisible && _ed.DraftBase is { } db)
@@ -1092,13 +1101,21 @@ public partial class MainWindow : Window
                 int ti = undef ? Element.Choosable.Length : Array.IndexOf(Element.Choosable, s.Type);
                 if (SelTypeCombo.SelectedIndex != ti) SelTypeCombo.SelectedIndex = ti;
                 // titolo: come è disegnato l'elemento
-                SelTitle.Text = s.IsJunction ? "Intersezione  ›  Testate" : s.IsPoint ? (s.Type == ElementType.Rotatoria ? "Rotatoria  ›  Centro e raggi" : s.Type == ElementType.Arbusto ? "Arbusto  ›  Punto" : "Albero  ›  Punto") : s.Mode switch
-                {
-                    ElementMode.Polygon => "Poligono",
-                    ElementMode.Fill => s.TwoLines ? "Tracciato  ›  Due bordi" : "Tracciato  ›  Riempimento",
-                    _ when s.IsBounded => "Tracciato  ›  Riempimento",
-                    _ => s.Centered ? "Tracciato  ›  Interasse" : "Tracciato  ›  Un bordo"
-                };
+                // titolo: come è disegnato l'elemento, con un'icona davanti a ogni voce
+                var (t1, i1, t2, i2) = s.IsJunction ? ("Intersezione", GroupIcons["STRADALE"], "Testate", "IconPick")
+                    : s.IsPoint ? (s.Type == ElementType.Rotatoria ? ("Rotatoria", GroupIcons["STRADALE"], "Centro e raggi", "IconPick")
+                        : (s.Type == ElementType.Arbusto ? "Arbusto" : "Albero", GroupIcons["VERDE"], "Punto", "IconPick"))
+                    : s.Mode switch
+                    {
+                        ElementMode.Polygon => ("Poligono", "IconPolygon", (string?)null, (string?)null),
+                        ElementMode.Fill => s.TwoLines ? ("Tracciato", "IconTrack", "Due bordi", "IconModeTwo") : ("Tracciato", "IconTrack", "Riempimento", "IconModeFill"),
+                        _ when s.IsBounded => ("Tracciato", "IconTrack", "Riempimento", "IconModeFill"),
+                        _ => s.Centered ? ("Tracciato", "IconTrack", "Interasse", "IconModeAxis") : ("Tracciato", "IconTrack", "Un bordo", "IconModeBorder")
+                    };
+                Avalonia.Media.Geometry? Ic(string? k) => k == null ? null : k.StartsWith("Icon") ? this.FindResource(k) as Avalonia.Media.Geometry : Avalonia.Media.Geometry.Parse(k);
+                SelTitle.Text = t1; SelTitleIcon.Data = Ic(i1);
+                SelTitle2.Text = t2 ?? ""; SelTitleIcon2.Data = Ic(i2);
+                SelTitleSep.IsVisible = SelTitle2.IsVisible = SelTitleIcon2.IsVisible = t2 != null;
                 SelTypeRow.Classes.Set("missing", s.Type == ElementType.Indefinito);
                 SelGroupRow.IsVisible = p.Groups.Count > 0;
                 var gnames = new List<string> { "Nessuno" }; gnames.AddRange(p.Groups.Select(g => g.Name));
@@ -1180,19 +1197,36 @@ public partial class MainWindow : Window
                 if (s.IsJunction) EditSelLineBtn.IsVisible = true;
                 EditSelLine2Text.Text = baseRight ? "Linea sinistra" : "Linea destra";
                 var tk = Editor.KindOf(s);
-                ConvPanel.IsVisible = tk != Editor.TrackKind.None && s.Error == null;
-                ConvOneBtn.IsVisible = tk != Editor.TrackKind.OneBorder;
-                ConvTwoBtn.IsVisible = tk != Editor.TrackKind.TwoBorders;
+                bool track = tk != Editor.TrackKind.None;
+                ConvOneBtn.IsVisible = track && tk is not (Editor.TrackKind.OneBorder or Editor.TrackKind.Axis);   // i tracciati sono su interasse: non si torna a un bordo
+                ConvTwoBtn.IsVisible = track && tk != Editor.TrackKind.TwoBorders;
+                ToPolygonBtn.IsVisible = s.Mode != ElementMode.Polygon && !s.IsTree;
                 bool two = tk == Editor.TrackKind.TwoBorders;
                 ConvOneLeftBtn.IsVisible = two;
                 ConvOneText.Text = two ? "1 bordo dx" : "Un bordo";
                 ToolTip.SetTip(ConvOneBtn, two ? "Resta la linea di destra, con una larghezza (la media di adesso)" : "Una linea sola e una larghezza (la media di adesso)");
                 // con due bordi: a sinistra «1 bordo sx» (barretta a sinistra), a destra «1 bordo dx» (barretta a destra)
                 ConvOneIcon.RenderTransform = two ? Avalonia.Media.Transformation.TransformOperations.Parse("scale(-1,1)") : null;
-                if (two) { Grid.SetColumn(ConvOneLeftBtn, 0); Grid.SetColumn(ConvOneBtn, 1); Grid.SetColumnSpan(ConvOneBtn, 1); ConvRow.IsVisible = true; }
-                else PairRow(ConvRow, ConvOneBtn, ConvTwoBtn);
+                ConvOneLeftBtn.IsVisible = two;
+                // «Trasforma in»: un bordo / due bordi (con due bordi: 1 bordo sx, 1 bordo dx) e poligono, divisi in parti uguali
+                ConvAxisBtn.IsVisible = tk is Editor.TrackKind.OneBorder or Editor.TrackKind.TwoBorders;
+                // fino a tre pulsanti su una riga; quattro su due righe da due (le scritte restano leggibili)
+                {
+                    var conv = new Control[] { ConvOneLeftBtn, ConvOneBtn, ConvTwoBtn, ConvAxisBtn, ToPolygonBtn }.Where(c => c.IsVisible).ToList();
+                    ConvRow.RowDefinitions.Clear();
+                    if (conv.Count <= 3) { foreach (var c in conv) Grid.SetRow(c, 0); EqualRow(ConvRow, ConvOneLeftBtn, ConvOneBtn, ConvTwoBtn, ConvAxisBtn, ToPolygonBtn); }
+                    else
+                    {
+                        ConvRow.ColumnDefinitions.Clear();
+                        ConvRow.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star)); ConvRow.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+                        int rows = (conv.Count + 1) / 2;
+                        for (int r = 0; r < rows; r++) ConvRow.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                        ConvRow.RowSpacing = 6;
+                        for (int k = 0; k < conv.Count; k++) { Grid.SetRow(conv[k], k / 2); Grid.SetColumn(conv[k], k % 2); Grid.SetColumnSpan(conv[k], 1); }
+                    }
+                }
+                ConvPanel.IsVisible = s.Error == null && (ConvOneBtn.IsVisible || ConvTwoBtn.IsVisible || ConvAxisBtn.IsVisible || ToPolygonBtn.IsVisible);
                 PairRow(EditLineRow, EditSelLineBtn, EditSelLine2Btn);
-                ToPolygonBtn.IsVisible = s.Mode != ElementMode.Polygon && !s.IsTree;
                 if (s.IsPoint) { EditSelLineBtn.IsVisible = false; PairRow(EditLineRow, EditSelLineBtn, EditSelLine2Btn); }
                 if (s.IsTree) { ConvPanel.IsVisible = false; }
                 AlongPanel.IsVisible = _ed.CanAddAlongside && !s.IsTree && !s.IsPoint;
@@ -1201,7 +1235,6 @@ public partial class MainWindow : Window
                 InvertAnchorBtn.IsVisible = _ed.CanInvertAnchor && !s.IsTree && !s.IsPoint;
                 ReverseSelBtn.IsVisible = s.Mode != ElementMode.Polygon;
                 PairRow(LineBtns, FlipSelBtn, ReverseSelBtn);
-                PairRow(EndBtns, ToPolygonBtn, DeleteBtn);
                 SelError.IsVisible = s.Error != null; SelError.Text = s.Error;
                 SelWidthPanel.IsVisible = s.Mode == ElementMode.Offset && !s.IsBounded || s.IsPoint;
                 SelWidthLabel.Text = s.Type == ElementType.Arbusto ? "Diametro (m)" : s.IsTree ? "Diametro della chioma (m)" : s.Type == ElementType.Rotatoria ? "Raggio esterno (m)" : "Larghezza (m)";
@@ -1217,7 +1250,7 @@ public partial class MainWindow : Window
                 TabVarText.Text = $"Variatori ({s.Variators.Count + (s.CanSwitchSide ? s.SideSwitches.Count : 0)})";
                 bool canVar = s.Mode == ElementMode.Offset && !s.IsTree;
                 VarNotAvail.IsVisible = !canVar; VarPanel.IsVisible = canVar;
-                if (_ed.Mode is Mode.PickVar or Mode.PickSwitch && _selTab != 2) SetSelTab(2);
+                if (_ed.Mode == Mode.PickVar && _selTab != 2) SetSelTab(2);
                 SelWidthBox.Value = (decimal)Math.Round(s.Width, 2);
                 var mw = s.Centered && s.Mode != ElementMode.Offset ? null : Element.MinWidth(s.Type);
                 MinWidthBtn.IsVisible = mw != null && !s.IsPoint && !s.IsTree;
@@ -1400,10 +1433,12 @@ public partial class MainWindow : Window
             var proj = ProjectFile.ToProject(dto, d.Origin);
             ProjectFile.LoadPhotos(dto, proj, path, d.Origin);
             _ed.SetData(d, proj);
-            _projectPath = path; MarkSaved(); ResetHistory();
+            // i progetti fatti prima: i tracciati a un bordo diventano su interasse (come quelli disegnati ora)
+            int conv = _ed.ConvertLegacyTracks();
+            _projectPath = path; if (conv == 0) MarkSaved(); ResetHistory();
             RecentFiles.Add(path, "progetto");
             _lastElemCount = _ed.Project.Elements.Count;
-            _ed.Message = $"Progetto aperto: {_ed.Project.Elements.Count} elementi. Seleziona un elemento per modificarlo o premi «Aggiungi».";
+            _ed.Message = $"Progetto aperto: {_ed.Project.Elements.Count} elementi{(conv > 0 ? $" ({conv} tracciati a un bordo portati su interasse)" : "")}. Seleziona un elemento per modificarlo o premi «Aggiungi».";
             _ed.NotifyAll();
             Map.InvalidateBackground();
             WatchProject(path);
@@ -1610,8 +1645,13 @@ public partial class MainWindow : Window
     /// <summary>Cambi di lato dell'elemento: una riga per ognuno con «da», «a» e il cestino.</summary>
     void UpdateSwitches(Element s)
     {
-        SwitchPanel.IsVisible = s.Error == null && (_ed.Mode == Mode.PickSwitch || s.Mode == ElementMode.Offset && !s.Centered && !s.IsBounded && Junction.CanJoin(s) || s.HasSideSwitches);
         bool picking = _ed.Mode == Mode.PickSwitch;
+        // «Taglia e inverti bordo di aggancio» sta nella scheda Disegna, accanto a «Inverti bordo di aggancio»
+        AddSwitchBtn.IsVisible = s.Error == null && (picking || s.Mode == ElementMode.Offset && (!s.Centered || s.RefSide != 0) && !s.IsBounded && Junction.CanJoin(s));
+        // «Inverti bordo di aggancio» e «Taglia e inverti»: non servono più (i tracciati sono su interasse, con le vertebre)
+        AnchorRow.IsVisible = false;
+        // nella scheda Variatori restano solo i cambi di lato fatti con le versioni precedenti
+        SwitchPanel.IsVisible = s.Error == null && s.HasSideSwitches;
         AddSwitchBtn.Classes.Set("primary", picking);
         AddSwitchBtn.IsEnabled = picking || _ed.CanAddSideSwitch;
         if (!SwitchPanel.IsVisible) { _switchSig = ""; SwitchList.Children.Clear(); return; }
@@ -2282,6 +2322,9 @@ public partial class MainWindow : Window
             : _ed.Mode == Mode.HideFeatures ? ("nascondi oggetti", "#FFFF6B6B")
             : _ed.Mode == Mode.Cut ? ("taglio elemento", "#FFE5484D")
             : _ed.Mode == Mode.PickSection || _ed.SelectedSection != null ? ("edit sezione", "#FFFFB547")
+            // disegno di un tracciato (dal primo punto fino alla fine del proseguimento) e modifica della linea
+            : _ed.DrawSession || _ed.Mode == Mode.Trace && _ed.DrawingElement && !_ed.DraftPolygon ? ("disegno tracciato", "#FF00E676")
+            : _ed.Mode == Mode.EditLine ? ("modifica linea", "#FF4CC2FF")
             : _addOpen || placing || _ed.HasPick ? ("aggiunta elemento", "#FF00E676")
             : _ed.Mode is Mode.EditLine or Mode.PickVar || _ed.Selected != null || _ed.SelectedMarking != null || _ed.SelectedDriveway != null || _ed.SelectedManeuver != null ? ("modifica elemento", "#FF4CC2FF")
             : editGroup ? ("modifica gruppo", "#FF4CC2FF")

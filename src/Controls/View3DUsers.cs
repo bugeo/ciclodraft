@@ -591,28 +591,28 @@ public partial class View3D
                     }
                     break;
                 }
-                case ElementType.SostaBus when e.Mode == ElementMode.Offset && e.Guide.Count >= 2:
+                case ElementType.SostaBus when e.Mode == ElementMode.Offset && e.RefLine.Count >= 2:
                 {
                     // un autobus fermo a metà della sosta, nel verso della linea
-                    double G = PL.Length(e.Guide), sc = G / 2;
-                    var P = PL.PointAt(e.Guide, sc); var tg = PL.TangentAt(e.Guide, sc); var n = tg.LeftNormal; double w = e.WidthAt(sc);
-                    var c = e.Centered ? P : P + n * (e.Side * w / 2);
+                    double G = PL.Length(e.RefLine), sc = G / 2;
+                    var P = PL.PointAt(e.RefLine, sc); var tg = PL.TangentAt(e.RefLine, sc); var n = tg.LeftNormal; double w = e.RefWidthAt(sc);
+                    var c = e.CenteredPlain ? P : P + n * (e.RefSign * w / 2);
                     if (G >= 12.5 && w >= 2.6 && zone.Fits(c, tg, 12, 2.5))
                         Bus(b, c, tg, z, rnd.NextDouble() < 0.5 ? new SKColor(0xD8, 0x8A, 0x2B) : new SKColor(0x2F, 0x7D, 0xC2));
                     break;
                 }
-                case ElementType.ParcheggioPettine or ElementType.ParcheggioLisca when e.Mode == ElementMode.Offset && e.Guide.Count >= 2 && !e.Centered:
+                case ElementType.ParcheggioPettine or ElementType.ParcheggioLisca when e.Mode == ElementMode.Offset && e.RefLine.Count >= 2 && !e.CenteredPlain:
                 {
                     // auto in sosta di muso verso il marciapiede, una per stallo (circa due su tre)
-                    double G = PL.Length(e.Guide), step = e.StallStep;
+                    double G = PL.Length(e.RefLine), step = e.StallStep;
                     double ang = e.Type == ElementType.ParcheggioLisca ? Math.Clamp(e.StallAngle, 20, 90) * Math.PI / 180 : Math.PI / 2;
                     for (double s = 0; s + step <= G + 0.01; s += step)
                     {
-                        double w = e.WidthAt(s + step / 2), sk = w / Math.Tan(ang);
+                        double w = e.RefWidthAt(s + step / 2), sk = w / Math.Tan(ang);
                         if (s + step + sk > G + 0.01) break;
                         if (rnd.NextDouble() > 0.65) continue;
                         double sc = s + step / 2 + sk / 2;
-                        var P = PL.PointAt(e.Guide, sc); var tg = PL.TangentAt(e.Guide, sc); var n = tg.LeftNormal * e.Side;
+                        var P = PL.PointAt(e.RefLine, sc); var tg = PL.TangentAt(e.RefLine, sc); var n = tg.LeftNormal * e.RefSign;
                         var c = P + n * (w / 2);
                         var f = (tg * Math.Cos(ang) - n * Math.Sin(ang)).Norm();   // dalla strada verso il marciapiede
                         if (w < 4.3 || !zone.Fits(c, f, 4.2, 1.7)) continue;
@@ -620,15 +620,15 @@ public partial class View3D
                     }
                     break;
                 }
-                case ElementType.Parcheggio when e.Mode == ElementMode.Offset && e.Guide.Count >= 2:
+                case ElementType.Parcheggio when e.Mode == ElementMode.Offset && e.RefLine.Count >= 2:
                 {
-                    double G = PL.Length(e.Guide), step = Math.Max(4.5, e.StallLength);
+                    double G = PL.Length(e.RefLine), step = Math.Max(4.5, e.StallLength);
                     for (double s = 0; s + step <= G + 0.01; s += step)
                     {
                         if (rnd.NextDouble() > 0.65) continue;   // stallo libero
                         double sc = s + step / 2;
-                        var P = PL.PointAt(e.Guide, sc); var tg = PL.TangentAt(e.Guide, sc); var n = tg.LeftNormal; double w = e.WidthAt(sc);
-                        var c = e.Centered ? P : P + n * (e.Side * w / 2);
+                        var P = PL.PointAt(e.RefLine, sc); var tg = PL.TangentAt(e.RefLine, sc); var n = tg.LeftNormal; double w = e.RefWidthAt(sc);
+                        var c = e.CenteredPlain ? P : P + n * (e.RefSign * w / 2);
                         var f = tg;   // auto in sosta nel verso della linea del parcheggio (dall'inizio alla fine)
                         if (w < 1.9 || !zone.Fits(c, f, 4.2, 1.7)) continue;
                         Car(b, c, f, z, CarColors[rnd.Next(CarColors.Length)], rnd.Next(5) switch { 0 => 1, 1 => 2, _ => 0 });
