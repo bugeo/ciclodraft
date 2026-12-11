@@ -2,10 +2,10 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using CicloDraft.Geometry;
-using CicloDraft.IO;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 /// <summary>Punto di ingresso unico per i dati: «Apri dati…» e trascinamento sulla finestra.</summary>
 public partial class MainWindow
@@ -45,7 +45,7 @@ public partial class MainWindow
         string note = notes.Count > 0 ? " " + string.Join(" ", notes) : "";
         if (files.Count == 0)
         {
-            Fail(notes.Count > 0 ? string.Join(" ", notes) : "Nei file scelti non ci sono dati che CicloDraft sa leggere (GeoPackage, shapefile, GeoJSON, KML/KMZ, GML, DXF).");
+            Fail(notes.Count > 0 ? string.Join(" ", notes) : "Nei file scelti non ci sono dati che CicloCAD sa leggere (GeoPackage, shapefile, GeoJSON, KML/KMZ, GML, DXF).");
             return;
         }
         long bytes = files.Sum(DataBytes);
@@ -57,7 +57,7 @@ public partial class MainWindow
                 "il programma resta veloce e il file del progetto è più leggero.",
                 "Ritaglia una parte", "Apri tutto");
             if (c < 0) { Ok("Apertura annullata."); return; }
-            if (c == 0) { OpenClip(files); Ok($"Scegli l'area e i livelli da tenere, poi «Salva e apri in CicloDraft».{note}"); return; }
+            if (c == 0) { OpenClip(files); Ok($"Scegli l'area e i livelli da tenere, poi «Salva e apri in CicloCAD».{note}"); return; }
         }
         if (files.Count == 1 && files[0].EndsWith(".gpkg", StringComparison.OrdinalIgnoreCase))
         {
@@ -89,7 +89,7 @@ public partial class MainWindow
             if (keep.Select(l => l.Srs?.OrgId > 0 ? l.Srs.OrgId : l.Srs?.Id ?? 0).Where(x => x != 0).Distinct().Count() > 1)
             {
                 OpenClip(files);
-                Ok("I file usano sistemi di riferimento diversi: tieni solo i livelli dello stesso sistema, poi «Salva e apri in CicloDraft»." + note);
+                Ok("I file usano sistemi di riferimento diversi: tieni solo i livelli dello stesso sistema, poi «Salva e apri in CicloCAD»." + note);
                 return;
             }
             var first = files[0];
@@ -110,7 +110,7 @@ public partial class MainWindow
     async Task<int> ChooseOne(string question, params string[] choices)
     {
         int res = -1;
-        var dlg = new Window { Title = "CicloDraft", SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
+        var dlg = new Window { Title = "CicloCAD", SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
         var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 10, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center };
         for (int i = 0; i < choices.Length; i++)
         {
@@ -205,7 +205,7 @@ public partial class MainWindow
 public partial class MainWindow
 {
     const string SupportUrl = "https://buymeacoffee.com/bugeo";
-    const string DataSourcesUrl = "https://github.com/bugeo/ciclodraft/wiki/Dati-cartografici-regionali";
+    const string DataSourcesUrl = "https://github.com/bugeo/ciclocad/wiki/Dati-cartografici-regionali";
 
     async Task OpenLink(string url)
     {
@@ -230,7 +230,7 @@ public partial class MainWindow
     {
         try
         {
-            using var st = typeof(MainWindow).Assembly.GetManifestResourceStream("CicloDraft.Assets.supporto.jpg");
+            using var st = typeof(MainWindow).Assembly.GetManifestResourceStream("CicloCAD.Assets.supporto.jpg");
             if (st != null) { SupportPhoto.Source = new Avalonia.Media.Imaging.Bitmap(st); SupportPlaceholder.IsVisible = false; }
         }
         catch { }

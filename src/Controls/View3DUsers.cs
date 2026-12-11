@@ -1,8 +1,8 @@
-using CicloDraft.Geometry;
-using CicloDraft.Model;
+using CicloCAD.Geometry;
+using CicloCAD.Model;
 using SkiaSharp;
 
-namespace CicloDraft.Controls;
+namespace CicloCAD.Controls;
 
 /// <summary>
 /// Utenti della strada nella vista 3D (fermi): auto, camion, corriere e moto sulle carreggiate e sulle corsie,
@@ -495,7 +495,7 @@ public partial class View3D
             double z = e.HasHeight ? e.Height : 0.005;
             double L = zone.Length;
             int before = b.Count;
-            if (Environment.GetEnvironmentVariable("CICLODRAFT_DEBUG_UTENTI") == "1")
+            if (Environment.GetEnvironmentVariable("CICLOCAD_DEBUG_UTENTI") == "1")
                 Console.WriteLine($"{e.Name}: linea {zone.Line.Count} punti, {L:0.0} m, zona {zone.Area.Area:0} m², sezione a metà {(zone.Cross(L / 2) is { } cx ? V2.Dist(cx.a, cx.b).ToString("0.00") : "-")}");
             switch (e.Type)
             {

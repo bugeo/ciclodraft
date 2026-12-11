@@ -1,9 +1,9 @@
-using CicloDraft.Geometry;
-using CicloDraft.IO;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
 using NetTopologySuite.Geometries;
 using NtsGeometry = NetTopologySuite.Geometries.Geometry;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>
 /// Manovra di un mezzo lungo un tracciato disegnato: la linea è il percorso del centro dell'asse anteriore (dove guida

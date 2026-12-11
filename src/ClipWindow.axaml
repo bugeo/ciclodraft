@@ -1,9 +1,9 @@
 ﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:c="using:CicloDraft.Controls"
-        xmlns:io="using:CicloDraft.IO"
-        x:Class="CicloDraft.ClipWindow"
-        Title="CicloDraft · Ritaglia dati"
+        xmlns:c="using:CicloCAD.Controls"
+        xmlns:io="using:CicloCAD.IO"
+        x:Class="CicloCAD.ClipWindow"
+        Title="CicloCAD · Ritaglia dati"
         Width="1380" Height="860" MinWidth="1040" MinHeight="620"
         >
   <DockPanel>
@@ -119,7 +119,7 @@
               <Border Background="{StaticResource CardBackground}" CornerRadius="6" Padding="10,8">
                 <TextBlock x:Name="SummaryText" Classes="note" Foreground="{StaticResource TextPrimary}" Text="Disegna l'area per vedere quanti elementi verranno salvati." />
               </Border>
-              <Button x:Name="SaveOpenBtn" Classes="wide accent" Content="Salva e apri in CicloDraft…" />
+              <Button x:Name="SaveOpenBtn" Classes="wide accent" Content="Salva e apri in CicloCAD…" />
               <Button x:Name="SaveBtn" Classes="wide" Content="Salva solo il GeoPackage…" />
               <Button x:Name="CancelBtn" Classes="wide" Content="Annulla salvataggio" IsVisible="False" />
             </StackPanel>

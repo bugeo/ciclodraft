@@ -2,13 +2,13 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using CicloDraft.Geometry;
-using CicloDraft.Model;
+using CicloCAD.Geometry;
+using CicloCAD.Model;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
-/// Server MCP (Model Context Protocol) su stdin/stdout: «CicloDraft --mcp».
+/// Server MCP (Model Context Protocol) su stdin/stdout: «CicloCAD --mcp».
 /// Un assistente AI può aprire un progetto, leggere elementi e misure, modificarli, disegnarne di nuovi
 /// ed esportare DXF, CSV e 3D, con lo stesso codice del programma.
 /// I messaggi sono JSON-RPC 2.0, uno per riga. Tutto ciò che non è protocollo va su stderr.
@@ -155,11 +155,11 @@ public static class McpServer
                     {
                         ["protocolVersion"] = pv,
                         ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
-                        ["serverInfo"] = new JsonObject { ["name"] = "ciclodraft", ["title"] = "CicloDraft", ["version"] = Version },
+                        ["serverInfo"] = new JsonObject { ["name"] = "ciclocad", ["title"] = "CicloCAD", ["version"] = Version },
                         ["instructions"] =
-                            "CicloDraft disegna piste ciclabili, marciapiedi e carreggiate su un GeoPackage. " +
+                            "CicloCAD disegna piste ciclabili, marciapiedi e carreggiate su un GeoPackage. " +
                             (Live != null || LiveInstructions
-                                ? "Lavori sul progetto aperto in questo momento nella finestra di CicloDraft: l'utente vede subito ogni modifica e può annullarla. Se non c'è niente di aperto, apri un progetto con apri_progetto o un GeoPackage con apri_geopackage. "
+                                ? "Lavori sul progetto aperto in questo momento nella finestra di CicloCAD: l'utente vede subito ogni modifica e può annullarla. Se non c'è niente di aperto, apri un progetto con apri_progetto o un GeoPackage con apri_geopackage. "
                                 : "Prima apri un progetto (.ciclo) con apri_progetto, oppure un GeoPackage con apri_geopackage. ") +
                             "Le coordinate sono in metri nel sistema di riferimento del GeoPackage. " +
                             "Le modifiche restano in memoria finché non chiami salva_progetto."
@@ -244,13 +244,13 @@ public static class McpServer
     static JsonArray TypeEnum() => new(Element.Choosable.Select(t => (JsonNode)t.ToString()).ToArray());
 
     static JsonArray ToolList() => new(
-        Tool("apri_progetto", "Apri progetto", "Apre un progetto CicloDraft (.ciclo) con il suo GeoPackage. Restituisce un riepilogo.",
+        Tool("apri_progetto", "Apri progetto", "Apre un progetto CicloCAD (.ciclo) con il suo GeoPackage. Restituisce un riepilogo.",
             new JsonObject
             {
                 ["percorso"] = Prop("string", "Percorso del file .ciclo"),
                 ["geopackage"] = Prop("string", "Percorso del GeoPackage, se non è dove lo indica il progetto (facoltativo)")
             }, new[] { "percorso" }),
-        Tool("progetti_recenti", "Progetti recenti", "I progetti e i GeoPackage aperti di recente nel programma CicloDraft (il primo è l'ultimo aperto): utile per trovare il file su cui l'utente sta lavorando.",
+        Tool("progetti_recenti", "Progetti recenti", "I progetti e i GeoPackage aperti di recente nel programma CicloCAD (il primo è l'ultimo aperto): utile per trovare il file su cui l'utente sta lavorando.",
             new JsonObject(), Array.Empty<string>(), readOnly: true),
         Tool("apri_geopackage", "Apri GeoPackage", "Inizia un progetto nuovo e vuoto su un GeoPackage (ruoli dei livelli proposti dal nome).",
             new JsonObject { ["percorso"] = Prop("string", "Percorso del file .gpkg") }, new[] { "percorso" }),

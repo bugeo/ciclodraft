@@ -1,9 +1,9 @@
-﻿using CicloDraft.Geometry;
-using CicloDraft.IO;
+﻿using CicloCAD.Geometry;
+using CicloCAD.IO;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.Operation.Union;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>
 /// Aree libere (doppio clic su una parte della mappa senza elementi → «Crea elemento») e

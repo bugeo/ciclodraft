@@ -1,8 +1,8 @@
-﻿using CicloDraft.Geometry;
-using CicloDraft.IO;
+﻿using CicloCAD.Geometry;
+using CicloCAD.IO;
 using NetTopologySuite.Geometries;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>
 /// Sezione stradale: una linea A–B sulla mappa. Chi guarda la sezione sta su un lato della linea:

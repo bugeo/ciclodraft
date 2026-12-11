@@ -1,6 +1,6 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>Segnaletica orizzontale (stop e frecce), senso unico e inversione di inizio e fine dei tracciati.</summary>
 public partial class Editor
@@ -290,7 +290,8 @@ public partial class Editor
                         X = a.X, Y = a.Y, El = a.El, S = a.S, Sd = a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = -a.Hx, Hy = -a.Hy,
                         // «segue il contorno fino al punto successivo» passa al punto che ora viene prima
                         Follow = k < n - 1 && an[n - 2 - k].Follow,
-                        SmoothNext = k < n - 1 && an[n - 2 - k].SmoothNext, Vs = -a.Vs, Fx = a.Fx, Fy = a.Fy
+                        SmoothNext = k < n - 1 && an[n - 2 - k].SmoothNext, Vs = -a.Vs, Fx = a.Fx, Fy = a.Fy,
+                        Bg = k < n - 1 && an[n - 2 - k].Bg is { } rb ? Enumerable.Range(0, rb.Count / 2).Reverse().SelectMany(j => new[] { rb[2 * j], rb[2 * j + 1] }).ToList() : null
                     });
                 }
                 own.Anchors = rev;

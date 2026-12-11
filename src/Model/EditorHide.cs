@@ -1,7 +1,7 @@
-﻿using CicloDraft.Geometry;
-using CicloDraft.IO;
+﻿using CicloCAD.Geometry;
+using CicloCAD.IO;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>
 /// Oggetti dei livelli del GeoPackage nascosti a uno a uno (un albero, un edificio, un marciapiede esistente…):

@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
-using CicloDraft.Model;
+using CicloCAD.Model;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
 /// Esportazione per Blender: una cartella con la scena (GLB), persone e veicoli (PLY con i colori), un'impostazione
@@ -57,7 +57,7 @@ public static class BlenderExport
     {
         int nt = C.Length;
         using var fs = File.Create(path);
-        var head = $"ply\nformat binary_little_endian 1.0\ncomment CicloDraft: persone e veicoli\nelement vertex {nt * 3}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nelement face {nt}\nproperty list uchar int vertex_indices\nend_header\n";
+        var head = $"ply\nformat binary_little_endian 1.0\ncomment CicloCAD: persone e veicoli\nelement vertex {nt * 3}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nelement face {nt}\nproperty list uchar int vertex_indices\nend_header\n";
         fs.Write(Encoding.ASCII.GetBytes(head));
         using var w = new BinaryWriter(fs);
         for (int t = 0; t < nt; t++)
@@ -109,7 +109,7 @@ public static class BlenderExport
 
     static string Bat(bool render) => $"""
         @echo off
-        rem CicloDraft: {(render ? "render della scena senza aprire Blender (l'immagine e' render.png)" : "apre Blender con la scena pronta (poi F12 per il render)")}
+        rem CicloCAD: {(render ? "render della scena senza aprire Blender (l'immagine e' render.png)" : "apre Blender con la scena pronta (poi F12 per il render)")}
         setlocal enabledelayedexpansion
         set "B="
         for /d %%D in ("%ProgramFiles%\Blender Foundation\Blender*") do if exist "%%D\blender.exe" set "B=%%D\blender.exe"
@@ -130,7 +130,7 @@ public static class BlenderExport
         """.Replace("\n", "\r\n");
 
     const string Readme = """
-        Scena di CicloDraft per Blender (versione 3.6 o successiva)
+        Scena di CicloCAD per Blender (versione 3.6 o successiva)
 
         - Doppio clic su «Apri in Blender.bat»: Blender si apre con la scena già pronta (stessa inquadratura della vista 3D,
           sole, cielo, Cycles). Premi F12 per il render. La prima volta lo script salva anche scena.blend in questa cartella:
@@ -145,12 +145,12 @@ public static class BlenderExport
 
     /// <summary>Script per Blender: importa, inquadra, illumina, imposta Cycles e salva scena.blend.</summary>
     const string Script = """
-        # CicloDraft -> Blender: prepara la scena per il render (Blender 3.6 o successivo)
+        # CicloCAD -> Blender: prepara la scena per il render (Blender 3.6 o successivo)
         import bpy, os, sys, json, math, traceback
         from mathutils import Vector
 
         def log(msg):
-            print("CicloDraft: " + msg)
+            print("CicloCAD: " + msg)
 
         def step(name, fn):
             # ogni parte è indipendente: se una non riesce, le altre vanno avanti (l'errore resta nella console)
@@ -194,7 +194,7 @@ public static class BlenderExport
             sc.render.resolution_percentage = 100
         log("camera ok")
 
-        # scena (GLB: Blender la mette con Z in alto, X a est, Y a nord, come CicloDraft)
+        # scena (GLB: Blender la mette con Z in alto, X a est, Y a nord, come CicloCAD)
         def import_glb():
             before = set(bpy.data.objects)
             bpy.ops.import_scene.gltf(filepath=os.path.join(d, "scena.glb"))

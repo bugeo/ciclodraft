@@ -1,6 +1,6 @@
 ﻿using System.IO.Compression;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>Immagine RGBA generata dal programma, con codifica PNG.</summary>
 public class Tex

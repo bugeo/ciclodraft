@@ -1,13 +1,13 @@
 using System.Globalization;
-using CicloDraft.Geometry;
-using CicloDraft.IO;
-using CicloDraft.Model;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
+using CicloCAD.Model;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 /// <summary>
 /// Prova automatica del flusso completo senza interfaccia:
-///   CicloDraft --selftest esempio.gpkg cartella_output
+///   CicloCAD --selftest esempio.gpkg cartella_output
 /// Usa il GeoPackage di esempio fornito (via con edifici su due lati).
 /// </summary>
 public static class SelfTest
@@ -160,7 +160,7 @@ public static class SelfTest
             return ed.Selected!;
         }
         var sx = Add(ElementType.Marciapiede, ElementMode.Offset, ed.Project.Edges[0].Points[1], 1.5);
-        if (Environment.GetEnvironmentVariable("CICLODRAFT_NUOVI") == "1")
+        if (Environment.GetEnvironmentVariable("CICLOCAD_NUOVI") == "1")
         {
             // marciapiede, corsia ciclabile, striscia gialla, corsia doppia fino al marciapiede destro
             var cc = Add(ElementType.CorsiaCiclabile, ElementMode.Offset, PL.PointAt(sx.Outer, 5), 1.5);
@@ -175,7 +175,7 @@ public static class SelfTest
     }
 
     /// <summary>
-    /// CicloDraft --selftest-anello dati.gpkg cartella: bordo attorno a due edifici vicini, marciapiede tutto attorno a ciascuno,
+    /// CicloCAD --selftest-anello dati.gpkg cartella: bordo attorno a due edifici vicini, marciapiede tutto attorno a ciascuno,
     /// poi un nuovo bordo agganciato ai bordi esterni dei due marciapiedi e una ciclabile lungo quel bordo.
     /// </summary>
     public static int RunRing(string[] a)
@@ -296,7 +296,7 @@ public static class SelfTest
     }
 
     /// <summary>
-    /// CicloDraft --selftest-disegno dati.gpkg punti.json cartella: il nuovo flusso senza bordi. Ogni elemento si disegna
+    /// CicloCAD --selftest-disegno dati.gpkg punti.json cartella: il nuovo flusso senza bordi. Ogni elemento si disegna
     /// dalla sua linea: marciapiedi dal bordo lungo le facciate, carreggiata dall'interasse, ciclabile dal bordo
     /// agganciato al marciapiede (che poi si allarga).
     /// </summary>
@@ -489,7 +489,7 @@ public static class SelfTest
         return ok ? 0 : 1;
     }
 
-    /// <summary>CicloDraft --clip-test uscita.gpkg sorgente1 [sorgente2 ...] : ritaglia sull'estensione dell'ultimo .shp (o del primo livello).</summary>
+    /// <summary>CicloCAD --clip-test uscita.gpkg sorgente1 [sorgente2 ...] : ritaglia sull'estensione dell'ultimo .shp (o del primo livello).</summary>
     public static int RunClip(string[] a)
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -565,7 +565,7 @@ public static class SelfTest
         return (Side(1), Side(-1));
     }
 
-    /// <summary>CicloDraft --export3d-test ritaglio.gpkg uscita.glb E N : progetto di prova sulla via con asse più vicino a (E,N).</summary>
+    /// <summary>CicloCAD --export3d-test ritaglio.gpkg uscita.glb E N : progetto di prova sulla via con asse più vicino a (E,N).</summary>
     public static int RunExport3D(string[] a)
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -606,7 +606,7 @@ public static class SelfTest
         return 0;
     }
 
-    /// <summary>CicloDraft --photo-test dati.gpkg progetto.ciclo foto.png punti.json cartella_uscita</summary>
+    /// <summary>CicloCAD --photo-test dati.gpkg progetto.ciclo foto.png punti.json cartella_uscita</summary>
     public static int RunPhoto(string[] a)
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;

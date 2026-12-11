@@ -1,7 +1,7 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 using NetTopologySuite.Geometries;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>Indefinito: poligono appena disegnato, il tipo si sceglie dopo (sempre ultimo nell'elenco).</summary>
 public enum ElementType { Marciapiede, Ciclabile, Carreggiata, Corsia, Parcheggio, Aiuola, Separatore, CorsiaCiclabile, CorsiaDoppia, Ciclopedonale, SostaBus, Albero, FilareAlberi, Rotatoria, ParcheggioPettine, ParcheggioLisca, Intersezione, Arbusto, CiclabileMono, Indefinito }
@@ -48,6 +48,8 @@ public class EdgeAnchor
     public double S { get; set; }
     /// <summary>Fino al punto successivo il bordo segue il contorno dell'elemento.</summary>
     public bool Follow { get; set; }
+    /// <summary>Calamita su una linea dello sfondo (muro, marciapiede…): vertici della linea tra questo nodo di bordo e il successivo (x, y, x, y…).</summary>
+    public List<double>? Bg { get; set; }
     /// <summary>Su quale contorno dell'elemento sta il punto: 1 = bordo esterno (Outer), -1 = l'altro lato (Inner).</summary>
     public int Sd { get; set; } = 1;
     /// <summary>Vertice aggiunto da «segui il contorno» (lungo un muro): non è un punto chiave, si ricalcola.</summary>
@@ -1132,6 +1134,21 @@ public class Project
                         if (ax.Count > 2) pts.AddRange(ax.Skip(1).Take(ax.Count - 2));
                     }
                 }
+                else if (i > 0 && ownC != null && an[i - 1] is { Follow: true, El: < 0, Bg: { } bg } fb && fb.Vs != 0 && fb.Vs == a.Vs && a.El < 0
+                         && prevSide is { } g0 && side is { } g1)
+                {
+                    // «segui» su una linea dello sfondo: il bordo passa per i suoi vertici tra i due nodi
+                    var path = new List<V2> { g0 };
+                    for (int k = 0; k + 1 < bg.Count; k += 2) path.Add(new V2(bg[k], bg[k + 1]));
+                    path.Add(g1); path = PL.Dedup(path);
+                    if (path.Count > 2)
+                    {
+                        double w0 = ownC.WidthAt(ownC.Miter(new V2(an[i - 1].X, an[i - 1].Y)).t) / 2, w1 = ownC.WidthAt(ownC.Miter(new V2(a.X, a.Y)).t) / 2;
+                        double Lp = PL.Length(path);
+                        var ax = PL.OffsetProfile(path, s => w0 + (w1 - w0) * (Lp > 1e-9 ? s / Lp : 0), -a.Vs, Array.Empty<double>(), Math.Max(5, 4 * Math.Max(w0, w1)));
+                        if (ax.Count > 2) pts.AddRange(ax.Skip(1).Take(ax.Count - 2));
+                    }
+                }
                 else if (i > 0 && an[i - 1] is { Follow: true, Vs: 0 } pa && pa.El == a.El && a.Vs == 0 && el is { Error: null } && prev is { } pp)
                     pts.AddRange(OuterPath(el, pp, p, a.Sd));
                 else if (i > 0 && prev is { } pp2)
@@ -1434,7 +1451,7 @@ public class Project
                 double aa = Math.Abs(PL.RingArea(a)), ab = Math.Abs(PL.RingArea(b));
                 var poly = aa >= ab ? Gf.CreatePolygon(ra, new[] { rb }) : Gf.CreatePolygon(rb, new[] { ra });
                 if (poly.IsValid) return poly;
-                if (Environment.GetEnvironmentVariable("CICLODRAFT_DEBUG_NTS") == "1")
+                if (Environment.GetEnvironmentVariable("CICLOCAD_DEBUG_NTS") == "1")
                     Console.WriteLine("      foro non valido: " + new NetTopologySuite.Operation.Valid.IsValidOp(poly).ValidationError);
             }
             catch { }

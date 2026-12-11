@@ -5,12 +5,12 @@ using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
-using CicloDraft.Geometry;
-using CicloDraft.IO;
-using CicloDraft.Model;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
+using CicloCAD.Model;
 using SkiaSharp;
 
-namespace CicloDraft.Controls;
+namespace CicloCAD.Controls;
 
 /// <summary>
 /// Vista 3D della mappa (solo da guardare): la stessa scena dell'esportazione 3D, disegnata con l'algoritmo del pittore;
@@ -557,7 +557,7 @@ public partial class View3D : Control
         return (copy, (bool[])_hidden.Clone(), _texOn, _showUsers, cam);
     }
 
-    public (Func<CicloDraft.IO.PhotoReal> build, Action<CicloDraft.IO.PhotoReal, int, int> camera)? PhotoSetup()
+    public (Func<CicloCAD.IO.PhotoReal> build, Action<CicloCAD.IO.PhotoReal, int, int> camera)? PhotoSetup()
     {
         if (_ed?.Data is not { } data) return null;
         var copy = ProjectFile.ToProject(ProjectFile.FromJson(ProjectFile.ToJson("foto.ciclo", _ed.Project, data)), data.Origin);
@@ -570,9 +570,9 @@ public partial class View3D : Control
         var r = new System.Numerics.Vector3((float)Math.Cos(yr), (float)-Math.Sin(yr), 0);
         var u = System.Numerics.Vector3.Cross(r, f);
         var e = new System.Numerics.Vector3((float)eye.x, (float)eye.y, (float)eye.z);
-        CicloDraft.IO.PhotoReal Build()
+        CicloCAD.IO.PhotoReal Build()
         {
-            var pr2 = new CicloDraft.IO.PhotoReal();
+            var pr2 = new CicloCAD.IO.PhotoReal();
             var mats = new Dictionary<Export3D.Mat, int>();
             var texs = new Dictionary<string, Tex>();
             int MatOf(Export3D.Mat m)
@@ -583,9 +583,9 @@ public partial class View3D : Control
                 bool useTex = m.TexKey != null && (tex || !facade);
                 Tex? t = null;
                 if (useTex && !texs.TryGetValue(m.TexKey!, out t)) texs[m.TexKey!] = t = Export3D.MakeTexture(m.TexKey!);
-                var mm = new CicloDraft.IO.PhotoReal.Material
+                var mm = new CicloCAD.IO.PhotoReal.Material
                 {
-                    Albedo = useTex ? System.Numerics.Vector3.One : CicloDraft.IO.PhotoReal.Lin(c.R, c.G, c.B),
+                    Albedo = useTex ? System.Numerics.Vector3.One : CicloCAD.IO.PhotoReal.Lin(c.R, c.G, c.B),
                     Tex = t, AlphaMask = m.AlphaMask,
                     Spec = m.Rough < 0.3 ? 0.5f : m.Metal > 0.5 ? 0.15f : 0
                 };
@@ -613,7 +613,7 @@ public partial class View3D : Control
             if (users)
             {
                 var (P, C) = UsersForVr(copy);
-                int um = pr2.AddMaterial(new CicloDraft.IO.PhotoReal.Material());
+                int um = pr2.AddMaterial(new CicloCAD.IO.PhotoReal.Material());
                 for (int t = 0; t < C.Length; t++)
                 {
                     // il colore della vista è già ombreggiato: si schiarisce un po' per usarlo come colore della superficie
@@ -627,7 +627,7 @@ public partial class View3D : Control
             pr2.Build();
             return pr2;
         }
-        void Cam(CicloDraft.IO.PhotoReal p, int w, int h) => p.SetCamera(e, f, r, u, Fov, w, h);
+        void Cam(CicloCAD.IO.PhotoReal p, int w, int h) => p.SetCamera(e, f, r, u, Fov, w, h);
         return (Build, Cam);
     }
     public override void Render(DrawingContext ctx)

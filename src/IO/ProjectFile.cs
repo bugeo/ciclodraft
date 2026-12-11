@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using CicloDraft.Geometry;
-using CicloDraft.Model;
+using CicloCAD.Geometry;
+using CicloCAD.Model;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>Salvataggio del progetto (.ciclo, JSON). Le coordinate sono assolute (CRS del GeoPackage).</summary>
 public static class ProjectFile
@@ -216,7 +216,7 @@ public static class ProjectFile
             {
                 Id = e.Id, Name = e.Name,
                 Points = e.Points.Select(v => new[] { v.X + o.X, v.Y + o.Y }).ToList(),
-                Anchors = e.Anchors?.Select(a => new EdgeAnchor { X = a.X + o.X, Y = a.Y + o.Y, El = a.El, S = a.S, Follow = a.Follow, Sd = a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = a.Hx, Hy = a.Hy, Sw = a.Sw, Vs = a.Vs, Fx = a.Vs != 0 && a.El < 0 ? a.Fx + o.X : 0, Fy = a.Vs != 0 && a.El < 0 ? a.Fy + o.Y : 0, SmoothNext = a.SmoothNext }).ToList(),
+                Anchors = e.Anchors?.Select(a => new EdgeAnchor { X = a.X + o.X, Y = a.Y + o.Y, El = a.El, S = a.S, Follow = a.Follow, Sd = a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = a.Hx, Hy = a.Hy, Sw = a.Sw, Vs = a.Vs, Fx = a.Vs != 0 && a.El < 0 ? a.Fx + o.X : 0, Fy = a.Vs != 0 && a.El < 0 ? a.Fy + o.Y : 0, SmoothNext = a.SmoothNext, Bg = a.Bg?.Select((v, j) => v + (j % 2 == 0 ? o.X : o.Y)).ToList() }).ToList(),
                 Owner = e.Owner
             }).ToList(),
             Elements = p.Elements.Select(e => new ElementDto
@@ -330,7 +330,7 @@ public static class ProjectFile
             if (target == null) { target = new RoadEdge { Id = e.Id }; p.Edges.Add(target); }
             target.Name = e.Name;
             target.Points = e.Points.Select(a => new V2(a[0] - origin.X, a[1] - origin.Y)).ToList();
-            target.Anchors = e.Anchors?.Select(a => new EdgeAnchor { X = a.X - origin.X, Y = a.Y - origin.Y, El = a.El, S = a.S, Follow = a.Follow, Sd = a.Sd == 0 ? 1 : a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = a.Hx, Hy = a.Hy, Sw = a.Sw, Vs = a.Vs, Fx = a.Vs != 0 && a.El < 0 ? a.Fx - origin.X : 0, Fy = a.Vs != 0 && a.El < 0 ? a.Fy - origin.Y : 0, SmoothNext = a.SmoothNext }).ToList();
+            target.Anchors = e.Anchors?.Select(a => new EdgeAnchor { X = a.X - origin.X, Y = a.Y - origin.Y, El = a.El, S = a.S, Follow = a.Follow, Sd = a.Sd == 0 ? 1 : a.Sd, Auto = a.Auto, Curve = a.Curve, Hx = a.Hx, Hy = a.Hy, Sw = a.Sw, Vs = a.Vs, Fx = a.Vs != 0 && a.El < 0 ? a.Fx - origin.X : 0, Fy = a.Vs != 0 && a.El < 0 ? a.Fy - origin.Y : 0, SmoothNext = a.SmoothNext, Bg = a.Bg?.Select((v, j) => v - (j % 2 == 0 ? origin.X : origin.Y)).ToList() }).ToList();
             target.Owner = e.Owner;
         }
         foreach (var d in dto.Elements)

@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="CicloDraft.ModelDownloadWindow"
-        Title="CicloDraft · Rimuovi auto"
+        x:Class="CicloCAD.ModelDownloadWindow"
+        Title="CicloCAD · Rimuovi auto"
         Width="440" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner">
   <StackPanel>

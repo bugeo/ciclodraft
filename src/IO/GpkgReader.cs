@@ -1,11 +1,11 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 using Microsoft.Data.Sqlite;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 public enum LayerRole { Nascosto = 0, Muri = 1, Marciapiedi = 2, Sfondo = 3, Edifici3D = 4, Recinzioni = 5 }
 

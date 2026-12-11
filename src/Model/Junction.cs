@@ -1,6 +1,6 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>
 /// Intersezione: un'area di carreggiata che unisce le testate di più corsie. Il contorno passa per le testate scelte

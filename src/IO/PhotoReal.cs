@@ -1,7 +1,7 @@
 ﻿using System.Numerics;
 using System.Runtime.CompilerServices;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
 /// Immagine fotorealistica della vista 3D: un piccolo motore a raggi (path tracing) sulla stessa scena dell'esportazione 3D.

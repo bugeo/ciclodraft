@@ -1,6 +1,6 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>
 /// Conversione di un tracciato da una modalità all'altra: un bordo ↔ due bordi, interasse → un bordo o due bordi.

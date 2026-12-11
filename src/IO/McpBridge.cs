@@ -3,12 +3,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
 /// Collegamento tra un assistente AI e il programma aperto.
 /// Il programma, quando è aperto, ascolta su http://127.0.0.1:PORTA/mcp e scrive porta e pid in «mcp.json»
-/// (nella cartella delle impostazioni). «CicloDraft --mcp» fa da ponte: legge JSON-RPC da stdin,
+/// (nella cartella delle impostazioni). «CicloCAD --mcp» fa da ponte: legge JSON-RPC da stdin,
 /// lo inoltra al programma aperto e ne riscrive le risposte su stdout.
 /// </summary>
 public static class McpBridge
@@ -19,11 +19,30 @@ public static class McpBridge
     {
         get
         {
-            var dir = Environment.GetEnvironmentVariable("CICLODRAFT_SETTINGS")
-                      ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CicloDraft");
+            var env = Environment.GetEnvironmentVariable("CICLOCAD_SETTINGS");
+            var root = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            var dir = env ?? Path.Combine(root, "CicloCAD");
+            // il programma si chiamava CicloDraft: la prima volta si portano qui impostazioni, recenti e certificato
+            if (env == null && !Directory.Exists(dir)) CopyOld(Path.Combine(root, "CicloDraft"), dir);
             Directory.CreateDirectory(dir);
             return dir;
         }
+    }
+
+    /// <summary>Copia la cartella del vecchio nome (CicloDraft) in quella nuova, se c'è.</summary>
+    internal static void CopyOld(string from, string to)
+    {
+        try
+        {
+            if (!Directory.Exists(from)) return;
+            foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var dest = Path.Combine(to, Path.GetRelativePath(from, f));
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                if (!File.Exists(dest)) File.Copy(f, dest);
+            }
+        }
+        catch { }
     }
 
     static string InfoPath => Path.Combine(SettingsDir, "mcp.json");
@@ -56,8 +75,8 @@ public static class McpBridge
     }
 
     const string NotOpen =
-        "CicloDraft non è aperto, oppure nel programma è spento il server MCP (menu «Assistente AI»). " +
-        "Chiedi all'utente di aprire CicloDraft e riprova.";
+        "CicloCAD non è aperto, oppure nel programma è spento il server MCP (menu «Assistente AI»). " +
+        "Chiedi all'utente di aprire CicloCAD e riprova.";
 
     public static int Run()
     {

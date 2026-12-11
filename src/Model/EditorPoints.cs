@@ -1,6 +1,6 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>
 /// Albero e rotatoria: si mettono con un clic sul centro (la rotatoria con un secondo clic sul raggio esterno).

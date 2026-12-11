@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Text;
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 using NetTopologySuite.Algorithm;
 using NetTopologySuite.Geometries;
 using NtsGeometry = NetTopologySuite.Geometries.Geometry;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>Campo di un DBF.</summary>
 public record DbfField(string Name, char Type, int Length, int Decimals)

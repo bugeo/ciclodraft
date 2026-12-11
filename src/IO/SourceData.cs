@@ -1,12 +1,12 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 using Microsoft.Data.Sqlite;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.IO;
 using NtsGeometry = NetTopologySuite.Geometries.Geometry;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 public enum SourceKind { Gpkg, Shp, Mem }
 
@@ -41,7 +41,7 @@ public class SourceLayer : INotifyPropertyChanged
     public List<Ring>? Preview;
     public bool PreviewLoading;
     public int ColorIndex { get; set; }
-    public Avalonia.Media.IBrush Swatch => CicloDraft.Controls.ClipCanvas.LayerBrush(ColorIndex);
+    public Avalonia.Media.IBrush Swatch => CicloCAD.Controls.ClipCanvas.LayerBrush(ColorIndex);
 
     public string Name => Kind == SourceKind.Shp ? System.IO.Path.GetFileNameWithoutExtension(FilePath) : Table;
     public string FileName => System.IO.Path.GetFileName(FilePath);

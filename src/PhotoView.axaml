@@ -1,8 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:c="using:CicloDraft.Controls"
-        xmlns:local="using:CicloDraft"
-        x:Class="CicloDraft.PhotoView"
+        xmlns:c="using:CicloCAD.Controls"
+        xmlns:local="using:CicloCAD"
+        x:Class="CicloCAD.PhotoView"
         Background="{StaticResource WindowBackground}"
         Focusable="True"
         >

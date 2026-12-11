@@ -1,9 +1,9 @@
 using System.Diagnostics;
 using Avalonia.Controls;
-using CicloDraft.IO;
-using CicloDraft.Model;
+using CicloCAD.IO;
+using CicloCAD.Model;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 /// <summary>Il server MCP nel programma: l'assistente AI lavora sul progetto aperto nella finestra.</summary>
 public partial class MainWindow : McpServer.ILiveHost
@@ -49,7 +49,7 @@ public partial class MainWindow : McpServer.ILiveHost
             Ok("Indirizzo copiato: " + _mcp.Url + " (trasporto «Streamable HTTP»).");
         };
         McpClaudeMenu.Click += async (_, _) => await ConnectClaude();
-        McpHelpMenu.Click += (_, _) => OpenUrl("https://github.com/bugeo/ciclodraft/wiki/Server-MCP");
+        McpHelpMenu.Click += (_, _) => OpenUrl("https://github.com/bugeo/ciclocad/wiki/Server-MCP");
         Opened += (_, _) => ApplyMcp(false);
         Closed += (_, _) => _mcp.Stop();
     }
@@ -75,9 +75,9 @@ public partial class MainWindow : McpServer.ILiveHost
         var exe = Environment.ProcessPath;
         if (exe == null) { Fail("Non trovo il percorso del programma."); return; }
         if (!await AskConfirm("Collega a Claude Desktop",
-                "CicloDraft verrà aggiunto agli strumenti di Claude Desktop (il file di configurazione attuale viene copiato in .bak).\n\n" +
-                "Poi chiudi del tutto Claude Desktop (anche dall'icona vicino all'orologio) e riaprilo: nella chat troverai gli strumenti «ciclodraft», " +
-                "che lavorano sul progetto aperto qui.\n\nSe sposti o rinomini CicloDraft, ripeti questo passaggio.", "Collega"))
+                "CicloCAD verrà aggiunto agli strumenti di Claude Desktop (il file di configurazione attuale viene copiato in .bak).\n\n" +
+                "Poi chiudi del tutto Claude Desktop (anche dall'icona vicino all'orologio) e riaprilo: nella chat troverai gli strumenti «ciclocad», " +
+                "che lavorano sul progetto aperto qui.\n\nSe sposti o rinomini CicloCAD, ripeti questo passaggio.", "Collega"))
             return;
         try
         {

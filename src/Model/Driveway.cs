@@ -1,8 +1,8 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 using NetTopologySuite.Geometries;
 using NtsGeometry = NetTopologySuite.Geometries.Geometry;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 public enum DrivewayVehicle { Auto, Furgone }
 

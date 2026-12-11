@@ -1,11 +1,11 @@
 ﻿using Avalonia.Controls;
 using Avalonia.Threading;
-using CicloDraft.Controls;
-using CicloDraft.Geometry;
-using CicloDraft.IO;
-using CicloDraft.Model;
+using CicloCAD.Controls;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
+using CicloCAD.Model;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 /// <summary>
 /// Visore VR: prepara la scena 3D del progetto e la serve in HTTPS sulla rete locale, dove il browser del visore
@@ -27,12 +27,12 @@ public partial class VrWindow : Window
         if (_scene is not { } sc) return;
         var dirs = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions
         {
-            Title = "Dove salvo la cartella per il sito? Verrà creata «CicloDraft-VR»", AllowMultiple = false
+            Title = "Dove salvo la cartella per il sito? Verrà creata «CicloCAD-VR»", AllowMultiple = false
         });
         if (dirs.Count == 0 || Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(dirs[0]) is not { } parent) return;
         try
         {
-            var dest = ProjectPackage.FreeFolder(parent, "CicloDraft-VR");
+            var dest = ProjectPackage.FreeFolder(parent, "CicloCAD-VR");
             await Task.Run(() => sc.WriteSite(dest));
             Status($"Cartella salvata: {dest}. Caricala così com'è su un sito https (per esempio trascinandola su app.netlify.com/drop, "
                    + "o in una cartella del sito GitHub Pages) e nel visore apri l'indirizzo della cartella. Chi ha l'indirizzo vede il progetto.");

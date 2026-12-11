@@ -5,12 +5,12 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using CicloDraft.Controls;
-using CicloDraft.Geometry;
-using CicloDraft.IO;
-using CicloDraft.Model;
+using CicloCAD.Controls;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
+using CicloCAD.Model;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 /// <summary>Riga dell'elenco elementi: aggiornata al suo posto, mai ricreata durante una selezione.</summary>
 public class ElementRow : System.ComponentModel.INotifyPropertyChanged
@@ -211,6 +211,9 @@ public partial class MainWindow : Window
             new Export3DWindow(_ed.Project, _ed.Data).ShowDialog(this);
         };
         OpenProjBtn.Click += async (_, _) => await OpenProject();
+        // schermata di avvio: «Crea nuovo progetto» porta alla scelta della mappa di base, «Indietro» torna
+        NewProjBtn.Click += (_, _) => ShowStartPage(true);
+        StartBackBtn.Click += (_, _) => ShowStartPage(false);
         SaveProjMenu.Click += async (_, _) => await SaveProject(direct: true);
         SaveAsProjMenu.Click += async (_, _) => await SaveProject();
         ShareProjMenu.Click += (_, _) =>
@@ -271,7 +274,6 @@ public partial class MainWindow : Window
         ConvTwoBtn.Click += (_, _) => _ed.ConvertSelected(Editor.TrackKind.TwoBorders);
         EditSelLine2Btn.Click += (_, _) => { _ed.EditOtherLine = true; _ed.StartEditLine(); _ed.EditOtherLine = false; Map.Focus(); };
         EditDraftLineBtn.Click += (_, _) => { _ed.StartEditLine(); Map.Focus(); };
-        ExtendBtn.Click += (_, _) => { if (_ed.DrawSession) _ed.FinishExtend(); else if (_ed.EditExtend != 0 || _ed.ExtendPicking) _ed.StartExtend(0); else _ed.StartExtendPick(); Map.Focus(); };
         FinishEditBtn.Click += (_, _) => _ed.FinishEditLine();
         CloseEditLineBtn.Click += (_, _) => { if (_ed.Mode == Mode.EditLine) _ed.FinishEditLine(); Map.Focus(); };
         CloseSelBtn.Click += (_, _) =>
@@ -787,6 +789,7 @@ public partial class MainWindow : Window
             bool hasData = _ed.Data != null;
             bool draftingNow = _ed.Mode is Mode.PickBase or Mode.PickRange or Mode.SetWidth or Mode.PickOther or Mode.PickBounds;
             StartCard.IsVisible = !hasData;
+            if (hasData && StartNewPage.IsVisible) ShowStartPage(false);
             if (!hasData) UpdateRecentList();
             UpdateUndoMenu();
             // nessun elemento ancora: «+ Nuovo» verde e cornice verde sul riquadro Elementi
@@ -846,7 +849,6 @@ public partial class MainWindow : Window
             {
                 EditLineInfo.Text = $"{ean.Count(a => !a.Auto)} punti chiave · {M(PL.Length(eedge.Points))}"
                     + (_ed.EditExtend > 0 ? " · aggiungi punti alla fine" : _ed.EditExtend < 0 ? " · aggiungi punti all'inizio" : "");
-                ExtendRow.IsVisible = ExtendLabel.IsVisible = !_ed.EditIsPolygon;
                 EditLineTitle.Text = _ed.DrawSession ? "Disegno tracciato" : _ed.EditIsPolygon ? "Modifica poligono" : _ed.EditEdge2 != null ? "Modifica le due linee" : "Modifica linea";
                 EditLineHelp.Text = _ed.AxisEditElement != null
                     ? "Trascina un punto o un nodo di bordo per spostare la vertebra (Ctrl: cambia la larghezza) · clic su un punto e Canc per toglierlo · doppio clic sull'interasse: nuova vertebra · doppio clic dentro l'elemento, tra due vertebre: tratto in curva dolce (di nuovo: dritto) · doppio clic su un punto: curva con maniglie. I nodi rossi sono agganciati."
@@ -855,8 +857,6 @@ public partial class MainWindow : Window
                     : "Trascina un punto per spostarlo · clic su un punto e Canc per toglierlo · doppio clic sulla linea per inserirne uno nuovo · doppio clic su un punto per renderlo curvo (trascina le maniglie) o tornare spigolo. I punti verdi sono agganciati a un altro elemento e lo seguono.";
                 // nello stato «disegno tracciato» il pulsante chiude il disegno: «Fine tracciato», verde
                 // sempre verde: «Prosegui tracciato»; mentre si prosegue (o si sceglie da dove) diventa «Fine tracciato»
-                ExtendBtn.Classes.Set("accent", true);
-                ExtendBtnText.Text = _ed.DrawSession || _ed.EditExtend != 0 || _ed.ExtendPicking ? "Fine tracciato" : "Prosegui tracciato";
                 EditSnapCheck.IsChecked = _ed.SnapOn; EditFollowCheck.IsChecked = _ed.FollowOn;
             }
             EditDraftLineBtn.IsVisible = _ed.Mode == Mode.SetWidth && _ed.EditableLine() != null;
@@ -1306,7 +1306,7 @@ public partial class MainWindow : Window
             l.PropertyChanged += (_, _) => Map.InvalidateBackground();
     }
 
-    string BaseName => _ed.Data != null ? Path.GetFileNameWithoutExtension(_ed.Data.Path) : "ciclodraft";
+    string BaseName => _ed.Data != null ? Path.GetFileNameWithoutExtension(_ed.Data.Path) : "ciclocad";
 
     /// <summary>Oltre questa dimensione il GeoPackage passa prima dal ritaglio.</summary>
     const long LargeFileBytes = 25L * 1024 * 1024;
@@ -1325,7 +1325,7 @@ public partial class MainWindow : Window
             FileTypeFilter = new[]
             {
                 new FilePickerFileType("Dati geografici (gpkg, shp, zip, geojson, kml, kmz, gml, dxf)") { Patterns = Importers.Patterns },
-                new FilePickerFileType("Progetto CicloDraft") { Patterns = new[] { "*.ciclo", "*.ciclozip", "*.cicloz" } },
+                new FilePickerFileType("Progetto CicloCAD") { Patterns = new[] { "*.ciclo", "*.ciclozip", "*.cicloz" } },
             }
         });
         var paths = files.Select(f => f.TryGetLocalPath()).Where(p => p != null).Cast<string>().ToList();
@@ -1356,7 +1356,7 @@ public partial class MainWindow : Window
 
     async Task OpenProject()
     {
-        var path = await PickOpen("Apri progetto", "Progetto CicloDraft (.ciclo, .ciclozip)", "*.ciclo;*.ciclozip;*.cicloz");
+        var path = await PickOpen("Apri progetto", "Progetto CicloCAD (.ciclo, .ciclozip)", "*.ciclo;*.ciclozip;*.cicloz");
         if (path == null) return;
         await OpenProjectPath(path);
     }
@@ -1385,7 +1385,7 @@ public partial class MainWindow : Window
         {
             var info = ProjectPackage.ReadInfo(path);
             var name = info?.Nome is { Length: > 0 } n ? n : Path.GetFileNameWithoutExtension(path);
-            // si estrae accanto al pacchetto, in una cartella con il suo nome (se lì non si può scrivere, in Documenti\CicloDraft)
+            // si estrae accanto al pacchetto, in una cartella con il suo nome (se lì non si può scrivere, in Documenti\CicloCAD)
             parentDir ??= Importers.WritableDir(Path.GetDirectoryName(Path.GetFullPath(path))!);
             var dest = ProjectPackage.FreeFolder(parentDir, name);
             var ciclo = await Task.Run(() => ProjectPackage.Extract(path, dest));
@@ -1454,7 +1454,7 @@ public partial class MainWindow : Window
     {
         if (_ed.Data == null) { Fail("Apri prima un GeoPackage."); return false; }
         var path = direct && _projectPath != null ? _projectPath
-            : await PickSave("Salva progetto", "Progetto CicloDraft", "ciclo", _projectPath != null ? Path.GetFileName(_projectPath) : BaseName + ".ciclo");
+            : await PickSave("Salva progetto", "Progetto CicloCAD", "ciclo", _projectPath != null ? Path.GetFileName(_projectPath) : BaseName + ".ciclo");
         if (path == null) return false;
         try
         {
@@ -2268,9 +2268,9 @@ public partial class MainWindow : Window
     async Task ExportBlender()
     {
         if (BlenderJob() is not { } job) return;
-        var dirs = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Dove salvo la cartella per Blender? Verrà creata «CicloDraft-Blender»", AllowMultiple = false });
+        var dirs = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Dove salvo la cartella per Blender? Verrà creata «CicloCAD-Blender»", AllowMultiple = false });
         if (dirs.Count == 0 || dirs[0].TryGetLocalPath() is not { } parent) return;
-        var dest = ProjectPackage.FreeFolder(parent, "CicloDraft-Blender");
+        var dest = ProjectPackage.FreeFolder(parent, "CicloCAD-Blender");
         _ed.Message = "Preparo la scena per Blender…"; _ed.NotifyAll();
         try
         {
@@ -2356,14 +2356,30 @@ public partial class MainWindow : Window
 
     string _recentSig = "";
 
+    void ShowStartPage(bool newProject)
+    {
+        StartMainPage.IsVisible = !newProject;
+        StartNewPage.IsVisible = newProject;
+    }
+
+    /// <summary>Elenchi della schermata di avvio: i progetti (.ciclo) nella prima pagina, le mappe di base nella seconda.</summary>
     void UpdateRecentList()
     {
-        var list = RecentFiles.Visible();
-        var sig = string.Join("|", list.Select(e => e.Path + e.Pinned + File.Exists(e.Path)));
-        RecentPanel.IsVisible = list.Count > 0;
+        var all = RecentFiles.Visible();
+        var sig = string.Join("|", all.Select(e => e.Path + e.Pinned + File.Exists(e.Path)));
         if (sig == _recentSig) return;
         _recentSig = sig;
-        RecentList.Children.Clear();
+        var proj = all.Where(e => e.Kind != "geopackage" && e.Path.EndsWith(".ciclo", StringComparison.OrdinalIgnoreCase)).ToList();
+        var data = all.Where(e => e.Kind == "geopackage" && !e.Path.EndsWith(".ciclo", StringComparison.OrdinalIgnoreCase)).ToList();
+        RecentPanel.IsVisible = proj.Count > 0;
+        RecentDataPanel.IsVisible = data.Count > 0;
+        FillRecent(RecentList, proj);
+        FillRecent(RecentDataList, data);
+    }
+
+    void FillRecent(StackPanel panel, List<RecentFiles.Entry> list)
+    {
+        panel.Children.Clear();
         IBrush R(string k) => (IBrush)this.FindResource(k)!;
         foreach (var e in list)
         {
@@ -2397,7 +2413,7 @@ public partial class MainWindow : Window
             ToolTip.SetTip(pin, e.Pinned ? "Togli la puntina" : "Fissa in alto all'elenco");
             pin.Click += (_, _) => { RecentFiles.TogglePin(en.Path); _recentSig = ""; UpdateRecentList(); };
             Grid.SetColumn(pin, 1); g.Children.Add(pin);
-            RecentList.Children.Add(g);
+            panel.Children.Add(g);
         }
     }
 

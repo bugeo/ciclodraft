@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>Impostazioni del programma che restano tra un avvio e l'altro (impostazioni.json).</summary>
 public sealed class AppSettings

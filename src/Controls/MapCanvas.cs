@@ -4,11 +4,11 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
-using CicloDraft.Geometry;
-using CicloDraft.IO;
-using CicloDraft.Model;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
+using CicloCAD.Model;
 
-namespace CicloDraft.Controls;
+namespace CicloCAD.Controls;
 
 /// <summary>Vista planimetrica: disegno e interazione col mouse.</summary>
 public class MapCanvas : Control
@@ -231,7 +231,7 @@ public class MapCanvas : Control
     // ── sfondo (edifici, marciapiedi esistenti, livelli di sfondo, alberi) in un'immagine ──
     // Durante zoom e spostamenti si ridisegna l'immagine già pronta, scalata e spostata: è immediato anche con
     // migliaia di edifici. Quando la vista si ferma, l'immagine si rifà nitida alla nuova scala.
-    static readonly bool NoBgCache = Environment.GetEnvironmentVariable("CICLODRAFT_NO_BG_CACHE") == "1";   // solo per le misure
+    static readonly bool NoBgCache = Environment.GetEnvironmentVariable("CICLOCAD_NO_BG_CACHE") == "1";   // solo per le misure
     Avalonia.Media.Imaging.RenderTargetBitmap? _bgBmp;
     bool _bgBmpValid;
     double _bgS, _bgCx, _bgCy, _bgRot; Size _bgSize; Matrix _bgM = Matrix.Identity;

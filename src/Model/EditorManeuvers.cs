@@ -1,6 +1,6 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>Manovra di un mezzo: si disegna il tracciato (clic sui punti, doppio clic o Invio per finire), poi si modifica.</summary>
 public partial class Editor

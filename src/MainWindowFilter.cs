@@ -5,9 +5,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using CicloDraft.Model;
+using CicloCAD.Model;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 /// <summary>«Filtra elementi»: un popup con i tipi usati nel progetto, ognuno con il suo flag di visibilità.</summary>
 public partial class MainWindow

@@ -3,7 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 public partial class App : Application
 {

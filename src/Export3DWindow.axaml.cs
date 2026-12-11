@@ -1,10 +1,10 @@
 ﻿using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
-using CicloDraft.IO;
-using CicloDraft.Model;
+using CicloCAD.IO;
+using CicloCAD.Model;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 public partial class Export3DWindow : Window
 {

@@ -1,7 +1,7 @@
 ﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="CicloDraft.Export3DWindow"
-        Title="CicloDraft · Esporta 3D"
+        x:Class="CicloCAD.Export3DWindow"
+        Title="CicloCAD · Esporta 3D"
         Width="460" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
         >

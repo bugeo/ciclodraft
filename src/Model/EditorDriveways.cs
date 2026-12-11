@@ -1,6 +1,6 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>
 /// Passi carrai disegnati come una T: clic sul cancello, poi sulla corsia (e, con il doppio senso, sulla seconda corsia).

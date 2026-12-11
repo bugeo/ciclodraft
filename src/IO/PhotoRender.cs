@@ -1,8 +1,8 @@
-﻿using CicloDraft.Geometry;
-using CicloDraft.Model;
+﻿using CicloCAD.Geometry;
+using CicloCAD.Model;
 using SkiaSharp;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>Immagine RGBA a 8 bit (foto, maschera, risultato).</summary>
 public class Rgba

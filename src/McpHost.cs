@@ -2,9 +2,9 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Avalonia.Threading;
-using CicloDraft.IO;
+using CicloCAD.IO;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 /// <summary>
 /// Server MCP dentro il programma (come in Fusion 360): «Streamable HTTP» su http://127.0.0.1:PORTA/mcp.
@@ -23,7 +23,7 @@ public sealed class McpHost : IDisposable
     {
         if (Running) return true;
         McpServer.Live = host;
-        int first = int.TryParse(Environment.GetEnvironmentVariable("CICLODRAFT_MCP_PORT"), out var ep) ? ep : McpBridge.DefaultPort;
+        int first = int.TryParse(Environment.GetEnvironmentVariable("CICLOCAD_MCP_PORT"), out var ep) ? ep : McpBridge.DefaultPort;
         for (int port = first; port < first + 20; port++)
         {
             var l = new TcpListener(IPAddress.Loopback, port);

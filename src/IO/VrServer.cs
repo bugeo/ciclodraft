@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
 /// Piccolo server HTTPS sulla rete locale per il visore (Meta Quest): il browser del visore apre la pagina WebXR e
@@ -170,22 +170,19 @@ public sealed class VrServer : IDisposable
     internal static byte[] Page()
     {
         if (_page != null) return _page;
-        using var s = typeof(VrServer).Assembly.GetManifestResourceStream("CicloDraft.Assets.vr.html")!;
+        using var s = typeof(VrServer).Assembly.GetManifestResourceStream("CicloCAD.Assets.vr.html")!;
         using var m = new MemoryStream(); s.CopyTo(m);
         return _page = m.ToArray();
     }
 
     static string SettingsDir()
     {
-        var dir = Environment.GetEnvironmentVariable("CICLODRAFT_SETTINGS")
-                  ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CicloDraft");
-        Directory.CreateDirectory(dir);
-        return dir;
+        return McpBridge.SettingsDir;
     }
 
     /// <summary>
     /// Certificato del server: lo stesso a ogni avvio (così il visore lo riconosce), creato la prima volta.
-    /// Vale per «CicloDraft» e per gli indirizzi locali del PC; dura 10 anni.
+    /// Vale per «CicloCAD» e per gli indirizzi locali del PC; dura 10 anni.
     /// </summary>
     static X509Certificate2 LoadOrCreateCert()
     {
@@ -200,7 +197,7 @@ public sealed class VrServer : IDisposable
         }
         catch { }
         using var rsa = RSA.Create(2048);
-        var req = new CertificateRequest("CN=CicloDraft (rete locale)", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var req = new CertificateRequest("CN=CicloCAD (rete locale)", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         var san = new SubjectAlternativeNameBuilder();
         san.AddDnsName("localhost");
         foreach (var ip in LocalAddresses()) if (IPAddress.TryParse(ip, out var a)) san.AddIpAddress(a);

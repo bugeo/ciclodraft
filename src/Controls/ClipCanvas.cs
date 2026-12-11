@@ -4,10 +4,10 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
-using CicloDraft.Geometry;
-using CicloDraft.IO;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
 
-namespace CicloDraft.Controls;
+namespace CicloCAD.Controls;
 
 public enum AreaTool { Pan, Rect, Poly }
 

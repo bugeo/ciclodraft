@@ -3,11 +3,11 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 using NetTopologySuite.Geometries;
 using NtsGeometry = NetTopologySuite.Geometries.Geometry;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
 /// Punto di ingresso unico per i dati scaricati: cartelle e archivi .zip (anche uno dentro l'altro) si aprono da soli;
@@ -40,7 +40,7 @@ public static class Importers
             if (Directory.Exists(p))
             {
                 if (p.TrimEnd('\\', '/').EndsWith(".gdb", StringComparison.OrdinalIgnoreCase))
-                { notes.Add($"{Path.GetFileName(p.TrimEnd('\\', '/'))}: è un File Geodatabase (Esri), che CicloDraft non legge. Esportalo in GeoPackage o shapefile da QGIS (o ArcGIS) e trascina quello."); return; }
+                { notes.Add($"{Path.GetFileName(p.TrimEnd('\\', '/'))}: è un File Geodatabase (Esri), che CicloCAD non legge. Esportalo in GeoPackage o shapefile da QGIS (o ArcGIS) e trascina quello."); return; }
                 foreach (var f in Directory.EnumerateFileSystemEntries(p).OrderBy(x => x)) Visit(f, depth + 1);
                 return;
             }
@@ -84,20 +84,20 @@ public static class Importers
         catch { }
     }
 
-    /// <summary>Cartella dei dati preparati da CicloDraft (Documenti\CicloDraft).</summary>
+    /// <summary>Cartella dei dati preparati da CicloCAD (Documenti\CicloCAD).</summary>
     public static string DataFolder
     {
         get
         {
             var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             if (string.IsNullOrEmpty(docs)) docs = Path.GetTempPath();
-            var d = Path.Combine(docs, "CicloDraft");
+            var d = Path.Combine(docs, "CicloCAD");
             Directory.CreateDirectory(d);
             return d;
         }
     }
 
-    /// <summary>La cartella data se ci si può scrivere e non è quella temporanea delle estrazioni, altrimenti Documenti\CicloDraft.</summary>
+    /// <summary>La cartella data se ci si può scrivere e non è quella temporanea delle estrazioni, altrimenti Documenti\CicloCAD.</summary>
     public static string WritableDir(string dir)
     {
         try
@@ -112,7 +112,7 @@ public static class Importers
 
     public static bool TempRootContains(string path) => Path.GetFullPath(path).StartsWith(Path.GetFullPath(TempRoot), StringComparison.OrdinalIgnoreCase);
 
-    public static string TempRoot => Path.Combine(Path.GetTempPath(), "CicloDraft-import");
+    public static string TempRoot => Path.Combine(Path.GetTempPath(), "CicloCAD-import");
 
     /// <summary>Per un file estratto da uno zip: il nome dello zip (senza il codice della cartella temporanea).</summary>
     public static string ZipNameOf(string extracted)

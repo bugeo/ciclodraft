@@ -1,4 +1,4 @@
-namespace CicloDraft.Geometry;
+namespace CicloCAD.Geometry;
 
 /// <summary>Vettore 2D in metri.</summary>
 public readonly record struct V2(double X, double Y)

@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>Fotocamera a foro stenopeico: posizione (coordinate locali del progetto, m), direzione, focale in pixel.</summary>
 public class PhotoCamera

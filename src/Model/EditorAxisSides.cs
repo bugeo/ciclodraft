@@ -1,6 +1,6 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>
 /// Modifica della linea di un elemento a interasse: ogni punto chiave ha una «vertebra» con tre nodi, il punto
@@ -137,7 +137,7 @@ public partial class Editor
             // aggancio: il bordo spostato se si aggancia a un elemento; altrimenti resta quello del bordo fermo, se c'era
             var cur = an[sel.i];
             if (SideHost(b, sel.sd, e) is { } hn) { cur.El = hn.El; cur.S = hn.S; cur.Sd = hn.Sd; cur.Vs = sel.sd; }
-            else if (sn != null) { cur.El = -1; cur.Vs = sel.sd; cur.Fx = b.X; cur.Fy = b.Y; }   // agganciato a una linea della mappa
+            else if (sn != null) { cur.El = -1; cur.Vs = sel.sd; cur.Fx = b.X; cur.Fy = b.Y; AutoFollowBg(an, sel.i); }   // agganciato a una linea della mappa
             else if (_axisStartLink is { } sl && sl.Vs == -sel.sd && (sl.El >= 0 || sl.Fixed))
             { cur.El = sl.El; cur.S = sl.S; cur.Sd = sl.Sd; cur.Vs = sl.Vs; cur.Fx = sl.Fx; cur.Fy = sl.Fy; }
             if (cur.El >= 0) AutoFollow(an, sel.i);
@@ -195,6 +195,7 @@ public partial class Editor
             {
                 // agganciato a una linea della mappa (muro, marciapiede…): il nodo resta lì anche cambiando la larghezza
                 var cur = an[sel.i]; cur.El = -1; cur.Vs = sel.sd; cur.Fx = b.X; cur.Fy = b.Y;
+                AutoFollowBg(an, sel.i);
                 AttachKeep(e); Project.Regenerate();
                 msg = $"Il nodo {(sel.sd > 0 ? "sinistro" : "destro")} è agganciato alla mappa: ora è il nodo di aggancio di questa vertebra.";
             }
@@ -304,7 +305,7 @@ public partial class Editor
     void ExtendFromSide(Element e, V2 w, double tol)
     {
         var edge = EditEdge!; var an = edge.Anchors!;
-        var b = FindSnap(w, tol)?.P ?? w;
+        var bsn = FindSnap(w, tol); var b = bsn?.P ?? w;
         if (ExtendAnchorPoint() is not { } b0 || V2.Dist(b0, b) < 0.05) return;
         int sd = ExtendSide;
         double tEnd = EditExtend > 0 ? PL.Length(e.Guide) : 0;
@@ -317,7 +318,7 @@ public partial class Editor
         if (SideHost(b, sd, e) is { } h) { na.El = h.El; na.S = h.S; na.Sd = h.Sd; }
         else { na.El = -1; na.Fx = b.X; na.Fy = b.Y; }
         if (EditExtend > 0) { an.Add(na); EditSel = an.Count - 1; } else { an.Insert(0, na); EditSel = 0; }
-        if (na.El >= 0) AutoFollow(an, EditSel);
+        if (na.El >= 0) AutoFollow(an, EditSel); else if (bsn != null) AutoFollowBg(an, EditSel);
         ApplyLineEdit();
         if (keysBefore != null) KeepProfileAfterExtend(e, keysBefore);
         Project.Regenerate();
@@ -407,7 +408,8 @@ public partial class Editor
         for (int i = 0; i + 1 < an.Count; i++)
         {
             var a = an[i]; var b = an[i + 1];
-            if (a.Auto || b.Auto || a.Vs == 0 || a.Vs != b.Vs || a.El < 0 || a.El != b.El || a.Sd != b.Sd || Project.Find(a.El) is not { Error: null }) continue;
+            bool bg = BgPair(a, b);
+            if (!bg && (a.Auto || b.Auto || a.Vs == 0 || a.Vs != b.Vs || a.El < 0 || a.El != b.El || a.Sd != b.Sd || Project.Find(a.El) is not { Error: null })) continue;
             // a metà del tratto, sul bordo di questo elemento da quel lato
             var side = a.Vs > 0 ? e.Inner : e.Outer;
             if (side.Count < 2) continue;
@@ -433,7 +435,7 @@ public partial class Editor
         if (a.Follow) a.SmoothNext = false;
         ApplyLineEdit();
         if (e.Profile.Count > 0) { RemapProfile(e, kb, KeyStations(e)); Project.Regenerate(); }
-        Message = a.Follow ? $"Il bordo segue quello di {Project.Find(a.El)?.Name} tra le due vertebre (calamita barrata per sganciarlo)."
+        Message = a.Follow ? $"Il bordo segue {(a.El < 0 ? "la linea della mappa" : "quello di " + Project.Find(a.El)?.Name)} tra le due vertebre (calamita barrata per sganciarlo)."
                            : "Bordo sganciato: tra le due vertebre torna dritto.";
         NotifyAll();
     }
@@ -447,5 +449,35 @@ public partial class Editor
         static bool Pair(EdgeAnchor a, EdgeAnchor b) => !a.Auto && !b.Auto && a.Vs != 0 && a.Vs == b.Vs && a.El >= 0 && a.El == b.El && a.Sd == b.Sd;
         if (i > 0 && Pair(an[i - 1], an[i])) { an[i - 1].Follow = true; an[i - 1].SmoothNext = false; }
         if (i + 1 < an.Count && Pair(an[i], an[i + 1])) { an[i].Follow = true; an[i].SmoothNext = false; }
+    }
+
+    // ───────────── calamita sulle linee dello sfondo (muri, marciapiedi, recinzioni… dei dati) ─────────────
+
+    /// <summary>Linea dello sfondo sotto il punto (solo i livelli dei dati, non gli elementi disegnati).</summary>
+    SnapInfo? BgSnap(double x, double y) => FindSnap(new V2(x, y), 0.02, true);
+
+    /// <summary>Due nodi consecutivi dello stesso lato fermi sulla mappa, sulla stessa linea dello sfondo.</summary>
+    bool BgPair(EdgeAnchor a, EdgeAnchor b)
+        => !a.Auto && !b.Auto && a.Vs != 0 && a.Vs == b.Vs && a.El < 0 && b.El < 0
+           && BgSnap(a.Fx, a.Fy) is { Key: null } sa && BgSnap(b.Fx, b.Fy) is { } sb && sa.SameLine(sb);
+
+    /// <summary>Di regola il bordo segue la linea dello sfondo se i due nodi vicini stanno sulla stessa linea.</summary>
+    void AutoFollowBg(List<EdgeAnchor> an, int i)
+    {
+        if (i > 0 && BgPair(an[i - 1], an[i])) { an[i - 1].Follow = true; an[i - 1].SmoothNext = false; }
+        if (i + 1 < an.Count && BgPair(an[i], an[i + 1])) { an[i].Follow = true; an[i].SmoothNext = false; }
+    }
+
+    /// <summary>Ricalcola i vertici della linea dello sfondo per ogni tratto con la calamita; senza più la coppia, si sgancia.</summary>
+    void RefreshBgFollow(List<EdgeAnchor> an)
+    {
+        for (int i = 0; i < an.Count; i++)
+        {
+            var a = an[i];
+            if (!(a.Follow && a.El < 0 && a.Vs != 0)) { a.Bg = null; continue; }
+            if (i + 1 < an.Count && BgPair(a, an[i + 1]) && BgSnap(a.Fx, a.Fy) is { } sa && BgSnap(an[i + 1].Fx, an[i + 1].Fy) is { } sb)
+                a.Bg = FollowPath(sa, sb).SelectMany(v => new[] { v.X, v.Y }).ToList();
+            else { a.Follow = false; a.Bg = null; }
+        }
     }
 }

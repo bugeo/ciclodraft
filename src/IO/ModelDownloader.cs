@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
 /// Scarica una volta sola i modelli per «Rimuovi auto» (circa 350 MB) dalla release «modelli-v1» del repository e li
@@ -9,9 +9,9 @@ namespace CicloDraft.IO;
 /// </summary>
 public static class ModelDownloader
 {
-    public const string DefaultUrl = "https://github.com/bugeo/ciclodraft/releases/download/modelli-v1/";
-    /// <summary>Indirizzo dei modelli (CICLODRAFT_MODELLI_URL per provarlo con un altro server).</summary>
-    public static string BaseUrl => Environment.GetEnvironmentVariable("CICLODRAFT_MODELLI_URL") is { Length: > 0 } u ? u.TrimEnd('/') + "/" : DefaultUrl;
+    public const string DefaultUrl = "https://github.com/bugeo/ciclocad/releases/download/modelli-v1/";
+    /// <summary>Indirizzo dei modelli (CICLOCAD_MODELLI_URL per provarlo con un altro server).</summary>
+    public static string BaseUrl => Environment.GetEnvironmentVariable("CICLOCAD_MODELLI_URL") is { Length: > 0 } u ? u.TrimEnd('/') + "/" : DefaultUrl;
 
     public static readonly (string Name, long Size, string Sha256)[] Files =
     {
@@ -23,7 +23,7 @@ public static class ModelDownloader
 
     public static long TotalBytes => Files.Sum(f => f.Size);
 
-    /// <summary>Cartella «modelli» accanto al programma (Mac: accanto a CicloDraft.app).</summary>
+    /// <summary>Cartella «modelli» accanto al programma (Mac: accanto a CicloCAD.app).</summary>
     static string? BesideApp()
     {
         var b = Path.GetFullPath(AppContext.BaseDirectory);
@@ -35,7 +35,7 @@ public static class ModelDownloader
     }
 
     /// <summary>Cartella dei modelli nella cartella dei dati dell'utente (sempre scrivibile).</summary>
-    public static string UserDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CicloDraft", "modelli");
+    public static string UserDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CicloCAD", "modelli");
 
     static bool Writable(string dir)
     {
@@ -59,7 +59,7 @@ public static class ModelDownloader
         var dir = TargetDir();
         Directory.CreateDirectory(dir);
         using var http = new HttpClient { Timeout = TimeSpan.FromHours(2) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("CicloDraft");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("CicloCAD");
         long total = TotalBytes, done = 0;
         foreach (var (name, size, sha) in Files)
         {

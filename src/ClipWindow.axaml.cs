@@ -4,11 +4,11 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
-using CicloDraft.Controls;
-using CicloDraft.Geometry;
-using CicloDraft.IO;
+using CicloCAD.Controls;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 /// <summary>Primo passo per file grandi: scelta dei livelli e dell'area, salvataggio di un GeoPackage ridotto.</summary>
 public partial class ClipWindow : Window
@@ -103,7 +103,7 @@ public partial class ClipWindow : Window
         foreach (var f in files) await AddFile(f, false);
         ZoomAll();
         if (notes.Count > 0) Status(string.Join(" ", notes));
-        else if (files.Count == 0) Status("Nei file scelti non ci sono dati che CicloDraft sa leggere.");
+        else if (files.Count == 0) Status("Nei file scelti non ci sono dati che CicloCAD sa leggere.");
     }
 
     public async Task AddFile(string path) => await AddPaths(new[] { path });

@@ -1,7 +1,7 @@
 using Avalonia.Controls;
-using CicloDraft.IO;
+using CicloCAD.IO;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 /// <summary>Chiede se scaricare i modelli per «Rimuovi auto» e li scarica mostrando l'avanzamento. Restituisce la cartella (null = annullato).</summary>
 public partial class ModelDownloadWindow : Window

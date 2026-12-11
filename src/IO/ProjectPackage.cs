@@ -1,8 +1,8 @@
 ﻿using System.IO.Compression;
 using System.Text.Json;
-using CicloDraft.Model;
+using CicloCAD.Model;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>Cosa mettere nel pacchetto .ciclozip.</summary>
 public class PackageOptions
@@ -92,7 +92,7 @@ public static class ProjectPackage
 
         var info = new Info
         {
-            CreatoCon = "CicloDraft " + Version, Data = DateTime.Now.ToString("yyyy-MM-dd HH:mm"), Nome = name, Progetto = cicloName,
+            CreatoCon = "CicloCAD " + Version, Data = DateTime.Now.ToString("yyyy-MM-dd HH:mm"), Nome = name, Progetto = cicloName,
             SistemaDiRiferimento = data.Crs, Elementi = p.Elements.Count, Fotoinserimenti = photos.Count
         };
 
@@ -155,7 +155,7 @@ public static class ProjectPackage
         if (zip.GetEntry(InfoName) is { } ie)
             using (var r = new StreamReader(ie.Open())) info = JsonSerializer.Deserialize<Info>(r.ReadToEnd(), Js);
         if (info != null && info.Versione > FormatVersion)
-            throw new InvalidDataException($"Il pacchetto è stato creato con una versione più recente di CicloDraft ({info.CreatoCon}): aggiorna il programma.");
+            throw new InvalidDataException($"Il pacchetto è stato creato con una versione più recente di CicloCAD ({info.CreatoCon}): aggiorna il programma.");
         var ciclo = info?.Progetto is { Length: > 0 } pn && zip.GetEntry(pn) != null ? pn
             : zip.Entries.FirstOrDefault(e => e.FullName.EndsWith(".ciclo", StringComparison.OrdinalIgnoreCase))?.FullName;
         if (ciclo == null) throw new InvalidDataException("Nel pacchetto non c'è un progetto (.ciclo).");

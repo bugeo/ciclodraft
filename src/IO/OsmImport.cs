@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Net.Http;
 using System.Text.Json;
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.Operation.Polygonize;
 using NtsGeometry = NetTopologySuite.Geometries.Geometry;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
 /// Dati da OpenStreetMap per partire senza file: ricerca dell'indirizzo (Nominatim) e scaricamento di edifici, strade,
@@ -27,7 +27,7 @@ public static class OsmImport
         {
             if (_http != null) return _http;
             var h = new HttpClient { Timeout = TimeSpan.FromSeconds(180) };
-            h.DefaultRequestHeaders.UserAgent.ParseAdd("CicloDraft/1.0 (progettazione di ciclabili e marciapiedi)");
+            h.DefaultRequestHeaders.UserAgent.ParseAdd("CicloCAD/1.0 (progettazione di ciclabili e marciapiedi)");
             h.DefaultRequestHeaders.AcceptLanguage.ParseAdd("it");
             return _http = h;
         }
@@ -273,7 +273,7 @@ public static class OsmImport
         {
             var docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             if (string.IsNullOrEmpty(docs)) docs = Path.GetTempPath();
-            var d = Path.Combine(docs, "CicloDraft", "OpenStreetMap");
+            var d = Path.Combine(docs, "CicloCAD", "OpenStreetMap");
             Directory.CreateDirectory(d);
             return d;
         }

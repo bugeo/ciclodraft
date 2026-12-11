@@ -4,11 +4,11 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
-using CicloDraft.Geometry;
-using CicloDraft.IO;
-using CicloDraft.Model;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
+using CicloCAD.Model;
 
-namespace CicloDraft.Controls;
+namespace CicloCAD.Controls;
 
 /// <summary>Mappa per scegliere i punti di controllo del fotoinserimento (aggancio a vertici e linee).</summary>
 public class PickMapCanvas : Control

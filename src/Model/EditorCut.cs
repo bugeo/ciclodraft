@@ -1,8 +1,8 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 using NetTopologySuite.Geometries;
 using NetTopologySuite.Operation.Polygonize;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>
 /// Cutter: con un elemento selezionato si mettono due punti; la linea tra i due taglia l'elemento in due.

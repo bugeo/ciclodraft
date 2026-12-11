@@ -1,4 +1,4 @@
-"""Crea CicloDraft.app (macOS) da una cartella di `dotnet publish -r osx-arm64|osx-x64` e la comprime in uno .zip.
+"""Crea CicloCAD.app (macOS) da una cartella di `dotnet publish -r osx-arm64|osx-x64` e la comprime in uno .zip.
 Uso: python3 make_mac_app.py cartella_publish uscita.zip
 
 L'app non è firmata: al primo avvio sul Mac serve il passaggio descritto in LEGGIMI.md
@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 src, out = sys.argv[1], sys.argv[2]
 work = tempfile.mkdtemp()
-app = os.path.join(work, "CicloDraft.app")
+app = os.path.join(work, "CicloCAD.app")
 macos = os.path.join(app, "Contents", "MacOS"); res = os.path.join(app, "Contents", "Resources")
 shutil.copytree(src, macos, ignore=shutil.ignore_patterns("*.pdb", "createdump"))
 os.makedirs(res)
@@ -21,19 +21,19 @@ d.ellipse((190, 190, S - 190, S - 190), fill=(214, 96, 63, 255))
 try: font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 400)
 except OSError: font = ImageFont.load_default()
 d.text((S / 2, S / 2 + 10), "C", fill="white", font=font, anchor="mm")
-img.save(os.path.join(res, "CicloDraft.icns"), sizes=[(16, 16), (32, 32), (64, 64), (128, 128), (256, 256), (512, 512), (1024, 1024)])
+img.save(os.path.join(res, "CicloCAD.icns"), sizes=[(16, 16), (32, 32), (64, 64), (128, 128), (256, 256), (512, 512), (1024, 1024)])
 
-version = os.environ.get("CICLODRAFT_VERSION", "1.1.0")  # nella compilazione su GitHub: il numero del tag
+version = os.environ.get("CICLOCAD_VERSION", "1.1.0")  # nella compilazione su GitHub: il numero del tag
 with open(os.path.join(app, "Contents", "Info.plist"), "w") as f:
     f.write(f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>CicloDraft</string>
-  <key>CFBundleDisplayName</key><string>CicloDraft</string>
-  <key>CFBundleIdentifier</key><string>it.ciclodraft.app</string>
-  <key>CFBundleExecutable</key><string>CicloDraft</string>
-  <key>CFBundleIconFile</key><string>CicloDraft.icns</string>
+  <key>CFBundleName</key><string>CicloCAD</string>
+  <key>CFBundleDisplayName</key><string>CicloCAD</string>
+  <key>CFBundleIdentifier</key><string>it.ciclocad.app</string>
+  <key>CFBundleExecutable</key><string>CicloCAD</string>
+  <key>CFBundleIconFile</key><string>CicloCAD.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>{version}</string>
   <key>CFBundleShortVersionString</key><string>{version}</string>
@@ -43,29 +43,29 @@ with open(os.path.join(app, "Contents", "Info.plist"), "w") as f:
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
-      <key>CFBundleTypeName</key><string>Progetto CicloDraft</string>
+      <key>CFBundleTypeName</key><string>Progetto CicloCAD</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>Owner</string>
-      <key>LSItemContentTypes</key><array><string>it.ciclodraft.progetto</string></array>
+      <key>LSItemContentTypes</key><array><string>it.ciclocad.progetto</string></array>
     </dict>
     <dict>
-      <key>CFBundleTypeName</key><string>Progetto CicloDraft da condividere</string>
+      <key>CFBundleTypeName</key><string>Progetto CicloCAD da condividere</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>Owner</string>
-      <key>LSItemContentTypes</key><array><string>it.ciclodraft.pacchetto</string></array>
+      <key>LSItemContentTypes</key><array><string>it.ciclocad.pacchetto</string></array>
     </dict>
   </array>
   <key>UTExportedTypeDeclarations</key>
   <array>
     <dict>
-      <key>UTTypeIdentifier</key><string>it.ciclodraft.progetto</string>
-      <key>UTTypeDescription</key><string>Progetto CicloDraft</string>
+      <key>UTTypeIdentifier</key><string>it.ciclocad.progetto</string>
+      <key>UTTypeDescription</key><string>Progetto CicloCAD</string>
       <key>UTTypeConformsTo</key><array><string>public.json</string></array>
       <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>ciclo</string></array></dict>
     </dict>
     <dict>
-      <key>UTTypeIdentifier</key><string>it.ciclodraft.pacchetto</string>
-      <key>UTTypeDescription</key><string>Progetto CicloDraft da condividere</string>
+      <key>UTTypeIdentifier</key><string>it.ciclocad.pacchetto</string>
+      <key>UTTypeDescription</key><string>Progetto CicloCAD da condividere</string>
       <key>UTTypeConformsTo</key><array><string>public.zip-archive</string></array>
       <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>ciclozip</string><string>cicloz</string></array></dict>
     </dict>
@@ -75,7 +75,7 @@ with open(os.path.join(app, "Contents", "Info.plist"), "w") as f:
 """)
 for name in os.listdir(macos):
     p = os.path.join(macos, name)
-    if name == "CicloDraft" or name.endswith(".dylib"): os.chmod(p, 0o755)
+    if name == "CicloCAD" or name.endswith(".dylib"): os.chmod(p, 0o755)
 
 # zip con i permessi Unix (l'eseguibile deve restare eseguibile)
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:

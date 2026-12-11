@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
-/// Aggiunge CicloDraft ai server MCP di Claude Desktop (claude_desktop_config.json),
+/// Aggiunge CicloCAD ai server MCP di Claude Desktop (claude_desktop_config.json),
 /// così l'utente non deve modificare il file a mano. Il file precedente viene copiato in .bak.
 /// </summary>
 public static class ClaudeDesktopConfig
@@ -32,7 +32,7 @@ public static class ClaudeDesktopConfig
         return list;
     }
 
-    /// <summary>Scrive la voce «ciclodraft»; restituisce i file modificati.</summary>
+    /// <summary>Scrive la voce «ciclocad»; restituisce i file modificati.</summary>
     public static List<string> Connect(string exePath)
     {
         var all = Candidates();
@@ -52,17 +52,18 @@ public static class ClaudeDesktopConfig
             }
             else root = new JsonObject();
             if (root["mcpServers"] is not JsonObject servers) root["mcpServers"] = servers = new JsonObject();
-            servers["ciclodraft"] = new JsonObject { ["command"] = exePath, ["args"] = new JsonArray("--mcp") };
+            servers.Remove("ciclodraft");   // la voce del vecchio nome del programma
+            servers["ciclocad"] = new JsonObject { ["command"] = exePath, ["args"] = new JsonArray("--mcp") };
             File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
         return targets;
     }
 
-    /// <summary>CicloDraft è già nella configurazione con questo eseguibile?</summary>
+    /// <summary>CicloCAD è già nella configurazione con questo eseguibile?</summary>
     public static bool IsConnected(string exePath) =>
         Candidates().Any(p =>
         {
-            try { return File.Exists(p) && JsonNode.Parse(File.ReadAllText(p))?["mcpServers"]?["ciclodraft"]?["command"]?.GetValue<string>() == exePath; }
+            try { return File.Exists(p) && JsonNode.Parse(File.ReadAllText(p))?["mcpServers"]?["ciclocad"]?["command"]?.GetValue<string>() == exePath; }
             catch { return false; }
         });
 }

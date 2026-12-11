@@ -1,12 +1,12 @@
 using System.Text;
 using System.Text.Json.Nodes;
-using CicloDraft.Geometry;
-using CicloDraft.Model;
+using CicloCAD.Geometry;
+using CicloCAD.Model;
 using NetTopologySuite.Algorithm;
 using NetTopologySuite.Geometries;
 using NtsGeometry = NetTopologySuite.Geometries.Geometry;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 public class Export3DOptions
 {
@@ -400,7 +400,7 @@ public static class Export3D
 
     public static Node BuildScene(Project project, GpkgData? data, Export3DOptions o, out int nElements, out int nBuildings, out int nTrees)
     {
-        var root = new Node { Name = "CicloDraft" };
+        var root = new Node { Name = "CicloCAD" };
         nElements = 0; nBuildings = 0; nTrees = 0;
         double hc = o.CurbHeight;
 
@@ -1181,7 +1181,7 @@ public static class Export3D
 
         var extras = new JsonObject
         {
-            ["programma"] = "CicloDraft",
+            ["programma"] = "CicloCAD",
             ["unita"] = "metri",
             ["assi"] = "X = Est, Y = quota, -Z = Nord",
             ["origine_E"] = data?.Origin.X ?? 0,
@@ -1191,7 +1191,7 @@ public static class Export3D
         };
         var gltf = new JsonObject
         {
-            ["asset"] = new JsonObject { ["version"] = "2.0", ["generator"] = "CicloDraft", ["extras"] = extras },
+            ["asset"] = new JsonObject { ["version"] = "2.0", ["generator"] = "CicloCAD", ["extras"] = extras },
             ["scene"] = 0,
             ["scenes"] = new JsonArray(new JsonObject { ["name"] = "Scena", ["nodes"] = new JsonArray(rootIdx) }),
             ["nodes"] = nodes,

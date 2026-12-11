@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
-using CicloDraft.Geometry;
-using CicloDraft.Model;
+using CicloCAD.Geometry;
+using CicloCAD.Model;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
 /// Scrive un DXF ASCII R12 (AC1009): il formato più compatibile (AutoCAD, BricsCAD,

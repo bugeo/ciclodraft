@@ -1,4 +1,4 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -7,9 +7,9 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.Immutable;
 using Avalonia.Platform;
-using CicloDraft.IO;
+using CicloCAD.IO;
 
-namespace CicloDraft.Controls;
+namespace CicloCAD.Controls;
 
 public enum PhotoMode { Points, Verify, Insert }
 public enum BrushMode { None, Paint, Erase }

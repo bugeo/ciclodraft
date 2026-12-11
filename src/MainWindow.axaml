@@ -1,10 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:c="using:CicloDraft.Controls"
-        xmlns:io="using:CicloDraft.IO"
-        xmlns:local="using:CicloDraft"
-        x:Class="CicloDraft.MainWindow"
-        Title="CicloDraft"
+        xmlns:c="using:CicloCAD.Controls"
+        xmlns:io="using:CicloCAD.IO"
+        xmlns:local="using:CicloCAD"
+        x:Class="CicloCAD.MainWindow"
+        Title="CicloCAD"
         Width="1440" Height="880" MinWidth="1080" MinHeight="660"
         WindowStartupLocation="CenterScreen">
   <DockPanel>
@@ -16,7 +16,7 @@
           <Border Width="22" Height="22" CornerRadius="11" Background="#D6603F">
             <TextBlock Text="C" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
-          <TextBlock Text="CicloDraft" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
+          <TextBlock Text="CicloCAD" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
         </StackPanel>
         <Menu x:Name="MainMenu" VerticalAlignment="Center">
           <MenuItem Header="_File">
@@ -408,34 +408,63 @@
       <StackPanel x:Name="StartCard" HorizontalAlignment="Center" VerticalAlignment="Center" Width="460" Spacing="12">
       <Border Classes="card active" Background="#FF262B33" Padding="26,22" BoxShadow="0 8 30 0 #40000000">
         <StackPanel Spacing="12">
-          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-            <Button x:Name="OpenProjBtn" Classes="wide primary" Padding="12,11" VerticalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Top">
-              <StackPanel Spacing="3" VerticalAlignment="Top">
-                <PathIcon Data="{StaticResource IconFile}" Width="20" Height="20" HorizontalAlignment="Center" Margin="0,0,0,3" />
-                <TextBlock Text="Apri progetto…" FontSize="13.5" HorizontalAlignment="Center" />
-                <TextBlock Text="(.ciclo, .ciclozip)" FontSize="11.5" Opacity="0.75" HorizontalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button x:Name="OpenGpkgBtn" Grid.Column="1" Classes="wide primary" Padding="12,11" VerticalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Top">
-              <StackPanel Spacing="3" VerticalAlignment="Top">
-                <PathIcon Data="{StaticResource IconMap}" Width="20" Height="20" HorizontalAlignment="Center" Margin="0,0,0,3" />
-                <TextBlock Text="Apri dati…" FontSize="13.5" HorizontalAlignment="Center" />
-                <TextBlock Text="(.zip, .gpkg, .shp, .dxf,&#10;.geojson, .kml, .gml, cartelle)" FontSize="11.5" Opacity="0.75" TextAlignment="Center" HorizontalAlignment="Center" />
-                <TextBlock Text="oppure trascinali qui" FontSize="11.5" Opacity="0.75" HorizontalAlignment="Center" />
-              </StackPanel>
-            </Button>
-          </Grid>
-          <Button x:Name="DataSourcesBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,9"
-                  ToolTip.Tip="Pagina del wiki con i siti delle Regioni da cui scaricare i dati e i loro formati">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <PathIcon Data="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z" Width="15" Height="15" />
-              <TextBlock Text="Scarica i dati del tuo comune" VerticalAlignment="Center" />
+          <!-- pagina 1: crea un progetto nuovo o apri uno salvato -->
+          <StackPanel x:Name="StartMainPage" Spacing="12">
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+              <Button x:Name="NewProjBtn" Classes="wide primary" Padding="12,13" VerticalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+                <StackPanel Spacing="5" VerticalAlignment="Center">
+                  <PathIcon Data="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z" Width="22" Height="22" HorizontalAlignment="Center" />
+                  <TextBlock Text="Crea nuovo progetto" FontSize="13.5" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="OpenProjBtn" Grid.Column="1" Classes="wide primary" Padding="12,13" VerticalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
+                <StackPanel Spacing="3" VerticalAlignment="Center">
+                  <PathIcon Data="{StaticResource IconFolderOpen}" Width="22" Height="22" HorizontalAlignment="Center" Margin="0,0,0,2" />
+                  <TextBlock Text="Apri progetto" FontSize="13.5" HorizontalAlignment="Center" />
+                  <TextBlock Text="(.ciclo, .ciclozip)" FontSize="11.5" Opacity="0.75" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </Grid>
+            <StackPanel x:Name="RecentPanel" Spacing="4" Margin="0,6,0,0" IsVisible="False">
+              <Rectangle Height="1" Fill="{StaticResource CardBorder}" Margin="0,0,0,6" />
+              <TextBlock Classes="step" Text="PROGETTI RECENTI" />
+              <StackPanel x:Name="RecentList" Spacing="2" />
             </StackPanel>
-          </Button>
-          <StackPanel x:Name="RecentPanel" Spacing="4" Margin="0,6,0,0" IsVisible="False">
-            <Rectangle Height="1" Fill="{StaticResource CardBorder}" Margin="0,0,0,6" />
-            <TextBlock Classes="step" Text="APERTI DI RECENTE" />
-            <StackPanel x:Name="RecentList" Spacing="2" />
+          </StackPanel>
+          <!-- pagina 2: nuovo progetto, da quale mappa di base -->
+          <StackPanel x:Name="StartNewPage" Spacing="12" IsVisible="False">
+            <Grid ColumnDefinitions="Auto,*">
+              <Button x:Name="StartBackBtn" Classes="transparent" Padding="6,4" ToolTip.Tip="Indietro">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <PathIcon Data="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z" Width="14" Height="14" />
+                  <TextBlock Text="Indietro" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <TextBlock Grid.Column="1" Text="Nuovo progetto" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,60,0" />
+            </Grid>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+              <Button x:Name="OpenGpkgBtn" Classes="wide primary" Padding="12,11" VerticalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Top">
+                <StackPanel Spacing="3" VerticalAlignment="Top">
+                  <PathIcon Data="{StaticResource IconMap}" Width="22" Height="22" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                  <TextBlock Text="Importa mappa di base" FontSize="13.5" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                  <TextBlock Text="(.zip, .gpkg, .shp, .dxf,&#10;.geojson, .kml, .gml, cartelle)" FontSize="11.5" Opacity="0.75" TextAlignment="Center" HorizontalAlignment="Center" />
+                  <TextBlock Text="oppure trascinali qui" FontSize="11.5" Opacity="0.75" HorizontalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="DataSourcesBtn" Grid.Column="1" Classes="wide primary" Padding="12,11" VerticalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Top"
+                      ToolTip.Tip="Pagina del wiki con i siti delle Regioni da cui scaricare i dati e i loro formati">
+                <StackPanel Spacing="3" VerticalAlignment="Top">
+                  <PathIcon Data="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z" Width="22" Height="22" HorizontalAlignment="Center" Margin="0,0,0,3" />
+                  <TextBlock Text="Scarica la mappa del tuo comune" FontSize="13.5" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                  <TextBlock Text="i siti delle Regioni e i formati" FontSize="11.5" Opacity="0.75" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </Grid>
+            <StackPanel x:Name="RecentDataPanel" Spacing="4" Margin="0,6,0,0" IsVisible="False">
+              <Rectangle Height="1" Fill="{StaticResource CardBorder}" Margin="0,0,0,6" />
+              <TextBlock Classes="step" Text="MAPPE APERTE DI RECENTE" />
+              <StackPanel x:Name="RecentDataList" Spacing="2" />
+            </StackPanel>
           </StackPanel>
         </StackPanel>
       </Border>
@@ -449,7 +478,7 @@
             </Grid>
           </Border>
           <StackPanel Grid.Column="1" Spacing="8">
-            <TextBlock Text="CicloDraft è open source" FontWeight="SemiBold" FontSize="14" />
+            <TextBlock Text="CicloCAD è open source" FontWeight="SemiBold" FontSize="14" />
             <TextBlock Classes="note" TextWrapping="Wrap"
                        Text="Se questo programma ti piace, supportami." />
             <Button x:Name="SupportBtn" Classes="primary" HorizontalAlignment="Left" Padding="12,7" ToolTip.Tip="buymeacoffee.com/bugeo">
@@ -481,22 +510,12 @@
                   <Button x:Name="CloseEditLineBtn" DockPanel.Dock="Right" Classes="transparent" Content="✕" Padding="8,2" VerticalAlignment="Center" ToolTip.Tip="Chiudi" />
                   <TextBlock x:Name="EditLineTitle" Classes="sectionTitle" Text="Modifica linea" VerticalAlignment="Center" />
                 </DockPanel>
-                <TextBlock x:Name="EditLineInfo" Classes="note" />
-                <TextBlock x:Name="EditLineHelp" Classes="note" Text="Trascina un punto per spostarlo · clic su un punto e Canc per toglierlo · doppio clic sulla linea per inserirne uno nuovo. I punti verdi sono agganciati a un altro elemento e lo seguono." />
-                <TextBlock x:Name="ExtendLabel" Classes="k" Text="Aggiungi punti" />
-                <Grid x:Name="ExtendRow">
-                  <Button VerticalAlignment="Stretch" x:Name="ExtendBtn" Classes="wide" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                          ToolTip.Tip="Poi clic sul punto da cui proseguire: sulla prima o sull'ultima vertebra, l'interasse o il nodo del bordo sinistro o destro">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-                      <PathIcon Data="{StaticResource IconTrack}" Width="13" Height="13" />
-                      <TextBlock x:Name="ExtendBtnText" Grid.Column="1" TextWrapping="Wrap" TextAlignment="Center" Text="Prosegui tracciato" VerticalAlignment="Center" />
-                    </Grid>
-                  </Button>
-                </Grid>
                 <CheckBox x:Name="EditSnapCheck" IsChecked="True" FontSize="12" Content="Aggancia a vertici, muri ed elementi" />
                 <CheckBox x:Name="EditFollowCheck" IsChecked="True" FontSize="12">
                   <TextBlock TextWrapping="Wrap" FontSize="12" Text="Segui il contorno tra due punti dello stesso edificio o elemento" />
                 </CheckBox>
+                <TextBlock x:Name="EditLineHelp" Classes="note" Text="" />
+                <TextBlock x:Name="EditLineInfo" Classes="note" />
                 <Button VerticalAlignment="Stretch" x:Name="FinishEditBtn" Classes="wide accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="False">
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                     <PathIcon Data="{StaticResource IconFloppy}" Width="13" Height="13" />

@@ -1,14 +1,14 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="CicloDraft.OsmWindow"
-        Title="CicloDraft · Parti da OpenStreetMap"
+        x:Class="CicloCAD.OsmWindow"
+        Title="CicloCAD · Parti da OpenStreetMap"
         Width="620" Height="560" MinWidth="480" MinHeight="420"
         WindowStartupLocation="CenterOwner">
   <DockPanel>
     <Border DockPanel.Dock="Top" Background="{StaticResource RailBackground}" Padding="16,12">
       <StackPanel Spacing="2">
         <TextBlock Text="Parti da OpenStreetMap" FontWeight="SemiBold" FontSize="15" />
-        <TextBlock Text="Cerca l'indirizzo: CicloDraft scarica edifici, strade, marciapiedi, ciclabili, aree pedonali, verde, recinzioni e alberi della zona e li apre come GeoPackage" Foreground="{StaticResource TextSecondary}" FontSize="12" TextWrapping="Wrap" />
+        <TextBlock Text="Cerca l'indirizzo: CicloCAD scarica edifici, strade, marciapiedi, ciclabili, aree pedonali, verde, recinzioni e alberi della zona e li apre come GeoPackage" Foreground="{StaticResource TextSecondary}" FontSize="12" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
     <Border DockPanel.Dock="Bottom" Padding="14,10" Background="{StaticResource RailBackground}">

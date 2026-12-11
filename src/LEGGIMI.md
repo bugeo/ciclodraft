@@ -1,27 +1,27 @@
-# CicloDraft
+# CicloCAD
 
 Programma desktop (Avalonia 12 / .NET 10) per disegnare marciapiedi, piste ciclabili e carreggiate
 partendo da un GeoPackage con i muri delle abitazioni, ed esportare il progetto in DXF (metri).
 
 ## Avvio
 
-- **Windows**: apri `CicloDraft.exe` (non serve installare nulla).
-- **Mac**: scarica `CicloDraft-mac-AppleSilicon.zip` (Mac con chip M1/M2/M3/M4) oppure
-  `CicloDraft-mac-Intel.zip` (Mac con processore Intel; lo dice  → *Informazioni su questo Mac*),
-  fai doppio clic sullo zip e sposta `CicloDraft.app` dove preferisci (es. *Applicazioni*).
+- **Windows**: apri `CicloCAD.exe` (non serve installare nulla).
+- **Mac**: scarica `CicloCAD-mac-AppleSilicon.zip` (Mac con chip M1/M2/M3/M4) oppure
+  `CicloCAD-mac-Intel.zip` (Mac con processore Intel; lo dice  → *Informazioni su questo Mac*),
+  fai doppio clic sullo zip e sposta `CicloCAD.app` dove preferisci (es. *Applicazioni*).
   L'app non è firmata da uno sviluppatore registrato Apple, quindi **la prima volta** apri il
-  Terminale e scrivi queste due righe (trascina `CicloDraft.app` nella finestra del Terminale al
+  Terminale e scrivi queste due righe (trascina `CicloCAD.app` nella finestra del Terminale al
   posto del percorso):
   ```
-  xattr -cr /Applications/CicloDraft.app
-  codesign --force --deep --sign - /Applications/CicloDraft.app
+  xattr -cr /Applications/CicloCAD.app
+  codesign --force --deep --sign - /Applications/CicloCAD.app
   ```
   Poi si apre con un normale doppio clic. I modelli per la rimozione delle auto si scaricano da soli la prima
   volta che si usa «Rimuovi auto».
 - **Da sorgente** (Windows, macOS, Linux): installa .NET 10 SDK, poi nella cartella `src` del repository
   esegui `dotnet run -c Release`.
   Con **Visual Studio 2026** (Visual Studio 2022 non supporta .NET 10; carico di lavoro *Sviluppo di applicazioni desktop .NET*) apri
-  `src/CicloDraft.sln` e premi F5; con Rider o VS Code basta aprire la stessa soluzione o la cartella.
+  `src/CicloCAD.sln` e premi F5; con Rider o VS Code basta aprire la stessa soluzione o la cartella.
 - Per provare subito ci sono due GeoPackage in `samples`:
   - `esempio_via.gpkg`: via dritta di 200 m con edifici sui due lati (EPSG:3003);
   - `esempio_curve.gpkg`: via di circa 265 m con curve leggere, un restringimento graduale
@@ -36,7 +36,7 @@ partendo da un GeoPackage con i muri delle abitazioni, ed esportare il progetto 
    - Se i dati pesano più di 25 MB il programma propone di **ritagliarne solo una parte** (*Ritaglia una parte*, consigliato)
      oppure di aprirli tutti (*Apri tutto*).
    - Un GeoPackage si apre così com'è. Gli altri formati si convertono da soli in un GeoPackage, salvato accanto ai file
-     (per i dati estratti da uno zip, o dove non si può scrivere, in `Documenti\CicloDraft`), con tutti i livelli di linee e
+     (per i dati estratti da uno zip, o dove non si può scrivere, in `Documenti\CicloCAD`), con tutti i livelli di linee e
      poligoni e gli alberi, e si apre. Se i file sono in sistemi di riferimento diversi si passa dal ritaglio, per tenerne uno.
    - Un progetto `.ciclo`/`.ciclozip` trascinato si apre come progetto.
    - GeoJSON e KML sono in gradi: si portano in metri in **WGS 84 / UTM** (fuso 32 o 33, secondo la longitudine).
@@ -60,7 +60,7 @@ partendo da un GeoPackage con i muri delle abitazioni, ed esportare il progetto 
    - **Salva**: in modo predefinito strade, marciapiedi e assi vengono tagliati sul bordo dell'area,
      mentre gli edifici restano interi (servono completi per ricalcare i muri). In alternativa si può
      tagliare tutto o tenere tutto intero.
-   - *Salva e apri in CicloDraft* scrive il nuovo GeoPackage (con attributi, quote Z e sistema di
+   - *Salva e apri in CicloCAD* scrive il nuovo GeoPackage (con attributi, quote Z e sistema di
      riferimento) e lo apre per disegnare. Il file originale non viene mai modificato. I livelli
      vuoti nell'area non vengono salvati. Uno shapefile senza `.prj` viene salvato con il sistema di
      riferimento degli altri livelli (non viene riproiettato).
@@ -82,16 +82,16 @@ mappa, centrate, le istruzioni del comando in corso; a destra le coordinate del 
 dei livelli i riquadri dei livelli con un ruolo attivo (muri, marciapiedi, edifici 3D) sono più chiari di quelli di sfondo. Sulla mappa: **+ Aggiungi** in alto al centro; in basso a sinistra i pulsanti per mostrare o nascondere **Gruppi**, **Etichette**, **Sezioni** e **Foto ins.** e **Filtra elementi** (con sopra la scala); in basso a destra **3D**, **Adatta vista**, la rotazione
 e gli strumenti penna e testo.
 
-1. **Avvio** – al centro della mappa: *Apri progetto…* (un `.ciclo`, oppure un pacchetto `.ciclozip`, che si estrae da
-   solo in una cartella con il suo nome accanto al pacchetto e si apre) oppure
-   *Apri dati…* (anche dal menu File; sotto ai due pulsanti, **Scarica i dati del tuo comune** apre la pagina del wiki
-   *Dati-cartografici-regionali* con i siti delle Regioni da cui scaricare i dati e i loro formati; sotto al riquadro, il
-   riquadro **CicloDraft è open source** con *Offrimi un caffè*; Ctrl+O apre un progetto, Ctrl+S salva). Aprendo un
-   GeoPackage il primo passo sono i livelli; aprendo un progetto salvato i livelli sono già impostati
-   e il loro riquadro resta chiuso (*Modifica* lo riapre).
-   Sotto ai pulsanti c'è l'elenco **Aperti di recente** con gli ultimi 5 progetti e GeoPackage aperti:
-   clic su una riga per riaprirlo, clic sulla **puntina** per fissarlo in alto all'elenco (resta anche se
-   ne apri altri; un secondo clic lo toglie). Un file spostato o cancellato viene tolto dall'elenco.
+1. **Avvio** – al centro della mappa due pulsanti: **Crea nuovo progetto** e **Apri progetto** (un `.ciclo`, oppure un
+   pacchetto `.ciclozip`, che si estrae da solo in una cartella con il suo nome accanto al pacchetto e si apre). Sotto,
+   **Progetti recenti**: gli ultimi 5 progetti `.ciclo` aperti (più quelli fissati con la **puntina**, che restano in alto;
+   un secondo clic la toglie). Un file spostato o cancellato viene tolto dall'elenco.
+   **Crea nuovo progetto** porta alla pagina *Nuovo progetto* (con *Indietro* per tornare): **Importa mappa di base**
+   (gli stessi formati di *Apri dati…*, anche trascinandoli sulla finestra) e **Scarica la mappa del tuo comune** (apre la
+   pagina del wiki *Dati-cartografici-regionali* con i siti delle Regioni e i loro formati); sotto, **Mappe aperte di
+   recente**: le ultime 5 mappe di base aperte (non i progetti). Ctrl+O apre un progetto, Ctrl+S salva. Sotto il riquadro,
+   **CicloCAD è open source** con *Offrimi un caffè*. Aprendo una mappa il primo passo sono i livelli; aprendo un
+   progetto salvato i livelli sono già impostati e il loro riquadro resta chiuso (*Modifica* lo riapre).
 2. **Livelli** – per ogni livello, sotto al nome, scegli il ruolo (*Muri abitazioni*, *Marciapiedi*,
    *Sfondo*, *Edifici 3D*, *Muretti e recinzioni* o *Nascosto*; il programma lo propone dal nome) e la casella **Visibile**
    per vederlo o no sulla mappa (un livello non visibile conserva il suo ruolo: i muri continuano a
@@ -138,7 +138,7 @@ e gli strumenti penna e testo.
        tre nodi (interasse, bordo sinistro, bordo destro) restano sempre attivi, cerchiati in arancione: quello da cui stai
        proseguendo è pieno. Ogni clic sulla mappa aggiunge un punto di quella linea; un clic su un altro dei tre nodi cambia
        la linea da cui prosegui (per esempio parti dal bordo destro e continui dal sinistro). Doppio clic (anche sul punto
-       centrale dell'ultima vertebra), Invio, Esc o il pulsante verde **Fine tracciato** per finire. Lo stato della finestra
+       centrale dell'ultima vertebra), Invio o Esc per finire. Lo stato della finestra
        è *disegno tracciato* (senza pulsanti di contesto in alto); in *Modifica la linea* è *modifica linea*.
      - **Bordo sinistro** / **Bordo destro**: disegni uno dei due bordi dell'elemento (es. un marciapiede lungo i muri,
        una ciclabile lungo un marciapiede). Sinistro e destro sono nel verso in cui disegni: col bordo sinistro l'elemento
@@ -176,8 +176,10 @@ e gli strumenti penna e testo.
        stesso bordo di un altro elemento, tra loro il bordo **segue quello dell'altro elemento** (spigoli e curve compresi)
        e lo segue anche se l'altro cambia forma o larghezza. A metà di quel tratto c'è l'icona della **calamita barrata**:
        un clic e il tratto si sgancia (diventa dritto tra le due vertebre, che restano agganciate); sul tratto sganciato
-       compare la **calamita**, che lo fa seguire di nuovo. Le icone si vedono in *Modifica linea* e in *Disegno
-       tracciato*. *Aggiungi a sinistra / a destra* crea un elemento con due sole vertebre, ai capi, che segue tutto il
+       compare la **calamita**, che lo fa seguire di nuovo. Vale anche per le **linee dello sfondo** (muri, marciapiedi,
+       recinzioni e gli altri livelli della mappa): se i due nodi dello stesso lato sono fermi sulla stessa linea della
+       mappa, tra loro il bordo ne segue il percorso (spigoli compresi), con la stessa calamita per sganciarlo. Le icone
+       si vedono in *Modifica linea* e in *Disegno tracciato*. *Aggiungi a sinistra / a destra* crea un elemento con due sole vertebre, ai capi, che segue tutto il
        bordo dell'elemento di partenza.
        **Doppio clic**: sull'interasse aggiunge lì un punto, cioè una nuova vertebra. Dentro l'elemento, tra due vertebre
        ma non sulla linea né sui nodi, rende quel tratto una **curva dolce** che parte nella direzione del tratto prima e
@@ -207,10 +209,10 @@ e gli strumenti penna e testo.
    predefinita del tipo e dal lato proposto, e si apre *Elemento selezionato*, dove cambi larghezza, lato
    (*Inverti lato*), linea e tutto il resto. L'elemento a due bordi si salva appena finita la seconda
    linea. In tutte le modalità:
-   - *Aggancia*: il punto si attacca a vertici e lati dei muri, dei marciapiedi esistenti e degli
-     **elementi già disegnati** (quadrato = vertice, X = lato).
+   - *Aggancia*: il punto si attacca a vertici e lati dei muri, dei marciapiedi esistenti, delle recinzioni e degli
+     altri livelli dello sfondo, e degli **elementi già disegnati** (quadrato = vertice, X = lato).
    - *Segui il contorno*: con due clic sullo stesso edificio o elemento, la linea ne segue il profilo
-     (rientranze, sporgenze, spigoli). Per un elemento tutto attorno a un edificio: clic sui vertici e
+     (rientranze, sporgenze, spigoli) invece di andare dritta tra i due punti. Per un elemento tutto attorno a un edificio: clic sui vertici e
      di nuovo sul primo.
    - I punti cliccati sul contorno di un elemento restano **agganciati**: se poi quell'elemento si
      allarga, si restringe o si spezza, la linea (o il lato del poligono) lo segue.
@@ -345,7 +347,9 @@ numero) e **Info** (estensione, superficie e larghezze).
   non vengono riportati sul bordo esterno, che resta regolare (predefinito 0: il bordo segue esattamente la
   linea; si alza a mano, per esempio a 1,00 m lungo facciate molto frastagliate). Il lato verso il muro segue sempre la facciata reale.
 - **Modifica la linea**: mostra i punti chiave della linea (quelli cliccati durante il disegno;
-  i vertici aggiunti da *Segui il contorno* lungo i muri non sono punti chiave e si ricalcolano):
+  i vertici aggiunti da *Segui il contorno* lungo i muri non sono punti chiave e si ricalcolano). Nel riquadro, in alto,
+  le caselle *Aggancia* e *Segui il contorno*; sotto la spiegazione dei comandi e, in fondo, il numero dei punti chiave
+  e la lunghezza:
   - **trascina** un punto per spostarlo (si aggancia a muri ed elementi);
   - **clic** su un punto e **Canc** per toglierlo;
   - **doppio clic** sulla linea per inserire un nuovo punto in quel tratto;
@@ -355,12 +359,10 @@ numero) e **Info** (estensione, superficie e larghezze).
     sinistro, bordo destro), cerchiati in arancione, con la scritta «Clicca uno di questi 3 nodi per proseguire.» e il
     puntatore a mano: un clic su uno di loro e si prosegue da lì; un clic altrove torna alla modifica della linea. Per
     una linea non a interasse si prosegue subito da quel capo.
-  - **Prosegui tracciato** (verde; mentre prosegui diventa **Fine tracciato**, che lo chiude), poi clic sul punto da cui proseguire, evidenziato in arancione: sulla prima o sull'ultima
-    vertebra, il punto dell'interasse oppure il nodo del bordo sinistro o destro. Poi ogni clic sulla mappa aggiunge un
-    punto: partendo dall'interasse si disegna l'interasse; partendo da un nodo di bordo si disegna quel bordo (l'interasse
-    si mette a metà larghezza e ogni nuova vertebra è agganciata col nodo di quel bordo, all'elemento sotto o fermo sulla
-    mappa). Per una linea non a interasse si sceglie il primo o l'ultimo punto. Doppio clic (sull'ultimo punto), Esc o
-    di nuovo il pulsante smettono di aggiungere;
+  - dopo il clic sul nodo da cui proseguire, ogni clic sulla mappa aggiunge un punto: partendo dall'interasse si
+    disegna l'interasse; partendo da un nodo di bordo si disegna quel bordo (l'interasse si mette a metà larghezza e
+    ogni nuova vertebra è agganciata col nodo di quel bordo, all'elemento sotto o fermo sulla mappa). Doppio clic
+    (sull'ultimo punto) o Esc smettono di aggiungere;
   - un **clic fuori** dalla linea e dall'elemento (senza trascinare), Invio o ✕ chiudono la modifica e si torna
     all'elemento (non c'è più il pulsante *Salva*: le modifiche valgono subito). I punti verdi sono agganciati a un altro elemento.
   Si usa dall'elemento selezionato e anche in «Aggiungi elemento», dopo aver disegnato la linea e prima
@@ -761,8 +763,8 @@ Nel fotoinserimento:
    LaMa per la ricostruzione; tutti con licenza Apache 2.0). **La prima volta** che spunti «Rimuovi auto» il
    programma chiede se scaricarli: con *Scarica* li prende da GitHub (release `modelli-v1`) mostrando
    l'avanzamento, controlla che ogni file sia integro e li mette nella cartella `modelli` accanto al programma
-   (sul Mac accanto a `CicloDraft.app`); se lì non si può scrivere, nella cartella dei dati dell'utente
-   (`%LOCALAPPDATA%\CicloDraft\modelli` su Windows). Un download interrotto riprende dal file a cui era
+   (sul Mac accanto a `CicloCAD.app`); se lì non si può scrivere, nella cartella dei dati dell'utente
+   (`%LOCALAPPDATA%\CicloCAD\modelli` su Windows). Un download interrotto riprende dal file a cui era
    arrivato. Dopo, «Rimuovi auto» funziona senza internet. Chi ha già la cartella `modelli` può anche copiarla
    a mano accanto al programma.
    Al passo 3 la colonna di destra mostra, sotto la mappa, i riquadri **Resa del progetto** e **Maschere** (ai passi 1 e 2
@@ -796,13 +798,13 @@ gli edifici fanno da muri e da maschera.
 Il progetto si può percorrere a grandezza naturale con un visore **Meta Quest** (Quest 2, 3, 3S, Pro), da solo, via
 Wi-Fi: niente cavo e niente app da installare, basta il browser del visore.
 
-1. In CicloDraft: pulsante **VR** in basso a destra sulla mappa (accanto a *3D*) oppure *Visualizza → Visore VR (Meta Quest)…*.
+1. In CicloCAD: pulsante **VR** in basso a destra sulla mappa (accanto a *3D*) oppure *Visualizza → Visore VR (Meta Quest)…*.
    Si apre una finestra che prepara la scena (edifici con le facciate, alberi, progetto con la segnaletica e,
    se vuoi, persone e veicoli) e mostra un indirizzo come `https://192.168.1.23:47830`.
-2. Visore e PC devono essere sulla **stessa rete Wi-Fi**. La prima volta Windows chiede se permettere a CicloDraft le
+2. Visore e PC devono essere sulla **stessa rete Wi-Fi**. La prima volta Windows chiede se permettere a CicloCAD le
    connessioni in arrivo: consenti le **reti private**.
 3. Nel visore apri il **Browser** e scrivi l'indirizzo. Il browser avvisa che la connessione non è privata: il
-   certificato https è creato da CicloDraft (la VR nel browser funziona solo in https). Premi *Avanzate → Continua*; si fa
+   certificato https è creato da CicloCAD (la VR nel browser funziona solo in https). Premi *Avanzate → Continua*; si fa
    una volta sola.
 4. Quando la scena è caricata premi **Entra in VR**.
 
@@ -822,7 +824,7 @@ tenere edifici e alberi (250 m dal progetto se non lo cambi; 0 = tutti): il viso
 conviene un raggio basso. **Invia le modifiche al visore** rifà la scena con il progetto di quel momento e con il nuovo
 punto di partenza: il visore la ricarica da solo in pochi secondi, restando dove sei. **Chiudi e ferma** spegne il server.
 
-**Da un sito, senza il PC acceso.** *Salva per un sito…* scrive la scena in una cartella `CicloDraft-VR` (`index.html`,
+**Da un sito, senza il PC acceso.** *Salva per un sito…* scrive la scena in una cartella `CicloCAD-VR` (`index.html`,
 `scena.json`, `scena.bin`, `versione` e la cartella `t` con le texture; circa 20 MB). Caricala così com'è su un sito **https**:
 per esempio trascinandola su app.netlify.com/drop (dà subito un indirizzo) o in una cartella del sito GitHub Pages
 (es. `docs/vr/` → `https://<utente>.github.io/<repository>/vr/`). Nel visore si apre l'indirizzo della cartella: niente
@@ -832,7 +834,7 @@ Per aggiornare si salva di nuovo e si sostituiscono i file sul sito.
 Il server serve solo la pagina e la scena, in sola lettura, sulla porta 47830 (o la prima libera dopo) e solo finché
 la finestra è aperta. Il certificato è salvato nella cartella delle impostazioni (`visore-certificato.pfx`). Se l'indirizzo
 non si apre: controlla che il visore non sia su una rete «ospiti» (spesso isola i dispositivi), prova gli altri indirizzi
-indicati nella finestra, oppure controlla il firewall di Windows per CicloDraft.
+indicati nella finestra, oppure controlla il firewall di Windows per CicloCAD.
 
 ## Disegni e note sulla mappa
 
@@ -901,21 +903,21 @@ definitivi; le passate in più rendono lisci i bordi degli oggetti (niente scale
 delle ombre: la differenza si vede ingrandendo l'immagine, poco a schermo intero. *Ferma qui* la tiene com'è, *Salva immagine…* la salva in PNG o JPEG, **Copia** la mette negli appunti (si incolla con Ctrl+V in Word, PowerPoint, nelle email…). Il calcolo
 usa tutti i processori del PC: una 1920 px di qualità *Buona* richiede in genere meno di un minuto.
 
-**Esporta per Blender**: in alto nella vista 3D. Si sceglie una cartella; CicloDraft ci crea `CicloDraft-Blender` con la
+**Esporta per Blender**: in alto nella vista 3D. Si sceglie una cartella; CicloCAD ci crea `CicloCAD-Blender` con la
 scena (`scena.glb`, con tutte le texture e senza gli edifici che la vista sta nascondendo), persone e veicoli
 (`persone_veicoli.ply`, se sono accesi), l'inquadratura (`scena.json`) e lo script `scena.py`. Se Blender (3.6 o successivo)
-è installato, CicloDraft lo apre subito con la scena pronta: stessa inquadratura della vista 3D (1920 px di larghezza,
+è installato, CicloCAD lo apre subito con la scena pronta: stessa inquadratura della vista 3D (1920 px di larghezza,
 proporzioni della vista), sole da sud-ovest con ombre morbide, cielo fisico, motore **Cycles** con 256 campioni e filtro del
 rumore, resa AgX, scheda video se c'è. Basta premere **F12**. Lo script salva anche `scena.blend` nella cartella: le volte
 dopo si apre direttamente quello. Nella cartella ci sono anche **Apri in Blender.bat** (apre Blender con la scena) e
 **Renderizza.bat** (fa il render senza aprire Blender e salva `render.png`). Su Mac, o se Blender non si trova: aprire
 Blender, scheda *Scripting*, aprire ed eseguire `scena.py`.
 Lo script crea per prima la camera e prepara ogni parte (scena, persone e veicoli, sole, cielo, Cycles, scheda video) in modo
-indipendente: se una non riesce le altre vanno avanti e la console di Blender scrive `CicloDraft: … NON riuscito`. Non
+indipendente: se una non riesce le altre vanno avanti e la console di Blender scrive `CicloCAD: … NON riuscito`. Non
 tocca le preferenze di Blender. Ogni esportazione cancella la `scena.blend` precedente della cartella.
 
-**Render con Blender**: in alto nella vista 3D. Usa il Blender installato sul computer senza aprirlo: CicloDraft prepara la
-scena dell'inquadratura in una cartella di lavoro (`%LOCALAPPDATA%\CicloDraft\render-blender`), Blender la renderizza
+**Render con Blender**: in alto nella vista 3D. Usa il Blender installato sul computer senza aprirlo: CicloCAD prepara la
+scena dell'inquadratura in una cartella di lavoro (`%LOCALAPPDATA%\CicloCAD\render-blender`), Blender la renderizza
 in background con Cycles e l'immagine compare nella finestra, con l'avanzamento (campioni e tempo che manca). Larghezza
 1920, 2560 o 3840 px; qualità *Bozza* (32 campioni), *Buona* (128) o *Alta* (512), tutte con il filtro del rumore. Cambiate
 dimensione o qualità, **Renderizza** rifà solo il render (la scena è già pronta). **Ferma** interrompe Blender, **Apri in
@@ -944,25 +946,25 @@ disegnati sono sempre nitidi.
 
 - Usa un GeoPackage in coordinate proiettate in metri (es. EPSG:6707, 7791, 32632, 3003).
   Se il file è in gradi (EPSG:4326) viene proiettato in metri locali e il DXF non è georiferito.
-- Ritaglio da riga di comando (prova): `CicloDraft --clip-test uscita.gpkg dbgt.gpkg zona.shp`
+- Ritaglio da riga di comando (prova): `CicloCAD --clip-test uscita.gpkg dbgt.gpkg zona.shp`
   (usa l'estensione dello shapefile come area).
 - Prova automatica senza interfaccia:
-  `CicloDraft --selftest samples/esempio_via.gpkg cartella_output` (crea un DXF, un CSV e un progetto).
+  `CicloCAD --selftest samples/esempio_via.gpkg cartella_output` (crea un DXF, un CSV e un progetto).
 - Versione per Mac da sorgente: `dotnet publish -c Release -r osx-arm64 --self-contained true -o pub`
-  (oppure `osx-x64`), poi `python3 packaging/make_mac_app.py pub CicloDraft-mac.zip` crea l'app.
+  (oppure `osx-x64`), poi `python3 packaging/make_mac_app.py pub CicloCAD-mac.zip` crea l'app.
 - `samples/make_sample_gpkg.py` e `samples/make_sample_curve.py` rigenerano i GeoPackage di esempio
   (Python 3, solo libreria standard). Puoi cambiare curve, larghezze ed edifici modificando i valori
   in testa allo script.
 
 ## Server MCP (assistenti AI)
 
-CicloDraft include un server [MCP](https://modelcontextprotocol.io) (Model Context Protocol): un assistente
+CicloCAD include un server [MCP](https://modelcontextprotocol.io) (Model Context Protocol): un assistente
 AI come Claude lavora **sul progetto aperto nella finestra del programma**, come in Fusion 360. Legge elementi
 e misure, li modifica, ne disegna di nuovi ed esporta DXF, CSV e 3D; ogni modifica compare subito sulla mappa
 e si annulla con Ctrl+Z come le altre.
 
 **Collegare Claude Desktop (un clic).** Menu **Assistente AI → Collega a Claude Desktop…**, poi chiudi del tutto
-Claude Desktop (anche dall'icona vicino all'orologio) e riaprilo. Se sposti o rinomini CicloDraft, ripeti il
+Claude Desktop (anche dall'icona vicino all'orologio) e riaprilo. Se sposti o rinomini CicloCAD, ripeti il
 passaggio. Il programma deve essere aperto mentre usi l'assistente; se è chiuso, l'assistente riceve un
 messaggio che chiede di aprirlo.
 
@@ -971,7 +973,7 @@ messaggio che chiede di aprirlo.
 | Voce | Cosa fa |
 |---|---|
 | Server MCP attivo | acceso di default; spento, nessun assistente può toccare il progetto |
-| Collega a Claude Desktop… | aggiunge CicloDraft a `claude_desktop_config.json` (la versione precedente resta in `.bak`) |
+| Collega a Claude Desktop… | aggiunge CicloCAD a `claude_desktop_config.json` (la versione precedente resta in `.bak`) |
 | Copia indirizzo del server | copia `http://127.0.0.1:47821/mcp`, per gli assistenti che si collegano via HTTP |
 | Come collegare altri assistenti… | apre questa pagina |
 
@@ -979,19 +981,19 @@ messaggio che chiede di aprirlo.
 si collegano direttamente all'indirizzo copiato, per esempio:
 
 ```
-claude mcp add --transport http ciclodraft http://127.0.0.1:47821/mcp
+claude mcp add --transport http ciclocad http://127.0.0.1:47821/mcp
 ```
 
-Quelli che avviano un programma (stdio) usano `CicloDraft.exe --mcp` (su Mac
-`CicloDraft.app/Contents/MacOS/CicloDraft --mcp`): è un ponte che inoltra tutto alla finestra aperta.
+Quelli che avviano un programma (stdio) usano `CicloCAD.exe --mcp` (su Mac
+`CicloCAD.app/Contents/MacOS/CicloCAD --mcp`): è un ponte che inoltra tutto alla finestra aperta.
 
 **Come funziona.** Quando il programma è aperto ascolta su `127.0.0.1` (porta 47821, o la prima libera dopo)
-e scrive porta e numero di processo in `mcp.json`, nella cartella delle impostazioni (`%APPDATA%\CicloDraft`).
+e scrive porta e numero di processo in `mcp.json`, nella cartella delle impostazioni (`%APPDATA%\CicloCAD`).
 Accetta solo connessioni dal computer stesso e rifiuta le richieste di pagine web di altri siti. Ogni richiesta
 viene eseguita sulla finestra: Annulla e l'avviso delle modifiche non salvate funzionano come sempre.
 L'assistente non apre un altro file se ci sono modifiche non salvate.
 
-**Senza finestra.** `CicloDraft.exe --mcp-solo` è il vecchio server a sé stante: non apre finestre e lavora
+**Senza finestra.** `CicloCAD.exe --mcp-solo` è il vecchio server a sé stante: non apre finestre e lavora
 sui file `.ciclo` (si salvano con `salva_progetto`; se il progetto è aperto nel programma, questo lo ricarica).
 
 **Strumenti**
@@ -1031,7 +1033,7 @@ programma; il file si salva con Ctrl+S o con `salva_progetto`.
 
 1. nel programma disegna con la **penna** la linea lungo cui vuoi l'intervento (es. in rosso lungo la via) e,
    se vuoi, scrivi una nota con il **testo**;
-2. nella chat scrivi cosa vuoi, per esempio: «nel mio progetto CicloDraft, lungo la linea rossa voglio una
+2. nella chat scrivi cosa vuoi, per esempio: «nel mio progetto CicloCAD, lungo la linea rossa voglio una
    ciclabile bidirezionale da 2,50 m con un'aiuola da 1 m verso la carreggiata»;
 3. l'assistente legge i disegni (`elenco_note`) e crea gli elementi
    (`disegna_lungo_nota`, `affianca_elemento`, `modifica_elemento`…);
@@ -1064,7 +1066,7 @@ lo segnala e propone **Salva**, **Non salvare** o **Annulla** (resta nel program
   (`.shp`, `.dbf`, `.shx`, `.prj`).
 - **Coordinate reali**: si disegna nella stessa posizione della cartografia ufficiale. Il DXF esportato si
   sovrappone senza spostamenti alla carta tecnica, alle ortofoto e agli altri progetti.
-- **Si legge senza programmi esterni**: è un database SQLite, che CicloDraft apre direttamente e in sola lettura.
+- **Si legge senza programmi esterni**: è un database SQLite, che CicloCAD apre direttamente e in sola lettura.
 
 ### Che cosa contiene un file `.gpkg`
 
@@ -1083,7 +1085,7 @@ indicatori, codice del sistema di riferimento), seguita a volte dal rettangolo c
 geometria vera e propria in formato **WKB** (*Well-Known Binary*): punti, linee o poligoni con i buchi, con coordinate
 X, Y ed eventualmente Z.
 
-Che cosa ne fa CicloDraft:
+Che cosa ne fa CicloCAD:
 - legge i livelli di **linee e poligoni**; dei livelli di **punti** tiene solo gli **alberi**, che servono per il 3D;
 - cerca una colonna con l'**altezza** degli edifici (DBGT: `UN_VOL_AV`; altrimenti `ALTEZZA`, `HEIGHT`,
   `ALT_GRONDA`…) per il 3D e per il fotoinserimento;
@@ -1093,7 +1095,7 @@ Che cosa ne fa CicloDraft:
 
 ### Coordinate e conversione in metri
 
-CicloDraft misura tutto in **metri**: larghezze, superfici, quote e tolleranze di aggancio.
+CicloCAD misura tutto in **metri**: larghezze, superfici, quote e tolleranze di aggancio.
 
 - **Sistema proiettato** (il caso normale: Gauss-Boaga EPSG:3003/3004, UTM ETRS89 EPSG:25832/25833, RDN2008
   EPSG:6707/7791, WGS84/UTM 32632/32633…). Le coordinate sono già in metri e si usano così come sono.
@@ -1159,7 +1161,7 @@ Il modo più semplice è un **pacchetto `.ciclozip`**, un unico file con tutto i
    chiavetta.
 3. Chi lo riceve lo apre con *File → Apri progetto…* oppure con un **doppio clic** sul file. Il programma crea
    accanto al pacchetto una cartella con il nome del progetto, ci estrae tutto e apre il progetto (se lì non si può
-   scrivere, la cartella va in `Documenti\CicloDraft`). Se la cartella esiste già ne crea una nuova (*nome (2)*), senza sovrascrivere niente. Da quel momento è un progetto
+   scrivere, la cartella va in `Documenti\CicloCAD`). Se la cartella esiste già ne crea una nuova (*nome (2)*), senza sovrascrivere niente. Da quel momento è un progetto
    normale e si salva nella sua cartella. Per rimandarlo indietro si crea un nuovo `.ciclozip`.
 
 Dentro, il `.ciclozip` è un normale archivio **zip**:
@@ -1172,19 +1174,19 @@ foto/                     le foto dei fotoinserimenti con i loro file
 info.json                 l'etichetta del pacchetto
 ```
 
-`info.json` dice che il file è un pacchetto CicloDraft e di quale versione del formato. Contiene anche il nome del
+`info.json` dice che il file è un pacchetto CicloCAD e di quale versione del formato. Contiene anche il nome del
 progetto, la data, il sistema di riferimento, il numero di elementi e di fotoinserimenti e l'elenco dei file. Se un
 giorno il formato cambierà, una versione vecchia del programma potrà avvisare che serve aggiornarlo.
 Le foto con lo stesso nome che vengono da cartelle diverse vengono rinominate (*foto (2)*), con i loro file.
 
 Altre cose da sapere:
 
-- Il doppio clic su `.ciclozip` e `.ciclo` funziona dopo aver avviato CicloDraft almeno una volta. Su Windows
+- Il doppio clic su `.ciclozip` e `.ciclo` funziona dopo aver avviato CicloCAD almeno una volta. Su Windows
   l'associazione punta all'ultimo eseguibile avviato. Sul Mac la dichiara l'app stessa.
 - Senza pacchetto si può anche copiare a mano il `.ciclo` e il `.gpkg` **nella stessa cartella**. Il GeoPackage si
   cerca prima nel percorso salvato, poi nella cartella del progetto con lo stesso nome; se non lo trova, il programma
   chiede dov'è. Le foto si cercano allo stesso modo. Si può passare da Windows a Mac e viceversa.
-- Le **esportazioni** (DXF, CSV, GLB, PDF) servono per altri programmi e non si riaprono in CicloDraft.
+- Le **esportazioni** (DXF, CSV, GLB, PDF) servono per altri programmi e non si riaprono in CicloCAD.
 - Si può indicare un **GeoPackage diverso**, per esempio un ritaglio più ampio o una versione aggiornata della
   cartografia, purché sia **nello stesso sistema di riferimento**. I ruoli si ritrovano dai nomi dei livelli.
 - Il GeoPackage non viene mai modificato: più progetti possono usare lo stesso file.
@@ -1193,7 +1195,7 @@ Altre cose da sapere:
 
 ## Licenza
 
-CicloDraft è software libero: puoi ridistribuirlo e modificarlo secondo i termini della GNU General
+CicloCAD è software libero: puoi ridistribuirlo e modificarlo secondo i termini della GNU General
 Public License, versione 3 o (a tua scelta) successiva. Il testo completo è nel file `LICENSE`.
 
 ## Struttura del codice

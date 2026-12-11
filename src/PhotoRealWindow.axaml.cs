@@ -4,9 +4,9 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
-using CicloDraft.IO;
+using CicloCAD.IO;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 /// <summary>
 /// Immagine fotorealistica dell'inquadratura della vista 3D (<see cref="PhotoReal"/>): si vede affinarsi passata dopo

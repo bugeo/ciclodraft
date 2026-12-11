@@ -1,7 +1,7 @@
 ﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="CicloDraft.VrWindow"
-        Title="CicloDraft · Visore VR"
+        x:Class="CicloCAD.VrWindow"
+        Title="CicloCAD · Visore VR"
         Width="520" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner">
   <StackPanel>
@@ -40,8 +40,8 @@
           </Grid>
         </Border>
         <TextBlock x:Name="OtherAddr" Classes="note" TextWrapping="Wrap" IsVisible="False" />
-        <TextBlock Classes="note" TextWrapping="Wrap" xml:space="preserve">1. Visore e PC devono essere sulla stessa rete Wi-Fi. La prima volta Windows chiede se permettere a CicloDraft le connessioni: consenti le reti private.
-2. Il browser avvisa che la connessione non è privata (il certificato è creato da CicloDraft): «Avanzate» → «Continua». Si fa una volta sola.
+        <TextBlock Classes="note" TextWrapping="Wrap" xml:space="preserve">1. Visore e PC devono essere sulla stessa rete Wi-Fi. La prima volta Windows chiede se permettere a CicloCAD le connessioni: consenti le reti private.
+2. Il browser avvisa che la connessione non è privata (il certificato è creato da CicloCAD): «Avanzate» → «Continua». Si fa una volta sola.
 3. Quando la scena è caricata premi «Entra in VR».
 Comandi: levetta sinistra per camminare (grip per correre), levetta destra per girare e salire, grilletto destro per il teletrasporto, A per tornare alla partenza, B per la vista dall'alto.</TextBlock>
       </StackPanel>

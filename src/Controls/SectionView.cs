@@ -2,10 +2,10 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
-using CicloDraft.Geometry;
-using CicloDraft.Model;
+using CicloCAD.Geometry;
+using CicloCAD.Model;
 
-namespace CicloDraft.Controls;
+namespace CicloCAD.Controls;
 
 /// <summary>
 /// Disegno della sezione stradale: gli elementi tagliati dalla linea A–B come fasce colorate (marciapiedi e aiuole

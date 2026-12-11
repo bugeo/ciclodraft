@@ -1,4 +1,4 @@
-namespace CicloDraft.Geometry;
+namespace CicloCAD.Geometry;
 
 /// <summary>
 /// Trasformazione prospettica del piano (omografia 3×3): porta il rettangolo dell'immagine (0,0)-(W,H)

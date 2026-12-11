@@ -1,7 +1,7 @@
 ﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="CicloDraft.BlenderRenderWindow"
-        Title="CicloDraft · Render con Blender"
+        x:Class="CicloCAD.BlenderRenderWindow"
+        Title="CicloCAD · Render con Blender"
         Width="1100" Height="760" MinWidth="640" MinHeight="460"
         WindowStartupLocation="CenterOwner">
   <DockPanel>

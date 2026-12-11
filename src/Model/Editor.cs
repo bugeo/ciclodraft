@@ -1,7 +1,7 @@
-using CicloDraft.Geometry;
-using CicloDraft.IO;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 public enum Mode { Idle, Trace, PickBase, PickRange, SetWidth, PickOther, EditLine, PickVar, PickSection, PlaceMarking, PlaceDriveway, PlaceManeuver, PickBounds, PlacePoint, HideFeatures, Cut, PickSwitch }
 
@@ -299,7 +299,9 @@ public partial class Editor
         var an = edge.Anchors;
         // segue il contorno solo tra due punti consecutivi agganciati allo stesso elemento e lato
         for (int i = 0; i < an.Count; i++)
-            if (an[i].Follow && !(i + 1 < an.Count && an[i].El >= 0 && an[i + 1].El == an[i].El && an[i + 1].Sd == an[i].Sd)) an[i].Follow = false;
+            if (an[i].Follow && an[i].El < 0 && an[i].Vs != 0) continue;   // calamita su una linea dello sfondo: vedi RefreshBgFollow
+            else if (an[i].Follow && !(i + 1 < an.Count && an[i].El >= 0 && an[i + 1].El == an[i].El && an[i + 1].Sd == an[i].Sd)) an[i].Follow = false;
+        RefreshBgFollow(an);
         var pts = new List<V2>();
         Project.UpdateLinkedEdges();
         if (an.All(a => a.El < 0) && !an.Any(a => a.Curve || a.SmoothNext)) edge.Points = PL.Dedup(an.Select(a => new V2(a.X, a.Y)).ToList());
@@ -750,15 +752,15 @@ public partial class Editor
         NotifyAll();
     }
 
-    public SnapInfo? FindSnap(V2 w, double tol)
+    public SnapInfo? FindSnap(V2 w, double tol, bool bgOnly = false)
     {
-        if (!SnapOn || Data == null) return null;
+        if ((!SnapOn && !bgOnly) || Data == null) return null;
         SnapInfo? bestV = null; double dv = tol;
         SnapInfo? bestS = null; double ds = tol * 0.8;
         // linee su cui agganciarsi: muri e livelli dei dati, poi i contorni degli elementi disegnati e gli altri bordi
-        var sources = Data.RingsWithRole(LayerRole.Muri, LayerRole.Marciapiedi, LayerRole.Sfondo, LayerRole.Edifici3D)
+        var sources = Data.RingsWithRole(LayerRole.Muri, LayerRole.Marciapiedi, LayerRole.Sfondo, LayerRole.Edifici3D, LayerRole.Recinzioni)
             .Select(x => (x.layer, x.idx, x.ring, key: (string?)null))
-            .Concat(ProjectSnapLines().Select(x => ((GpkgLayer?)null, -1, x.ring, key: (string?)x.key)));
+            .Concat((bgOnly ? Enumerable.Empty<(Ring ring, string key)>() : ProjectSnapLines()).Select(x => ((GpkgLayer?)null, -1, x.ring, key: (string?)x.key)));
         foreach (var (layer, idx, r, key) in sources)
         {
             if (!r.Box.Contains(w, tol)) continue;

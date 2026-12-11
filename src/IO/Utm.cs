@@ -1,10 +1,10 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
 /// Da longitudine e latitudine WGS84 a UTM (fuso 32 o 33 per l'Italia): serve per i dati in gradi (GeoJSON, KML,
-/// OpenStreetMap), che CicloDraft vuole in metri. Formule di Snyder (Map Projections, USGS 1987), errore sotto il mm.
+/// OpenStreetMap), che CicloCAD vuole in metri. Formule di Snyder (Map Projections, USGS 1987), errore sotto il mm.
 /// </summary>
 public static class Utm
 {

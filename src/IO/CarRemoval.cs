@@ -1,9 +1,9 @@
-using CicloDraft.Model;
+using CicloCAD.Model;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using NetTopologySuite.Geometries;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>Un oggetto trovato nella foto (auto, furgone, persona…), con la sua sagoma e la decisione presa.</summary>
 public class Detection
@@ -41,20 +41,21 @@ public static class CarRemoval
     public const string YoloFile = "yolox_s.onnx", SamEncFile = "vit_b-encoder-quant.onnx", SamDecFile = "vit_b-decoder-quant.onnx", LamaFile = "lama_512.onnx";
     static readonly string[] Names = { "persona", "bici", "auto", "moto", "", "autobus", "", "furgone" };
 
-    /// <summary>Cartella dei modelli: «modelli» accanto al programma, oppure la variabile CICLODRAFT_MODELLI.</summary>
+    /// <summary>Cartella dei modelli: «modelli» accanto al programma, oppure la variabile CICLOCAD_MODELLI.</summary>
     public static string? FindModels()
     {
         var cands = new List<string>();
-        if (Environment.GetEnvironmentVariable("CICLODRAFT_MODELLI") is { Length: > 0 } env) cands.Add(env);
+        if (Environment.GetEnvironmentVariable("CICLOCAD_MODELLI") is { Length: > 0 } env) cands.Add(env);
         var b = AppContext.BaseDirectory;
         cands.Add(Path.Combine(b, "modelli"));
         cands.Add(Path.Combine(b, "..", "modelli"));
         if (Environment.ProcessPath is { } pp && Path.GetDirectoryName(pp) is { } pd) cands.Add(Path.Combine(pd, "modelli"));
-        // Mac: CicloDraft.app/Contents/MacOS → la cartella «modelli» accanto a CicloDraft.app
+        // Mac: CicloCAD.app/Contents/MacOS → la cartella «modelli» accanto a CicloCAD.app
         var full = Path.GetFullPath(b);
         int k = full.IndexOf(".app" + Path.DirectorySeparatorChar + "Contents", StringComparison.OrdinalIgnoreCase);
         if (k > 0 && Path.GetDirectoryName(full[..(k + 4)]) is { } appDir) cands.Add(Path.Combine(appDir, "modelli"));
         cands.Add(ModelDownloader.UserDir);   // dove li scarica il programma se accanto all'eseguibile non si può scrivere
+        cands.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CicloDraft", "modelli"));   // scaricati quando si chiamava CicloDraft
         return cands.FirstOrDefault(d => new[] { YoloFile, SamEncFile, SamDecFile, LamaFile }.All(f => File.Exists(Path.Combine(d, f))));
     }
 
@@ -106,7 +107,7 @@ public static class CarRemoval
                 ct.ThrowIfCancellationRequested();
                 progress?.Report($"Ricostruisco la foto senza le auto: zona {++gi} di {groups.Count}…");
                 Inpaint(lama, clean, todo, feather, g);
-                if (Environment.GetEnvironmentVariable("CICLODRAFT_DEBUG") is { Length: > 0 } dbg) { Console.WriteLine($"zona {g}"); clean.SavePng(Path.Combine(dbg, $"passo{gi}.png")); }
+                if (Environment.GetEnvironmentVariable("CICLOCAD_DEBUG") is { Length: > 0 } dbg) { Console.WriteLine($"zona {g}"); clean.SavePng(Path.Combine(dbg, $"passo{gi}.png")); }
             }
             // secondo passaggio: ogni zona si rifà con tutto il resto già ripulito intorno (contesto migliore)
             if (groups.Count > 1)

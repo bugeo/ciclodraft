@@ -1,8 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Input;
-using CicloDraft.IO;
+using CicloCAD.IO;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 public partial class OsmWindow : Window
 {

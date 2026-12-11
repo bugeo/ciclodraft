@@ -1,8 +1,8 @@
-﻿using CicloDraft.Geometry;
+﻿using CicloCAD.Geometry;
 using NetTopologySuite.Geometries;
 using NtsGeometry = NetTopologySuite.Geometries.Geometry;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>Segnaletica orizzontale che si posa con un clic: linea di arresto con STOP e frecce direzionali.</summary>
 public enum MarkingKind { Stop, Dritto, Destra, DrittoDestra, Pedonale }

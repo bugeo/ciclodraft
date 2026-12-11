@@ -1,6 +1,6 @@
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>
 /// Intersezione: si sceglie il tipo, poi un clic sulla testata di ogni corsia da unire (un altro clic la toglie);

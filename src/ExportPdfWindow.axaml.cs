@@ -1,9 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using CicloDraft.Model;
+using CicloCAD.Model;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 public partial class ExportPdfWindow : Window
 {

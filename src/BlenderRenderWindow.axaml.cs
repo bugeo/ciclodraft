@@ -4,9 +4,9 @@ using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
-using CicloDraft.IO;
+using CicloCAD.IO;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 /// <summary>
 /// Render con il Blender installato sul computer: la scena dell'inquadratura viene esportata in una cartella di lavoro
@@ -17,7 +17,7 @@ public partial class BlenderRenderWindow : Window
 {
     readonly Action<string>? _export;
     readonly BlenderExport.Camera? _cam;
-    readonly string _dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CicloDraft", "render-blender");
+    readonly string _dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CicloCAD", "render-blender");
     bool _exported;
     Process? _proc;
     bool _stopped;
@@ -148,11 +148,11 @@ public partial class BlenderRenderWindow : Window
     {
         _log.Add(s);
         if (_log.Count > 400) _log.RemoveAt(0);
-        if (s.StartsWith("CicloDraft: ") && s.Contains("NON riuscito")) _problems.Add(s[12..s.IndexOf(" NON")]);
-        if (s.StartsWith("CicloDraft: scheda video")) Title = "CicloDraft · Render con Blender · " + s[12..];
+        if (s.StartsWith("CicloCAD: ") && s.Contains("NON riuscito")) _problems.Add(s[12..s.IndexOf(" NON")]);
+        if (s.StartsWith("CicloCAD: scheda video")) Title = "CicloCAD · Render con Blender · " + s[12..];
         if (s.Contains("Loading render kernels") || s.Contains("Compiling"))
             StatusText.Text = "Blender prepara la scheda video (la prima volta può richiedere qualche minuto)…";
-        else if (s.Contains("CicloDraft: scena.glb"))
+        else if (s.Contains("CicloCAD: scena.glb"))
             StatusText.Text = "Blender ha caricato la scena…";
         else if (s.Contains("Updating") && !s.Contains("Sample"))
             StatusText.Text = "Blender prepara la scena per il render…";

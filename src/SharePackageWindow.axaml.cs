@@ -1,9 +1,9 @@
 ﻿using Avalonia.Controls;
 using Avalonia.Platform.Storage;
-using CicloDraft.IO;
-using CicloDraft.Model;
+using CicloCAD.IO;
+using CicloCAD.Model;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 public partial class SharePackageWindow : Window
 {
@@ -41,7 +41,7 @@ public partial class SharePackageWindow : Window
         var f = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Condividi progetto", SuggestedFileName = _name + ProjectPackage.Ext, DefaultExtension = "ciclozip", ShowOverwritePrompt = true,
-            FileTypeChoices = new[] { new FilePickerFileType("Progetto CicloDraft da condividere") { Patterns = new[] { "*.ciclozip" } } }
+            FileTypeChoices = new[] { new FilePickerFileType("Progetto CicloCAD da condividere") { Patterns = new[] { "*.ciclozip" } } }
         });
         if (f?.TryGetLocalPath() is not { } path) return;
         await ShareTo(path);

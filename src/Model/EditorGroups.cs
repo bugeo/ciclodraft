@@ -1,7 +1,7 @@
-using CicloDraft.Geometry;
-using CicloDraft.IO;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
 
-namespace CicloDraft.Model;
+namespace CicloCAD.Model;
 
 /// <summary>Blocchi di elementi: creare, rinominare, mostrare/nascondere, duplicare (versioni), spostare elementi.</summary>
 public partial class Editor

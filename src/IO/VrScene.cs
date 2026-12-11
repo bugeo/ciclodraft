@@ -1,9 +1,9 @@
 ﻿using System.Text;
 using System.Text.Json.Nodes;
-using CicloDraft.Geometry;
-using CicloDraft.Model;
+using CicloCAD.Geometry;
+using CicloCAD.Model;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
 /// Scena per il visore (pagina WebXR servita da <see cref="VrServer"/>): la stessa geometria dell'esportazione 3D,

@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using CicloDraft.Geometry;
+using CicloCAD.Geometry;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
 /// Da coordinate del progetto a latitudine e longitudine WGS84 (per aprire Street View nel punto). Copre i sistemi

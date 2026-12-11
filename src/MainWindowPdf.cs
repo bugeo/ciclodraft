@@ -1,14 +1,14 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
-using CicloDraft.Controls;
-using CicloDraft.Geometry;
-using CicloDraft.IO;
-using CicloDraft.Model;
+using CicloCAD.Controls;
+using CicloCAD.Geometry;
+using CicloCAD.IO;
+using CicloCAD.Model;
 using NetTopologySuite.Geometries;
 using SkiaSharp;
 
-namespace CicloDraft;
+namespace CicloCAD;
 
 /// <summary>Cosa mettere nel PDF: i gruppi (0 = tutto il progetto, se non ci sono gruppi), sezioni, fotoinserimenti, formato.</summary>
 public class PdfOptions
@@ -224,7 +224,7 @@ public partial class MainWindow
         SKPaint Txt(float size, bool b = false, SKColor? c = null) => new() { Typeface = b ? bold : font, TextSize = size, Color = c ?? ink, IsAntialias = true };
 
         using var fs = File.Create(path);
-        using var doc = SKDocument.CreatePdf(fs, new SKDocumentPdfMetadata { Title = projName, Creator = "CicloDraft", Producer = "CicloDraft", RasterDpi = 200 });
+        using var doc = SKDocument.CreatePdf(fs, new SKDocumentPdfMetadata { Title = projName, Creator = "CicloCAD", Producer = "CicloCAD", RasterDpi = 200 });
         int pn = 0;
         foreach (var pg in pages)
         {

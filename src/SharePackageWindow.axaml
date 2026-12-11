@@ -1,7 +1,7 @@
 ﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="CicloDraft.SharePackageWindow"
-        Title="CicloDraft · Condividi progetto"
+        x:Class="CicloCAD.SharePackageWindow"
+        Title="CicloCAD · Condividi progetto"
         Width="420" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner">
   <StackPanel>

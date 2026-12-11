@@ -1,10 +1,10 @@
 using System.Text.Json;
 
-namespace CicloDraft.IO;
+namespace CicloCAD.IO;
 
 /// <summary>
 /// File aperti di recente (progetti e GeoPackage) per il riquadro «Inizia»: gli ultimi 5 più quelli fissati con la puntina.
-/// Si salvano nella cartella delle impostazioni dell'utente (Windows: %APPDATA%\CicloDraft, Mac: ~/Library/Application Support/CicloDraft).
+/// Si salvano nella cartella delle impostazioni dell'utente (Windows: %APPDATA%\CicloCAD, Mac: ~/Library/Application Support/CicloCAD).
 /// </summary>
 public static class RecentFiles
 {
@@ -24,10 +24,7 @@ public static class RecentFiles
     {
         get
         {
-            var dir = Environment.GetEnvironmentVariable("CICLODRAFT_SETTINGS")
-                      ?? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CicloDraft");
-            Directory.CreateDirectory(dir);
-            return System.IO.Path.Combine(dir, "recenti.json");
+            return System.IO.Path.Combine(McpBridge.SettingsDir, "recenti.json");
         }
     }
 
@@ -42,12 +39,13 @@ public static class RecentFiles
         try { File.WriteAllText(FilePath, JsonSerializer.Serialize(list, Opts)); } catch { }
     }
 
-    /// <summary>Elenco da mostrare: prima i fissati, poi gli ultimi aperti (al massimo 5 non fissati).</summary>
+    /// <summary>Elenco da mostrare: prima i fissati, poi gli ultimi aperti (al massimo 5 non fissati per tipo: progetti e mappe).</summary>
     public static List<Entry> Visible()
     {
         var all = Load();
         return all.Where(e => e.Pinned).OrderByDescending(e => e.Opened)
-            .Concat(all.Where(e => !e.Pinned).OrderByDescending(e => e.Opened).Take(MaxRecent)).ToList();
+            .Concat(all.Where(e => !e.Pinned).GroupBy(e => e.Kind).SelectMany(g => g.OrderByDescending(e => e.Opened).Take(MaxRecent))
+                .OrderByDescending(e => e.Opened)).ToList();
     }
 
     public static void Add(string path, string kind)
@@ -58,7 +56,7 @@ public static class RecentFiles
         if (e == null) { e = new Entry { Path = full, Kind = kind }; all.Add(e); }
         e.Kind = kind; e.Opened = DateTime.Now;
         // si tengono tutti i fissati e gli ultimi 5 non fissati
-        var keep = all.Where(x => x.Pinned).Concat(all.Where(x => !x.Pinned).OrderByDescending(x => x.Opened).Take(MaxRecent)).ToList();
+        var keep = all.Where(x => x.Pinned).Concat(all.Where(x => !x.Pinned).GroupBy(x => x.Kind).SelectMany(g => g.OrderByDescending(x => x.Opened).Take(MaxRecent))).ToList();
         Save(keep);
     }
 
